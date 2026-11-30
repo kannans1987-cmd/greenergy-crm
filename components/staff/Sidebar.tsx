@@ -7,7 +7,7 @@ import {
   LayoutDashboard, CheckSquare, MapPin, Briefcase,
   FileText, Calendar, Users, BarChart3, Settings,
   LogOut, ChevronLeft, ChevronRight, Bell,
-  ClipboardList, UserCheck, Gauge, TrendingUp, IndianRupee, Wrench, Gift, SlidersHorizontal, ShieldCheck
+  ClipboardList, UserCheck, Gauge, TrendingUp, IndianRupee, Wrench, Gift, SlidersHorizontal, ShieldCheck, MessageCircle
 } from 'lucide-react'
 import Image from 'next/image'
 import { createClient } from '@/lib/supabase/client'
@@ -24,6 +24,7 @@ interface NavItem {
   managerOnly?: boolean
   priceEditors?: boolean   // CEO, or staff the CEO gave price-list access
   ceoOnly?: boolean        // the CEO, not a Super Admin (super_admin_v1.sql)
+  chatViewers?: boolean    // CEO, admin manager, Sr Admin Manager (website_chat_v1.sql)
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -37,6 +38,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Leave',            href: '/staff/leave',          icon: Calendar },
   // CEO and admin manager
   { label: 'Control room',     href: '/staff/control',        icon: Gauge,        managerOnly: true },
+  { label: 'Website chats',    href: '/staff/website-chats',  icon: MessageCircle, chatViewers: true },
   { label: 'Sales insights',   href: '/staff/insights',       icon: TrendingUp,   managerOnly: true },
   { label: 'Money & subsidy',  href: '/staff/money',          icon: IndianRupee,  managerOnly: true },
   { label: 'Referrals & groups', href: '/staff/growth',       icon: Gift,         managerOnly: true },
@@ -58,13 +60,13 @@ export default function Sidebar() {
 
   const [collapsed,  setCollapsed]  = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [profile,    setProfile]    = useState<{ full_name: string; role: Role; designation?: string; price_access?: string | null; avatar_url?: string | null; super_admin?: boolean } | null>(null)
+  const [profile,    setProfile]    = useState<{ full_name: string; role: Role; designation?: string; price_access?: string | null; avatar_url?: string | null; super_admin?: boolean; allocation_level?: string | null } | null>(null)
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (!user) return
       supabase.from('profiles').select('*').eq('id', user.id).single()
-        .then(({ data }) => { if (data) setProfile(data as { full_name: string; role: Role; designation?: string; price_access?: string | null; avatar_url?: string | null; super_admin?: boolean }) })
+        .then(({ data }) => { if (data) setProfile(data as { full_name: string; role: Role; designation?: string; price_access?: string | null; avatar_url?: string | null; super_admin?: boolean; allocation_level?: string | null }) })
     })
   }, [])
   useEffect(() => {
@@ -84,6 +86,7 @@ export default function Sidebar() {
   const visibleItems = NAV_ITEMS.filter(item => {
     if (item.adminOnly   && role !== 'admin') return false
     if (item.ceoOnly     && (role !== 'admin' || profile?.super_admin)) return false
+    if (item.chatViewers && role === 'employee' && profile?.allocation_level !== 'senior') return false
     if (item.managerOnly && role === 'employee') return false
     if (item.priceEditors && role !== 'admin' && !profile?.price_access) return false
     return true

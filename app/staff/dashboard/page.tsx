@@ -132,6 +132,7 @@ export default function EmployeeDashboard() {
         const mgr = ['admin', 'task_manager'].includes((prof as { role?: string }).role ?? '')
         setIsMgr(mgr)
         if (mgr) supabase.rpc('run_scheduled_alerts').then(() => {}, () => {})   // due alerts (no-op if sent recently)
+        if (mgr) fetch('/api/website-chat?sweep=1').catch(() => {})   // website chat transcripts that are due (website_chat_v1.sql)
         const p = prof as { role?: string; allocation_level?: string | null; super_admin?: boolean }
         setIsSuper(p.role === 'admin' && !!p.super_admin)
         if (p.role === 'admin' && !p.super_admin) {

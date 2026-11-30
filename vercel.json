@@ -1,0 +1,5 @@
+{
+  "crons": [
+    { "path": "/api/website-chat?sweep=1", "schedule": "30 3 * * *" }
+  ]
+}

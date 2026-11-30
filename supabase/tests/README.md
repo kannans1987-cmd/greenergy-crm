@@ -34,6 +34,8 @@ After editing any part file, rebuild the combined script with `node supabase/bui
 
 `attendance_late_v1_test.sql` checks late marks: start 09:40 + 40 min grace (10:20 on time, 10:35 = 55 min late), only the first clock-in of the day, the weekly off never late, the person and the CEO told, a changed or broken setting, and excusing (CEO only, with a reason); it ends with `ALL LATE MARK CHECKS PASSED`.
 
+`website_chat_v1_test.sql` checks website chats: CEO, admin manager and Sr Admin Manager read them (not Jr, staff or the public), Tamil text kept exactly, only "reviewed" can be changed, nobody adds or deletes chats, the server-only append / claim / unclaim (one transcript per chat, retried after a failed send, again when the visitor writes more), the 200-message cap and the 180-day clean-up; it ends with `ALL WEBSITE CHAT CHECKS PASSED`.
+
 `attendance_v1_test.sql` checks office GPS clock-in, site clock-in and clock-out rules; it ends with `ALL ATTENDANCE CHECKS PASSED`. Run each test file on its own fresh database.
 
 `quotation_allocation_v1_test.sql` checks the site-visit person, preparer and follow-up person rules; it ends with `ALL ALLOCATION CHECKS PASSED`.

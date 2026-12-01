@@ -92,11 +92,19 @@ async function reverseGeocode(lat: number, lng: number): Promise<string> {
 const isCurrentSession = (r: { date: string; clock_in_time: string }, today: string) =>
   r.date === today || Date.now() - new Date(r.clock_in_time).getTime() < 8 * 3600 * 1000
 
+// A phone left open for hours can lose its sign-in without showing it; the server then refuses
+// clock-in / out as "not signed in" (401, "permission denied for function …", "JWT expired").
+const SIGNED_OUT = 'Your sign-in has expired on this phone, so this was not saved. Tap "Sign in again" below, then clock in / out again.'
+const isAuthError = (status: number | undefined, msg: string) =>
+  status === 401 || /permission denied for function|JWT expired|invalid JWT|JWT.*(invalid|malformed)|not authenticated|Please sign in again/i.test(msg)
+
 function friendly(msg: string) {
+  if (isAuthError(undefined, msg)) return SIGNED_OUT
   if (/p_purpose|p_quotation|attendance_purpose|purpose_note/i.test(msg))
     return '“Out on work” needs the latest database update (attendance_outside_v1.sql). Ask the CEO to run it, or clock in at the office / a project site for now.'
   if (/attendance_one_per_day|attendance_session_per_day|duplicate key/i.test(msg)) return 'You have already clocked in. Refresh the page.'
-  if (/work_type|office_location|clock_in_accuracy|clock_out_accuracy|trusted_devices|attendance_clock|register_attendance|schema cache|Could not find the function/i.test(msg))
+  if (/schema cache|Could not find the function|does not exist/i.test(msg)
+      && /work_type|office_location|clock_in_accuracy|clock_out_accuracy|trusted_devices|attendance_clock|register_attendance/i.test(msg))
     return 'The attendance database update has not been run yet. Ask the CEO to run supabase/attendance_devices_v1.sql in Supabase.'
   return msg
 }
@@ -373,6 +381,38 @@ export default function AttendancePage() {
 
   const say = (msg: string, type: 'success'|'error'|'info') => { setStatus(msg); setStatusType(type) }
 
+  // Keeps the sign-in fresh: before clocking in / out, and whenever the phone comes back to this page
+  const [signedOut, setSignedOut] = useState(false)
+  const ensureSignedIn = async () => {
+    const { data: { session } } = await supabase.auth.getSession()
+    if (session && (session.expires_at ?? 0) * 1000 - Date.now() > 120_000) return true
+    const { data, error } = await supabase.auth.refreshSession()
+    const ok = !error && !!data.session
+    if (!ok) setSignedOut(true)
+    return ok
+  }
+  // Calls the database; if it refuses because the sign-in lapsed, refreshes once and tries again
+  const rpcSignedIn = async (fn: string, args: Record<string, unknown>) => {
+    let res = await supabase.rpc(fn, args)
+    if (res.error && isAuthError(res.status, res.error.message)) {
+      const { data } = await supabase.auth.refreshSession()
+      if (data.session) res = await supabase.rpc(fn, args)
+      if (res.error && isAuthError(res.status, res.error.message)) setSignedOut(true)
+    }
+    return res
+  }
+  const signInAgain = async () => {
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
+    window.location.href = '/staff/login?next=/staff/attendance'
+  }
+  useEffect(() => {
+    const onShow = () => { if (document.visibilityState === 'visible') ensureSignedIn() }
+    document.addEventListener('visibilitychange', onShow)
+    window.addEventListener('pageshow', onShow)
+    return () => { document.removeEventListener('visibilitychange', onShow); window.removeEventListener('pageshow', onShow) }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   // A note is needed unless the session names a lead / project (and always for "Other work")
   const outsideNeedsNote = purpose === 'other' || (purpose === 'site_visit' ? !selectedLead : !outProject)
 
@@ -387,6 +427,7 @@ export default function AttendancePage() {
     setLoading(true)
     say('Getting your GPS location… keep the phone still for a few seconds.', 'info')
     try {
+      if (!(await ensureSignedIn())) throw new Error(SIGNED_OUT)
       const fix = await getBestFix()
       if (workType === 'office') {
         const here = { lat: fix.latitude, lng: fix.longitude }
@@ -397,7 +438,7 @@ export default function AttendancePage() {
       }
       say('Capturing address…', 'info')
       const address = await reverseGeocode(fix.latitude, fix.longitude)
-      const { data: newId, error } = await supabase.rpc('attendance_clock_in', {
+      const { data: newId, error } = await rpcSignedIn('attendance_clock_in', {
         p_device:    deviceKey?.id ?? null,
         p_secret:    deviceKey?.secret ?? null,
         p_work_type: workType === 'office' ? 'office' : workType === 'outside' ? 'outside' : 'site',
@@ -438,12 +479,13 @@ export default function AttendancePage() {
     setLoading(true)
     say('Getting your GPS location…', 'info')
     try {
+      if (!(await ensureSignedIn())) throw new Error(SIGNED_OUT)
       let fix: Fix | null = null
       try { fix = await getBestFix() } catch (e) {
         if (!window.confirm(`${e instanceof Error ? e.message : 'No location'}\n\nClock out without location? It will be marked for the CEO to check.`)) throw e
       }
       const address = fix ? await reverseGeocode(fix.latitude, fix.longitude) : null
-      const { data: recId, error } = await supabase.rpc('attendance_clock_out', {
+      const { data: recId, error } = await rpcSignedIn('attendance_clock_out', {
         p_device:   deviceKey?.id ?? null,
         p_secret:   deviceKey?.secret ?? null,
         p_lat:      fix?.latitude ?? null,
@@ -805,6 +847,12 @@ export default function AttendancePage() {
                     {status}
                   </div>
                 )}
+                {signedOut && (
+                  <button onClick={signInAgain}
+                    className="w-full py-3 rounded-xl text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800">
+                    Sign in again
+                  </button>
+                )}
 
                 <button
                   onClick={isClockedIn ? handleClockOut : handleClockIn}
@@ -935,7 +983,7 @@ export default function AttendancePage() {
                               </span>)}
                           </td>
                           <td className="px-4 py-3 text-slate-600">
-                            {r.clock_out_time ? fmtT(r.clock_out_time) : isCurrentSession(r, today) ? <span className="text-amber-500 text-xs">Working…</span> : (
+                            {r.clock_out_time ? fmtT(r.clock_out_time) : isCurrentSession(r, today) ? <span className="text-amber-500 text-xs">Working…{isCeo && <button onClick={() => fixClockOut(r, p.full_name)} className="block mt-0.5 text-green-700 underline">Set clock-out</button>}</span> : (
                               <span className="text-xs text-red-600">Forgot to clock out{isCeo && <button onClick={() => fixClockOut(r, p.full_name)} className="block mt-0.5 text-green-700 underline">Set time</button>}</span>)}
                             {r.is_location_mismatch && <span className="block text-xs text-red-500">⚠ clocked out {r.clock_out_distance_m != null ? `${r.clock_out_distance_m} m away` : 'away from the office'}</span>}
                             {r.clock_out_time && i === rs.length - 1 && rs.every(x => x.clock_out_time) && r.date === format(new Date(r.clock_out_time), 'yyyy-MM-dd')

@@ -12,8 +12,10 @@ interface Project {
   site_address: string | null; project_type: string | null; capacity_kwp: number | null
   start_date: string | null; expected_completion: string | null; status: string
 }
-interface Employee { id: string; full_name: string }
-interface ProjectEmployee { id: string; full_name: string }
+interface Employee { id: string; full_name: string; role?: string; designation?: string | null }
+// The database action that assigns a person and creates their job card (project_team_v1.sql)
+const assignError = (msg: string) => /assign_to_project|schema cache|Could not find the function/i.test(msg)
+  ? 'This needs the latest database update (supabase/project_team_v1.sql).' : msg
 
 const STATUS_COLORS: Record<string, string> = {
   planning: 'bg-slate-100 text-slate-600', in_progress: 'bg-blue-100 text-blue-700',
@@ -37,65 +39,52 @@ export default function ProjectsPage() {
 
   // Job card creation modal state
   const [jobCardModal, setJobCardModal] = useState<{ project: Project } | null>(null)
-  const [projectEmployees, setProjectEmployees] = useState<ProjectEmployee[]>([])
+  const [onProject, setOnProject] = useState<Set<string>>(new Set())        // already assigned to this project
+  const [openCards, setOpenCards] = useState<Record<string, string>>({})     // employee → open job card number
   const [loadingProjEmps, setLoadingProjEmps] = useState(false)
+  const [jobCardError, setJobCardError] = useState('')
   const [jobCardForm, setJobCardForm] = useState({ employee_id: '', role_in_project: '', start_date: '' })
   const [creatingJobCard, setCreatingJobCard] = useState(false)
 
   const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(''), 3500) }
 
+  // Any active staff member can be given a job card; people already on the project are listed first
   const openJobCardModal = async (project: Project) => {
     setJobCardModal({ project })
-    setJobCardForm({ employee_id: '', role_in_project: '', start_date: project.start_date ?? '' })
+    setJobCardError('')
+    setJobCardForm({ employee_id: '', role_in_project: '', start_date: project.start_date ?? new Date().toISOString().slice(0, 10) })
     setLoadingProjEmps(true)
-    const { data } = await supabase
-      .from('project_employees')
-      .select('employee_id, profiles:employee_id(id, full_name)')
-      .eq('project_id', project.id)
-    if (data) {
-      const emps = data.map((row: unknown) => {
-        const r = row as { profiles: { id: string; full_name: string } }
-        return r.profiles
-      }).filter(Boolean)
-      setProjectEmployees(emps as ProjectEmployee[])
-    }
+    const [{ data: pe }, { data: jc }] = await Promise.all([
+      supabase.from('project_employees').select('employee_id').eq('project_id', project.id).is('released_date', null),
+      supabase.from('job_cards').select('employee_id, job_card_number, status').eq('project_id', project.id).neq('status', 'completed'),
+    ])
+    setOnProject(new Set(((pe ?? []) as { employee_id: string }[]).map(x => x.employee_id)))
+    setOpenCards(Object.fromEntries(((jc ?? []) as { employee_id: string; job_card_number: string }[]).map(x => [x.employee_id, x.job_card_number])))
     setLoadingProjEmps(false)
   }
 
+  // Assigns the person to the project and creates their job card in one step (the database checks who may)
   const handleCreateJobCard = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!jobCardModal) return
-    setCreatingJobCard(true)
-
-    const { data: { user } } = await supabase.auth.getUser()
-    const year = new Date().getFullYear()
-    const rand = Math.floor(Math.random() * 90000) + 10000
-    const jcNumber = `JC-${year}-${rand}`
-
-    const { error } = await supabase.from('job_cards').insert({
-      job_card_number: jcNumber,
-      project_id: jobCardModal.project.id,
-      employee_id: jobCardForm.employee_id,
-      role_in_project: jobCardForm.role_in_project || null,
-      start_date: jobCardForm.start_date || null,
-      status: 'active',
-      total_manhours: 0,
-      created_by: user?.id,
+    if (!jobCardModal || !jobCardForm.employee_id) return
+    setCreatingJobCard(true); setJobCardError('')
+    const { data, error } = await supabase.rpc('assign_to_project', {
+      p_project: jobCardModal.project.id,
+      p_employee: jobCardForm.employee_id,
+      p_role: jobCardForm.role_in_project.trim() || null,
+      p_start: jobCardForm.start_date || null,
     })
-
-    if (error) {
-      showToast('❌ Failed to create job card')
-    } else {
-      showToast(`✅ Job card ${jcNumber} created!`)
-      setJobCardModal(null)
-    }
     setCreatingJobCard(false)
+    if (error) { setJobCardError(assignError(error.message)); return }
+    const who = employees.find(x => x.id === jobCardForm.employee_id)?.full_name ?? 'Staff'
+    showToast(`✅ Job card ${data ?? ''} created for ${who}`)
+    setJobCardModal(null)
   }
 
   const loadData = useCallback(async () => {
     const [{ data: proj }, { data: emps }] = await Promise.all([
       supabase.from('projects').select('*').order('created_at', { ascending: false }),
-      supabase.from('profiles').select('id,full_name').eq('status','active').order('full_name'),
+      supabase.from('profiles').select('id,full_name,role,designation').eq('status','active').order('full_name'),
     ])
     if (proj) setProjects(proj as Project[])
     if (emps) setEmployees(emps as Employee[])
@@ -118,16 +107,16 @@ export default function ProjectsPage() {
 
     if (error || !newProj) { showToast('❌ Failed to create project'); setCreating(false); return }
 
-    if (form.assignees.length > 0) {
-      await supabase.from('project_employees').insert(
-        form.assignees.map(eid => ({
-          project_id: (newProj as Project).id, employee_id: eid,
-          assigned_date: form.start_date || new Date().toISOString().split('T')[0],
-        }))
-      )
+    let notAssigned = 0
+    for (const eid of form.assignees) {
+      const { error: aErr } = await supabase.rpc('assign_to_project', {
+        p_project: (newProj as Project).id, p_employee: eid, p_role: null, p_start: form.start_date || null })
+      if (aErr) { notAssigned++; console.warn('[projects] assign failed:', aErr.message) }
     }
 
-    showToast(`✅ Project ${(newProj as Project).project_number} created — job cards auto-generated!`)
+    showToast(notAssigned
+      ? `⚠ Project ${(newProj as Project).project_number} created, but ${notAssigned} of ${form.assignees.length} people could not be assigned. Use "Create Job Card" to add them.`
+      : `✅ Project ${(newProj as Project).project_number} created${form.assignees.length ? ` — ${form.assignees.length} job card${form.assignees.length > 1 ? 's' : ''} created` : ''}`)
     setProjects(prev => [newProj as Project, ...prev])
     setForm({ name:'', customer_name:'', site_address:'', project_type:'residential', capacity_kwp:'', start_date:'', expected_completion:'', notes:'', assignees:[] })
     setShowForm(false); setCreating(false)
@@ -170,21 +159,26 @@ export default function ProjectsPage() {
                   <div className="flex items-center gap-2 text-sm text-slate-400 py-2">
                     <Loader2 size={14} className="animate-spin" /> Loading employees…
                   </div>
-                ) : projectEmployees.length === 0 ? (
-                  <p className="text-sm text-slate-400 py-2">No employees assigned to this project yet.</p>
-                ) : (
-                  <select
-                    required
-                    value={jobCardForm.employee_id}
-                    onChange={e => setJobCardForm(p => ({ ...p, employee_id: e.target.value }))}
-                    className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500"
-                  >
-                    <option value="">Select employee…</option>
-                    {projectEmployees.map(emp => (
-                      <option key={emp.id} value={emp.id}>{emp.full_name}</option>
-                    ))}
-                  </select>
-                )}
+                ) : (() => {
+                  const staffList = employees.filter(x => x.role !== 'admin')
+                  const label = (x: Employee) => `${x.full_name}${x.designation ? ' · ' + x.designation : ''}${openCards[x.id] ? ` — has job card ${openCards[x.id]}` : ''}`
+                  const onP = staffList.filter(x => onProject.has(x.id)), rest = staffList.filter(x => !onProject.has(x.id))
+                  return (<>
+                    <select
+                      required
+                      value={jobCardForm.employee_id}
+                      onChange={e => { setJobCardForm(p => ({ ...p, employee_id: e.target.value })); setJobCardError('') }}
+                      className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500"
+                    >
+                      <option value="">Select employee…</option>
+                      {onP.length > 0 && <optgroup label="Already on this project">
+                        {onP.map(x => <option key={x.id} value={x.id} disabled={!!openCards[x.id]}>{label(x)}</option>)}</optgroup>}
+                      <optgroup label={onP.length ? 'Other staff (added to the project)' : 'Staff (added to the project)'}>
+                        {rest.map(x => <option key={x.id} value={x.id} disabled={!!openCards[x.id]}>{label(x)}</option>)}</optgroup>
+                    </select>
+                    <p className="text-[11px] text-slate-400 mt-1">Choosing someone adds them to this project and creates their job card.</p>
+                  </>)
+                })()}
               </div>
 
               <div>
@@ -208,6 +202,7 @@ export default function ProjectsPage() {
                 />
               </div>
 
+              {jobCardError && <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{jobCardError}</p>}
               <div className="flex gap-2 justify-end pt-2 border-t border-slate-100">
                 <button
                   type="button"
@@ -218,7 +213,7 @@ export default function ProjectsPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={creatingJobCard || projectEmployees.length === 0}
+                  disabled={creatingJobCard || loadingProjEmps || !jobCardForm.employee_id}
                   className="px-5 py-2 bg-green-600 text-white text-sm font-semibold rounded-lg hover:bg-green-700 disabled:opacity-50 transition flex items-center gap-2"
                 >
                   {creatingJobCard && <Loader2 size={14} className="animate-spin" />}

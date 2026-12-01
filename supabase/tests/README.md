@@ -38,6 +38,8 @@ After editing any part file, rebuild the combined script with `node supabase/bui
 
 `project_closure_v1_test.sql` checks job card closure: milestones and project details update at any time and in any order; "Completed" is refused until customer and system details, every milestone up to handover (Done, or Not applicable with a reason), the commissioning checklist and all payments are in; after-handover steps never block it; closing records the date, closes the team job cards and the audit log; reopening works; outsiders cannot read the list; it ends with `ALL JOB CARD CLOSURE CHECKS PASSED`.
 
+`project_team_v1_test.sql` checks assigning people to a project: the CEO assigns anyone and a job card is created in the same step (role, start date, the person is told), no second open card, team members see their team and others do not, staff cannot assign, the project officer assigns, the Project Manager only within the PM rule, a returning person gets a new card, closed projects take no new people; it ends with `ALL PROJECT TEAM CHECKS PASSED`.
+
 `attendance_v1_test.sql` checks office GPS clock-in, site clock-in and clock-out rules; it ends with `ALL ATTENDANCE CHECKS PASSED`. Run each test file on its own fresh database.
 
 `quotation_allocation_v1_test.sql` checks the site-visit person, preparer and follow-up person rules; it ends with `ALL ALLOCATION CHECKS PASSED`.

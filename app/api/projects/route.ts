@@ -45,14 +45,13 @@ export async function POST(req: NextRequest) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  if (assignees?.length > 0) {
-    await supabase.from('project_employees').insert(
-      assignees.map((eid: string) => ({
-        project_id: (proj as { id: string }).id, employee_id: eid,
-        assigned_date: start_date || new Date().toISOString().split('T')[0],
-      }))
-    )
+  // Each person is assigned and given a job card by the database (project_team_v1.sql)
+  const notAssigned: string[] = []
+  for (const eid of Array.isArray(assignees) ? assignees : []) {
+    const { error: aErr } = await supabase.rpc('assign_to_project', {
+      p_project: (proj as { id: string }).id, p_employee: eid, p_role: null, p_start: start_date || null })
+    if (aErr) notAssigned.push(aErr.message)
   }
 
-  return NextResponse.json(proj, { status: 201 })
+  return NextResponse.json({ ...proj, not_assigned: notAssigned }, { status: 201 })
 }

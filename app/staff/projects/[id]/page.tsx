@@ -40,6 +40,10 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
   const [hasAmc, setHasAmc] = useState<boolean | null>(null)
   const [commissioned, setCommissioned] = useState(false)
   const [payForm, setPayForm] = useState<{ id: string; amount: string; mode: string; ref: string; date: string } | null>(null)
+  // Closing the job card (project_closure_v1.sql): what is still needed; null before that update
+  const [closure, setClosure] = useState<string[] | null>(null)
+  const [savedStatus, setSavedStatus] = useState<string>('')
+  const [failed, setFailed] = useState<Record<string, string>>({})
 
   const load = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser()
@@ -54,7 +58,8 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
     ])
     setMe(prof as { id: string; role: Role }); setP(proj as Project | null); setStages((st ?? []) as Stage[])
     setPayments((pay ?? []) as Payment[]); setTeam((jc ?? []) as unknown as typeof team); setStaff((ppl ?? []) as Person[])
-    setChanged(new Set()); setLoading(false)
+    setChanged(new Set()); setFailed({}); setSavedStatus((proj as Project | null)?.status ?? ''); setLoading(false)
+    supabase.rpc('project_closure_missing', { p_project: params.id }).then(({ data, error }) => setClosure(error ? null : (data as string[]) ?? []))
     const [{ data: pe }, amc] = await Promise.all([
       supabase.from('project_employees').select('employee_id').eq('project_id', params.id).is('released_date', null),
       supabase.from('service_contracts').select('id').eq('project_id', params.id).eq('status', 'active').limit(1),
@@ -79,23 +84,37 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
     setChanged(c => new Set(c).add(id))
   }
 
+  // Saves every changed milestone on its own (one refused milestone does not stop the others), then the
+  // project's own details ('project' in the change list is not a milestone). Refused ones stay marked.
   async function saveAll() {
     setSaving(true)
-    try {
-      for (const id of Array.from(changed)) {
-        const s = stages.find(x => x.id === id)!
-        const { error } = await supabase.from('project_stage_history')
-          .update({ status: s.status, planned_date: s.planned_date, actual_date: s.actual_date, notes: s.notes }).eq('id', id)
-        if (error) throw error
-      }
-      if (canTrack) {
-        const { error } = await supabase.from('projects')
-          .update({ status: p!.status, start_date: p!.start_date, target_commissioning: p!.target_commissioning, notes: p!.notes }).eq('id', p!.id)
-        if (error) throw error
-      }
-      say('Saved'); await load()
-    } catch (e) { say((e as { message?: string }).message ?? 'Could not save.', false) }
-    finally { setSaving(false) }
+    const bad: Record<string, string> = {}
+    for (const id of Array.from(changed)) {
+      if (id === 'project') continue
+      const st = stages.find(x => x.id === id)
+      if (!st) continue
+      const { error } = await supabase.from('project_stage_history')
+        .update({ status: st.status, planned_date: st.planned_date, actual_date: st.actual_date, notes: st.notes }).eq('id', id)
+      if (error) bad[id] = error.message
+    }
+    let projectError = ''
+    if (changed.has('project') && canTrack) {
+      const { error } = await supabase.from('projects').update({
+        status: p!.status, start_date: p!.start_date, target_commissioning: p!.target_commissioning, notes: p!.notes,
+        customer_name: p!.customer_name?.trim() || null, customer_mobile: p!.customer_mobile?.trim() || null,
+        site_address: p!.site_address?.trim() || null, capacity_kwp: p!.capacity_kwp,
+      }).eq('id', p!.id)
+      if (error) projectError = error.message
+    }
+    setSaving(false)
+    const nBad = Object.keys(bad).length + (projectError ? 1 : 0)
+    if (!nBad) { say('Saved'); await load(); return }
+    // Keep what failed on screen (with the reason); everything else is saved
+    const keep = new Set([...Object.keys(bad), ...(projectError ? ['project'] : [])])
+    setChanged(keep); setFailed(bad)
+    if (projectError) setP(x => x ? { ...x, status: savedStatus } : x)
+    supabase.rpc('project_closure_missing', { p_project: params.id }).then(({ data, error }) => { if (!error) setClosure((data as string[]) ?? []) })
+    say(projectError ? projectError.replace(/^.*?The job card cannot be closed yet\./, 'The job card cannot be closed yet.') : `${nBad} milestone${nBad > 1 ? 's' : ''} could not be saved — see the red notes. Everything else is saved.`, false)
   }
 
   async function appoint(officer: string) {
@@ -165,13 +184,35 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
               <option value="">— not appointed —</option>{staff.map(s => <option key={s.id} value={s.id}>{s.full_name}</option>)}</select></label>
           <label className="block"><span className="text-xs font-medium text-slate-600">Project status</span>
             <select className={INPUT} disabled={!canTrack} value={p.status} onChange={e => { setP({ ...p, status: e.target.value }); setChanged(c => new Set(c).add('project')) }}>
-              {Object.entries(PROJECT_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+              {Object.entries(PROJECT_STATUS).map(([k, v]) => {
+                const blocked = k === 'completed' && savedStatus !== 'completed' && !!closure && closure.length > 0
+                return <option key={k} value={k} disabled={blocked}>{v}{blocked ? ' (see the closure list)' : ''}</option>
+              })}</select></label>
           <label className="block"><span className="text-xs font-medium text-slate-600">Order date</span>
             <input type="date" className={INPUT} disabled={!canTrack} value={p.start_date ?? ''} onChange={e => { setP({ ...p, start_date: e.target.value || null }); setChanged(c => new Set(c).add('project')) }} /></label>
           <label className="block"><span className="text-xs font-medium text-slate-600">Target commissioning</span>
             <input type="date" className={INPUT} disabled={!canTrack} value={p.target_commissioning ?? ''} onChange={e => { setP({ ...p, target_commissioning: e.target.value || null }); setChanged(c => new Set(c).add('project')) }} /></label>
           {!p.admin_officer_id && <p className="sm:col-span-2 lg:col-span-4 text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2">No administrative officer yet — {ceo ? 'appoint one above.' : 'the CEO appoints one.'}</p>}
+          {/* Customer & system details (needed to close the job card) */}
+          <label className="block"><span className="text-xs font-medium text-slate-600">Customer name</span>
+            <input className={INPUT} disabled={!canTrack} value={p.customer_name ?? ''} maxLength={120} onChange={e => { setP({ ...p, customer_name: e.target.value }); setChanged(c => new Set(c).add('project')) }} /></label>
+          <label className="block"><span className="text-xs font-medium text-slate-600">Customer mobile</span>
+            <input className={INPUT} type="tel" disabled={!canTrack} value={p.customer_mobile ?? ''} maxLength={20} onChange={e => { setP({ ...p, customer_mobile: e.target.value }); setChanged(c => new Set(c).add('project')) }} /></label>
+          <label className="block"><span className="text-xs font-medium text-slate-600">Site address</span>
+            <input className={INPUT} disabled={!canTrack} value={p.site_address ?? ''} maxLength={300} onChange={e => { setP({ ...p, site_address: e.target.value }); setChanged(c => new Set(c).add('project')) }} /></label>
+          <label className="block"><span className="text-xs font-medium text-slate-600">Capacity (kWp)</span>
+            <input className={INPUT} type="number" min="0" step="0.01" disabled={!canTrack} value={p.capacity_kwp ?? ''} onChange={e => { setP({ ...p, capacity_kwp: e.target.value === '' ? null : Number(e.target.value) }); setChanged(c => new Set(c).add('project')) }} /></label>
         </div>
+
+        {/* Closing the job card: what is still needed (the database checks the same list) */}
+        {closure && savedStatus !== 'completed' && savedStatus !== 'cancelled' && (
+          <div className={`${CARD} p-5 ${closure.length ? 'border-amber-200' : 'border-green-200'}`}>
+            <h2 className="font-semibold text-sm">{closure.length ? `Closing the job card · ${closure.length} thing${closure.length > 1 ? 's' : ''} still needed` : 'Ready to close the job card'}</h2>
+            {closure.length ? (<>
+              <p className="text-xs text-slate-500 mt-1 mb-3">Update anything at any time. To mark the project <b>Completed</b>, every item below must be recorded first. First service, the maintenance contract and decommissioning come after handover and do not hold up closure.</p>
+              <ul className="grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">{closure.map(m => <li key={m} className="flex gap-2 text-slate-700"><span className="text-amber-600" aria-hidden="true">○</span>{m}</li>)}</ul>
+            </>) : <p className="text-xs text-green-800 mt-1">All closure details are recorded. Set <b>Project status</b> to <b>Completed</b> and press Save; the team&apos;s job cards close with it.</p>}
+          </div>)}
 
         <div className={CARD}>
           <div className="px-5 py-4 border-b border-slate-100"><h2 className="font-semibold text-sm">Cradle-to-grave milestones</h2>
@@ -184,9 +225,10 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
                   const late = !['completed', 'skipped'].includes(s.status) && !!s.planned_date && s.planned_date < today
                   const head = s.phase && s.phase !== phase ? <tr key={s.id + 'h'} className="bg-green-50"><td colSpan={5} className="px-3 py-1.5 text-xs font-bold text-green-800">{(phase = s.phase)}</td></tr> : null
                   return [head, (
-                    <tr key={s.id} className={`border-t border-slate-50 ${s.status === 'skipped' ? 'text-slate-400' : ''} ${late ? 'bg-red-50/40' : ''}`}>
+                    <tr key={s.id} className={`border-t border-slate-50 ${s.status === 'skipped' ? 'text-slate-400' : ''} ${late || failed[s.id] ? 'bg-red-50/40' : ''}`}>
                       <td className="px-3 py-2">{s.stage_name}{late && <span className="ml-2 text-[10px] font-bold text-red-600">OVERDUE</span>}
-                        {s.updated_by_name && <p className="text-[10px] text-slate-400">{s.updated_by_name}</p>}</td>
+                        {s.updated_by_name && <p className="text-[10px] text-slate-400">{s.updated_by_name}</p>}
+                        {failed[s.id] && <p className="text-[11px] font-medium text-red-600 mt-0.5">Not saved: {failed[s.id]}</p>}</td>
                       <td className="px-3 py-2 w-36"><select className={INPUT} disabled={!canTrack} value={s.status} onChange={e => editStage(s.id, 'status', e.target.value)} aria-label="Status">
                         {Object.entries(STAGE_STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
                       <td className="px-3 py-2 w-36"><input type="date" className={INPUT} disabled={!canTrack} value={s.planned_date ?? ''} onChange={e => editStage(s.id, 'planned_date', e.target.value)} aria-label="Planned date" /></td>

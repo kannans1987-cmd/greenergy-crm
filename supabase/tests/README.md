@@ -36,6 +36,8 @@ After editing any part file, rebuild the combined script with `node supabase/bui
 
 `website_chat_v1_test.sql` checks website chats: CEO, admin manager and Sr Admin Manager read them (not Jr, staff or the public), Tamil text kept exactly, only "reviewed" can be changed, nobody adds or deletes chats, the server-only append / claim / unclaim (one transcript per chat, retried after a failed send, again when the visitor writes more), the 200-message cap and the 180-day clean-up; it ends with `ALL WEBSITE CHAT CHECKS PASSED`.
 
+`project_closure_v1_test.sql` checks job card closure: milestones and project details update at any time and in any order; "Completed" is refused until customer and system details, every milestone up to handover (Done, or Not applicable with a reason), the commissioning checklist and all payments are in; after-handover steps never block it; closing records the date, closes the team job cards and the audit log; reopening works; outsiders cannot read the list; it ends with `ALL JOB CARD CLOSURE CHECKS PASSED`.
+
 `attendance_v1_test.sql` checks office GPS clock-in, site clock-in and clock-out rules; it ends with `ALL ATTENDANCE CHECKS PASSED`. Run each test file on its own fresh database.
 
 `quotation_allocation_v1_test.sql` checks the site-visit person, preparer and follow-up person rules; it ends with `ALL ALLOCATION CHECKS PASSED`.

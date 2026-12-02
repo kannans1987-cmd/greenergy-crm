@@ -639,6 +639,7 @@ export default function AttendancePage() {
   const byEmp = new Map<string, AttendanceRecord[]>()
   for (const r of teamRows) byEmp.set(r.employee_id, [...(byEmp.get(r.employee_id) ?? []), r])
   const fmtT = (t: string) => format(new Date(t), 'hh:mm a')
+  const endMin     = hm(hours.end)
   const LEAVE_LABEL: Record<string, string> = { casual: 'Casual leave', sick: 'Sick leave', earned: 'Earned leave', absence: 'Absent (recorded)', permission: 'Permission' }
   const halfMin = hours.half ? hm(hours.half) : Math.round((hm(hours.start) + hm(hours.end)) / 2)
   const leaveText = (l: LeaveDay) => l.type === 'permission' ? `Permission ${t12(l.perm_from)} – ${t12(l.perm_to)}`
@@ -672,7 +673,6 @@ export default function AttendancePage() {
   }
   const teamBreak  = staff.filter(p => breakSince(p)).length
   const teamLate   = staff.filter(p => (byEmp.get(p.id) ?? []).some(r => Number(r.late_minutes ?? 0) > 0 && !r.late_excused)).length
-  const endMin     = hm(hours.end)
   const myLate     = todayRecs.find(r => (r.session_no ?? 1) === 1 && Number(r.late_minutes ?? 0) > 0)
   const runFor = (r: AttendanceRecord) => formatHHMM(Math.max(0, differenceInMinutes(new Date(), new Date(r.clock_in_time))))
 

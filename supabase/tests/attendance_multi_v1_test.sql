@@ -82,12 +82,14 @@ commit;
 select pg_temp.ok((select session_no = 2 and clock_out_time is not null from attendance
   where employee_id = '00000000-0000-0000-0000-0000000e0c03' and clock_in_time > now() - interval '1 minute'), 'new session after a forgotten one');
 
--- ── Office: still once a day ──
+-- ── Office with 0 breaks a day (attendance_lunch_v1.sql): once a day ──
+update business_settings set data = data || '{"breaks_per_day": 0}' where key = 'office_hours';
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000e0c02');
 select attendance_clock_in('80000000-0000-0000-0000-0000000000d2', repeat('2', 64), 'office', null, 11.9601, 79.8101, 10, 'Office');
 select attendance_clock_out('80000000-0000-0000-0000-0000000000d2', repeat('2', 64), 11.9601, 79.8101, 10, 'Office');
 select pg_temp.fails($$select attendance_clock_in('80000000-0000-0000-0000-0000000000d2', repeat('2', 64), 'office', null, 11.9601, 79.8101, 10, 'Office')$$, 'office staff clock in twice');
 commit;
 select pg_temp.ok((select count(*) = 1 from attendance where employee_id = '00000000-0000-0000-0000-0000000e0c02'), 'office staff: one record');
+update business_settings set data = data || '{"breaks_per_day": 1}' where key = 'office_hours';
 
 select 'ALL MULTI-SESSION ATTENDANCE CHECKS PASSED';

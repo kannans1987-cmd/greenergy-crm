@@ -59,11 +59,14 @@ commit;
 select pg_temp.ok((select purpose = 'eb_office' and purpose_note = 'EB Lawspet – net meter file' from attendance
   where employee_id = '00000000-0000-0000-0000-0000000a0d02' and session_no = 3), 'purpose and note kept');
 
--- Office type: an outside day still counts as the one session
+-- Office type: an outside morning counts as the first session; after the break only the office (attendance_lunch_v1.sql)
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000a0d03');
 select attendance_clock_in('a1000000-0000-0000-0000-0000000000d3', repeat('5', 64), 'outside', null, 12.0, 79.7, 10, 'Bank', null, 'bank_govt', 'SBI Main – loan papers', null);
 select attendance_clock_out('a1000000-0000-0000-0000-0000000000d3', repeat('5', 64), 12.0, 79.7, 10, 'Bank');
-select pg_temp.fails($$select attendance_clock_in('a1000000-0000-0000-0000-0000000000d3', repeat('5', 64), 'office', null, 11.9601, 79.8101, 10, 'Office')$$, 'office-type staff clock in twice');
+select pg_temp.fails($$select attendance_clock_in('a1000000-0000-0000-0000-0000000000d3', repeat('5', 64), 'outside', null, 12.0, 79.7, 10, 'Bank', null, 'bank_govt', 'again', null)$$, 'office-type staff: second outside session');
+select attendance_clock_in('a1000000-0000-0000-0000-0000000000d3', repeat('5', 64), 'office', null, 11.9601, 79.8101, 10, 'Office');
+select attendance_clock_out('a1000000-0000-0000-0000-0000000000d3', repeat('5', 64), 11.9601, 79.8101, 10, 'Office');
+select pg_temp.fails($$select attendance_clock_in('a1000000-0000-0000-0000-0000000000d3', repeat('5', 64), 'office', null, 11.9601, 79.8101, 10, 'Office')$$, 'office-type staff: third session');
 commit;
 
 -- Office sessions ignore purpose fields; the old 8- and 9-argument calls still work

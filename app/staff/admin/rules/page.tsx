@@ -107,6 +107,10 @@ export default function Rules() {
               <input className={INPUT} type="number" min="0" max="240" value={oh.grace_minutes ?? 40} onChange={e => set('office_hours', 'grace_minutes', Math.max(0, Math.min(240, Math.round(Number(e.target.value)))))} /></F>
             <F label="Half day: afternoon starts at" hint="Empty = midway between start and close. A morning half-day leave is on time until this plus the grace.">
               <input className={INPUT} type="time" value={oh.half_day_at ?? ''} onChange={e => set('office_hours', 'half_day_at', e.target.value)} /></F>
+            <F label="Lunch breaks a day (office staff)" hint="Clock out for lunch, clock in again at the office. 0 = once a day.">
+              <input className={INPUT} type="number" min="0" max="3" value={oh.breaks_per_day ?? 1} onChange={e => set('office_hours', 'breaks_per_day', Math.max(0, Math.min(3, Math.round(Number(e.target.value)))))} /></F>
+            <F label="Lunch break allowed (minutes)" hint="A longer break is marked in Team attendance.">
+              <input className={INPUT} type="number" min="0" max="240" step="5" value={oh.lunch_minutes ?? 45} onChange={e => set('office_hours', 'lunch_minutes', Math.max(0, Math.min(240, Math.round(Number(e.target.value)))))} /></F>
           </div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={oh.notify_staff ?? true} onChange={e => set('office_hours', 'notify_staff', e.target.checked)} /> Tell the person “Late today”</label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={oh.notify_ceo ?? true} onChange={e => set('office_hours', 'notify_ceo', e.target.checked)} /> Tell me when someone is late</label>

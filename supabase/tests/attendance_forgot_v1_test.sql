@@ -51,7 +51,10 @@ commit;
 -- Today's clock-out closes today's session, not yesterday's
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000f0e02');
 select attendance_clock_out('f1000000-0000-0000-0000-0000000000d2', repeat('6', 64), 11.9601, 79.8101, 10, 'Office');
-select pg_temp.fails($$select attendance_clock_in('f1000000-0000-0000-0000-0000000000d2', repeat('6', 64), 'office', null, 11.9601, 79.8101, 10, 'Office')$$, 'office type clocks in twice today');
+-- One lunch break a day (attendance_lunch_v1.sql): yesterday's forgotten session does not use it up
+select attendance_clock_in('f1000000-0000-0000-0000-0000000000d2', repeat('6', 64), 'office', null, 11.9601, 79.8101, 10, 'Office');
+select attendance_clock_out('f1000000-0000-0000-0000-0000000000d2', repeat('6', 64), 11.9601, 79.8101, 10, 'Office');
+select pg_temp.fails($$select attendance_clock_in('f1000000-0000-0000-0000-0000000000d2', repeat('6', 64), 'office', null, 11.9601, 79.8101, 10, 'Office')$$, 'office type: a third session today');
 commit;
 select pg_temp.ok((select clock_out_time is null from attendance where employee_id = '00000000-0000-0000-0000-0000000f0e02' and date < (now() at time zone 'Asia/Kolkata')::date), 'yesterday still open for the CEO');
 select pg_temp.ok((select count(*) = 1 from notifications where title = 'Forgot to clock out' and message like 'FG Tech%'), 'told only once');

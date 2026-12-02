@@ -64,7 +64,7 @@ function distanceM(a: { lat: number; lng: number }, b: { lat: number; lng: numbe
 }
 
 // Office hours (Business rules → Office hours). "09:40" → minutes after midnight / "9:40 AM"
-interface Hours { start: string; end: string; grace: number; half?: string }
+interface Hours { start: string; end: string; grace: number; half?: string; breaks?: number; lunch?: number }
 const DEFAULT_HOURS: Hours = { start: '09:40', end: '18:00', grace: 40 }
 // Leave, half day or permission on the Team attendance day (team_leave_on, leave_short_v1.sql)
 interface LeaveDay { employee_id: string; type: string; status: string; duration?: string | null; half_session?: string | null; perm_from?: string | null; perm_to?: string | null }
@@ -282,6 +282,13 @@ export default function AttendancePage() {
   const todayRecord = openRec ?? lastRec
   const todayHours  = todayRecs.reduce((t, r) => t + Number(r.total_hours ?? 0), 0)
   const multi       = mode === 'field'
+  // Office staff: clock out for lunch and clock in again at the office (attendance_lunch_v1.sql)
+  const breaksPerDay = Math.max(0, Math.min(3, Math.round(hours.breaks ?? 1)))
+  const lunchMin     = hours.lunch ?? 45
+  const nowIst       = istMinutes(new Date().toISOString())
+  const onBreak      = !multi && !openRec && !!lastRec?.clock_out_time && lastRec.date === today
+    && todayRecs.length <= breaksPerDay && nowIst < hm(hours.end)
+  useEffect(() => { if (onBreak) setWorkType('office') }, [onBreak])
 
   useEffect(() => {
     if (!todayRecord?.clock_in_time || todayRecord.clock_out_time) return
@@ -330,7 +337,8 @@ export default function AttendancePage() {
     setAllProjects((pj as Project[]) ?? [])
     await loadOffices()
     const { data: oh } = await supabase.from('business_settings').select('data').eq('key', 'office_hours').maybeSingle()
-    if (oh?.data) setHours({ start: String(oh.data.start ?? DEFAULT_HOURS.start), end: String(oh.data.end ?? DEFAULT_HOURS.end), grace: Number(oh.data.grace_minutes ?? DEFAULT_HOURS.grace), half: oh.data.half_day_at ? String(oh.data.half_day_at) : undefined })
+    if (oh?.data) setHours({ start: String(oh.data.start ?? DEFAULT_HOURS.start), end: String(oh.data.end ?? DEFAULT_HOURS.end), grace: Number(oh.data.grace_minutes ?? DEFAULT_HOURS.grace), half: oh.data.half_day_at ? String(oh.data.half_day_at) : undefined,
+      breaks: oh.data.breaks_per_day != null ? Number(oh.data.breaks_per_day) : undefined, lunch: oh.data.lunch_minutes != null ? Number(oh.data.lunch_minutes) : undefined })
     setPageLoading(false)
   }, [today, loadOffices, loadDevices])
 
@@ -479,8 +487,10 @@ export default function AttendancePage() {
 
   const handleClockOut = async () => {
     if (!openRec) return
+    const breakLeft = !multi && todayRecs.length <= breaksPerDay
     if (!window.confirm(multi
       ? 'Clock out of this session? You can clock in again when you reach the next site.'
+      : breakLeft ? 'Clock out now?\n\nGoing for lunch: clock in again at the office when you are back.\nLeaving for the day: that is fine too.'
       : 'Clock out now? You cannot clock in again today.')) return
     setLoading(true)
     say('Getting your GPS location…', 'info')
@@ -505,6 +515,7 @@ export default function AttendancePage() {
       setTodayRecs(rs => rs.map(r => r.id === rec.id ? rec : r))
       say(multi
         ? `Clocked out. This session: ${Number(rec.total_hours ?? 0).toFixed(1)} hrs. Clock in again at the next site.`
+        : breakLeft ? `Clocked out at ${fmtT(rec.clock_out_time!)}. This session: ${Number(rec.total_hours ?? 0).toFixed(1)} hrs. Back from lunch? Clock in again at the office.`
         : `Clocked out. Total: ${Number(rec.total_hours ?? 0).toFixed(1)} hrs worked.`, 'success')
       loadData(userId!)
       if (seesTeam) loadTeam(teamDate)
@@ -551,7 +562,7 @@ export default function AttendancePage() {
     const { error } = await supabase.from('profiles').update({ attendance_mode: m }).eq('id', p.id)
     if (error) setModeMsg(/attendance_mode|schema cache/i.test(error.message)
       ? '❌ The database update for site / O&M attendance has not been run yet (supabase/attendance_multi_v1.sql).' : `❌ ${error.message}`)
-    else setModeMsg(`✅ ${p.full_name}: ${m === 'field' ? 'can clock in and out several times a day' : 'clocks in once a day'}`)
+    else setModeMsg(`✅ ${p.full_name}: ${m === 'field' ? 'can clock in and out several times a day' : breaksPerDay > 0 ? `clocks in at the office, with ${breaksPerDay} lunch break${breaksPerDay > 1 ? 's' : ''} a day` : 'clocks in once a day'}`)
     loadTeam(teamDate)
   }
 
@@ -608,8 +619,9 @@ export default function AttendancePage() {
   }
 
   const isClockedIn  = !!openRec
-  // Office staff: the day is complete after one clock-out. Site / O&M staff can start another session.
-  const isClockedOut = !openRec && !multi && !!lastRec?.clock_out_time
+  // Office staff: the day is complete after the last allowed clock-out (or after closing time).
+  // Site / O&M staff can always start another session.
+  const isClockedOut = !openRec && !multi && !!lastRec?.clock_out_time && !onBreak
   const leadName = (id?: string | null) => (id && leadNames[id]) || leads.find(x => x.id === id)?.customer_name || 'lead'
   const placeOf = (r: AttendanceRecord) =>
     r.work_type === 'office' ? `🏢 ${r.office_locations?.name ?? 'Office'}`
@@ -651,6 +663,14 @@ export default function AttendancePage() {
   const teamPerm    = staff.filter(p => (teamLeave.get(p.id) ?? []).some(l => l.type === 'permission' || l.duration === 'half')).length
   const teamForgot = staff.filter(p => (byEmp.get(p.id) ?? []).some(r => !r.clock_out_time && !isCurrentSession(r, today))).length
   const teamNotIn  = staff.length - teamCame - teamOnLeave
+  // Office staff out between sessions today (lunch / break), with how long so far
+  const breakSince = (p: Staff): string | null => {
+    const rs = byEmp.get(p.id) ?? []
+    if (teamDate !== today || p.attendance_mode === 'field' || !rs.length || rs.length > breaksPerDay) return null
+    if (!rs.every(r => r.clock_out_time) || nowIst >= endFor(p.id)) return null
+    return rs[rs.length - 1].clock_out_time!
+  }
+  const teamBreak  = staff.filter(p => breakSince(p)).length
   const teamLate   = staff.filter(p => (byEmp.get(p.id) ?? []).some(r => Number(r.late_minutes ?? 0) > 0 && !r.late_excused)).length
   const endMin     = hm(hours.end)
   const myLate     = todayRecs.find(r => (r.session_no ?? 1) === 1 && Number(r.late_minutes ?? 0) > 0)
@@ -714,12 +734,14 @@ export default function AttendancePage() {
               <p className="text-white font-semibold text-sm">
                 {isClockedIn ? `Clocked In${multi ? ` · session ${openRec!.session_no ?? 1}` : ''} — ${elapsed || '…'} so far`
                   : isClockedOut ? `Day Complete — ${todayHours.toFixed(1)} hrs worked`
+                  : onBreak ? `On a break · ${todayHours.toFixed(1)} hrs worked so far today`
                   : multi && todayRecs.length ? `Not clocked in · ${todayHours.toFixed(1)} hrs today in ${todayRecs.length} session${todayRecs.length > 1 ? 's' : ''}`
                   : 'Not Clocked In Today'}
               </p>
               <p className="text-white/70 text-xs">
                 {isClockedIn ? `Since ${fmtT(openRec!.clock_in_time)} · ${placeOf(openRec!)}`
                   : isClockedOut ? `${fmtT(lastRec!.clock_in_time)} → ${fmtT(lastRec!.clock_out_time!)}`
+                  : onBreak ? `Clocked out at ${fmtT(lastRec!.clock_out_time!)} · back from lunch? Clock in again at the office`
                   : multi && todayRecs.length ? 'Clock in again when you reach the next site'
                   : format(new Date(), 'EEEE, dd MMMM yyyy')}
               </p>
@@ -739,9 +761,9 @@ export default function AttendancePage() {
                 {!isClockedIn && (
                   <>
                     <div>
-                      <p className="block text-sm font-medium text-slate-700 mb-1.5">{multi && todayRecs.length ? 'Where are you now?' : 'Where are you working today?'}</p>
+                      <p className="block text-sm font-medium text-slate-700 mb-1.5">{onBreak ? 'Back from your break? Clock in again at the office' : multi && todayRecs.length ? 'Where are you now?' : 'Where are you working today?'}</p>
                       <div className={`grid gap-2 grid-cols-2 ${tickets.length ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
-                        {([['office', 'At the office', Building2], ['site', 'Project site', HardHat], ['outside', 'Out on work', Car], ...(tickets.length ? [['service', 'Service job', Wrench]] as const : [])] as const).map(([v, label, Icon]) => (
+                        {([['office', 'At the office', Building2], ['site', 'Project site', HardHat], ['outside', 'Out on work', Car], ...(tickets.length ? [['service', 'Service job', Wrench]] as const : [])] as const).filter(([v]) => !onBreak || v === 'office').map(([v, label, Icon]) => (
                           <button key={v} type="button" onClick={() => { setWorkType(v); setStatus('') }}
                             className={`flex items-center justify-center gap-2 py-3 rounded-xl border text-sm font-semibold transition ${
                               workType === v ? 'border-green-600 bg-green-50 text-green-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
@@ -795,7 +817,7 @@ export default function AttendancePage() {
                           </div>
                         )}
                         <p className="text-xs text-slate-500">Your GPS location is recorded at clock-in and clock-out. Clock out when this work is done{multi ? ', then clock in again at the next place' : ''}.</p>
-                        {!multi && <p className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg p-2">Your attendance is once a day, so this will be your only session today. If you move between the office and outside work, ask the CEO to set your attendance type to “Field · several a day”.</p>}
+                        {!multi && <p className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg p-2">{breaksPerDay > 0 ? 'After you clock out of this, you can clock in again only at the office (e.g. after lunch).' : 'Your attendance is once a day, so this will be your only session today.'} If you move between the office and outside work, ask the CEO to set your attendance type to “Field · several a day”.</p>}
                       </div>
                     ) : workType === 'service' ? (
                       <div>
@@ -845,7 +867,7 @@ export default function AttendancePage() {
                   </div>
                 )}
 
-                {multi && todayRecs.length > 0 && (
+                {(multi || todayRecs.length > 1 || onBreak) && todayRecs.length > 0 && (
                   <div className="border border-slate-100 rounded-xl divide-y divide-slate-50">
                     <p className="px-4 py-2 text-xs font-semibold text-slate-500 uppercase tracking-wide">Today’s sessions</p>
                     {todayRecs.map(r => (
@@ -946,6 +968,7 @@ export default function AttendancePage() {
               <span className="rounded-full bg-slate-100 text-slate-700 px-2.5 py-1">Came in: <b>{teamCame}</b></span>
               <span className="rounded-full bg-red-50 text-red-700 px-2.5 py-1">Late: <b>{teamLate}</b></span>
               <span className="rounded-full bg-blue-50 text-blue-800 px-2.5 py-1">On leave: <b>{teamOnLeave}</b></span>
+              {teamBreak > 0 && <span className="rounded-full bg-sky-50 text-sky-800 px-2.5 py-1">On a break: <b>{teamBreak}</b></span>}
               {teamPerm > 0 && <span className="rounded-full bg-violet-50 text-violet-800 px-2.5 py-1">Half day / permission: <b>{teamPerm}</b></span>}
               <span className="rounded-full bg-amber-50 text-amber-800 px-2.5 py-1">Not in: <b>{teamNotIn}</b></span>
               {teamForgot > 0 && <span className="rounded-full bg-red-50 text-red-700 px-2.5 py-1">Forgot to clock out: <b>{teamForgot}</b></span>}
@@ -978,7 +1001,7 @@ export default function AttendancePage() {
                         {isCeo ? (
                           <select value={pMode} onChange={e => changeMode(p, e.target.value as Mode)} aria-label={`Attendance type of ${p.full_name}`}
                             className="mt-1 text-xs border border-slate-200 rounded-md px-1.5 py-0.5 bg-white text-slate-600">
-                            <option value="office">Office · once a day</option>
+                            <option value="office">{breaksPerDay > 0 ? 'Office · lunch break' : 'Office · once a day'}</option>
                             <option value="field">Field · several a day</option>
                           </select>
                         ) : pMode === 'field' && <p className="text-[11px] text-slate-400">Field · several a day</p>}
@@ -1002,6 +1025,11 @@ export default function AttendancePage() {
                             {r.work_type === 'office' && r.clock_in_distance_m != null && <span className="block text-xs text-slate-400">{r.clock_in_distance_m} m from office</span>}
                           </td>
                           <td className="px-4 py-3 text-slate-600">{fmtT(r.clock_in_time)}
+                            {i > 0 && pMode === 'office' && rs[i - 1].clock_out_time && (() => {
+                              const gap = Math.max(0, Math.round((new Date(r.clock_in_time).getTime() - new Date(rs[i - 1].clock_out_time!).getTime()) / 60000))
+                              return <span className={`block text-xs ${gap > lunchMin ? 'text-amber-600 font-semibold' : 'text-slate-400'}`}>
+                                after a {lateText(gap)} break{gap > lunchMin ? ` · ${lateText(gap - lunchMin)} over` : ''}</span>
+                            })()}
                             {Number(r.late_minutes ?? 0) > 0 && (
                               <span className={`block text-xs ${r.late_excused ? 'text-slate-400' : 'text-red-600 font-semibold'}`} title={r.late_excuse_note ?? undefined}>
                                 Late {lateText(Number(r.late_minutes))}{r.late_excused ? ' · excused' : ''}
@@ -1012,7 +1040,11 @@ export default function AttendancePage() {
                             {r.clock_out_time ? fmtT(r.clock_out_time) : isCurrentSession(r, today) ? <span className="text-amber-500 text-xs">Working…{isCeo && <button onClick={() => fixClockOut(r, p.full_name)} className="block mt-0.5 text-green-700 underline">Set clock-out</button>}</span> : (
                               <span className="text-xs text-red-600">Forgot to clock out{isCeo && <button onClick={() => fixClockOut(r, p.full_name)} className="block mt-0.5 text-green-700 underline">Set time</button>}</span>)}
                             {r.is_location_mismatch && <span className="block text-xs text-red-500">⚠ clocked out {r.clock_out_distance_m != null ? `${r.clock_out_distance_m} m away` : 'away from the office'}</span>}
-                            {r.clock_out_time && i === rs.length - 1 && rs.every(x => x.clock_out_time) && r.date === format(new Date(r.clock_out_time), 'yyyy-MM-dd')
+                            {r.clock_out_time && i === rs.length - 1 && breakSince(p) && (() => {
+                              const out = Math.max(0, nowIst - istMinutes(r.clock_out_time))
+                              return <span className={`block text-xs ${out > lunchMin ? 'text-amber-600 font-semibold' : 'text-sky-700'}`}>On a break · {lateText(out)} so far</span>
+                            })()}
+                            {r.clock_out_time && i === rs.length - 1 && !breakSince(p) && rs.every(x => x.clock_out_time) && r.date === format(new Date(r.clock_out_time), 'yyyy-MM-dd')
                               && istMinutes(r.clock_out_time) < endFor(p.id) && (
                               <span className="block text-xs text-amber-600">Left {lateText(endFor(p.id) - istMinutes(r.clock_out_time))} early</span>)}
                           </td>
@@ -1038,7 +1070,7 @@ export default function AttendancePage() {
             </div>
             {isCeo && (
               <p className="px-5 py-3 border-t border-slate-100 text-xs text-slate-500">
-                <b>Attendance type:</b> “Office” staff clock in once a day. “Site / O&amp;M” staff (installation, operation &amp; maintenance) clock in and out at every site they visit; their day total is the sum of the sessions.
+                <b>Attendance type:</b> “Office” staff clock in once a day{breaksPerDay > 0 ? <>, and may clock out for lunch and clock in again at the office ({breaksPerDay} break{breaksPerDay > 1 ? 's' : ''} a day, {lunchMin} min allowed; a longer break is marked)</> : ''}. “Site / O&amp;M” staff (installation, operation &amp; maintenance) clock in and out at every site they visit; their day total is the sum of the sessions.
                 {modeMsg && <span className="block mt-1 text-slate-700">{modeMsg}</span>}
               </p>
             )}

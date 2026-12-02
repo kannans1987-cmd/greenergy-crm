@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import Header from '@/components/staff/Header'
 import { format, differenceInMinutes } from 'date-fns'
-import { getBestFix, type Fix } from '@/lib/geo'
+import { getBestFix, coarseHelp, COARSE_M, type Fix } from '@/lib/geo'
 import Avatar from '@/components/staff/Avatar'
 import { MapPin, Clock, CheckCircle, AlertTriangle, LogIn, LogOut, Building2, HardHat, Users, Settings, Trash2, Smartphone, Wrench, Car } from 'lucide-react'
 
@@ -433,6 +433,7 @@ export default function AttendancePage() {
         const here = { lat: fix.latitude, lng: fix.longitude }
         const nearest = activeOffices.map(o => ({ o, d: distanceM(here, o) })).sort((a, b) => a.d - b.d)[0]
         if (nearest.d > nearest.o.radius_m + Math.min(fix.accuracy, 100)) {
+          if (fix.accuracy >= COARSE_M) throw new Error(coarseHelp(fix.accuracy))
           throw new Error(`You are about ${Math.round(nearest.d)} m from ${nearest.o.name} (GPS accuracy ±${fix.accuracy} m). Office clock-in works within ${nearest.o.radius_m} m. Go to the office, or stand near a window / outside for a better signal, and try again.`)
         }
       }

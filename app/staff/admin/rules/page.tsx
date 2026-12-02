@@ -105,6 +105,8 @@ export default function Rules() {
             <F label="Office closes"><input className={INPUT} type="time" value={oh.end ?? '18:00'} onChange={e => set('office_hours', 'end', e.target.value)} /></F>
             <F label="Grace for late comers (minutes)" hint={(() => { const [h, m] = String(oh.start ?? '09:40').split(':').map(Number); const t = h * 60 + m + Number(oh.grace_minutes ?? 40); return `On time until ${(Math.floor(t / 60) % 12) || 12}:${String(t % 60).padStart(2, '0')} ${Math.floor(t / 60) < 12 ? 'AM' : 'PM'}` })()}>
               <input className={INPUT} type="number" min="0" max="240" value={oh.grace_minutes ?? 40} onChange={e => set('office_hours', 'grace_minutes', Math.max(0, Math.min(240, Math.round(Number(e.target.value)))))} /></F>
+            <F label="Half day: afternoon starts at" hint="Empty = midway between start and close. A morning half-day leave is on time until this plus the grace.">
+              <input className={INPUT} type="time" value={oh.half_day_at ?? ''} onChange={e => set('office_hours', 'half_day_at', e.target.value)} /></F>
           </div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={oh.notify_staff ?? true} onChange={e => set('office_hours', 'notify_staff', e.target.checked)} /> Tell the person “Late today”</label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={oh.notify_ceo ?? true} onChange={e => set('office_hours', 'notify_ceo', e.target.checked)} /> Tell me when someone is late</label>
@@ -119,6 +121,8 @@ export default function Rules() {
             <F label="Casual leave: paid days"><input className={INPUT} type="number" min="0" max="10" value={lv.casual_paid_days ?? 1} onChange={e => set('leave', 'casual_paid_days', Math.max(0, Math.round(Number(e.target.value))))} /></F>
             <F label="…paid days if the reason is genuine"><input className={INPUT} type="number" min="0" max="10" value={lv.casual_paid_days_genuine ?? 2} onChange={e => set('leave', 'casual_paid_days_genuine', Math.max(0, Math.round(Number(e.target.value))))} /></F>
             <F label="Termination review after (days away)"><input className={INPUT} type="number" min="3" max="60" value={lv.termination_days ?? 10} onChange={e => set('leave', 'termination_days', Math.max(3, Math.round(Number(e.target.value))))} /></F>
+            <F label="Permission: longest (minutes)"><input className={INPUT} type="number" min="15" max="240" step="15" value={lv.permission_max_minutes ?? 60} onChange={e => set('leave', 'permission_max_minutes', Math.max(15, Math.min(240, Math.round(Number(e.target.value)))))} /></F>
+            <F label="Permissions a month (0 = no limit)"><input className={INPUT} type="number" min="0" max="31" value={lv.permissions_per_month ?? 2} onChange={e => set('leave', 'permissions_per_month', Math.max(0, Math.round(Number(e.target.value))))} /></F>
             <F label="Sick leave can be applied up to (days after)"><input className={INPUT} type="number" min="0" max="30" value={lv.sick_backdate_days ?? 7} onChange={e => set('leave', 'sick_backdate_days', Math.max(0, Math.round(Number(e.target.value))))} /></F>
             <div><span className="text-xs font-medium text-slate-600 mb-1 block">Weekly off (not counted as leave)</span>
               <div className="flex flex-wrap gap-2 text-xs">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => {

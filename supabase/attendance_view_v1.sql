@@ -25,7 +25,8 @@ create policy "Allocators view attendance" on attendance for select using (my_al
 
 -- Who is on leave on a day, for the Team attendance table (so leave is not shown as "not clocked in").
 -- Only the person, the leave type and its status: never the reason or the medical certificate.
-create or replace function team_leave_on(p_date date)
+drop function if exists team_leave_on(date);   -- leave_short_v1.sql widens what it returns
+create function team_leave_on(p_date date)
 returns table (employee_id uuid, type text, status text)
 language sql stable security definer set search_path = public as $fn$
   select l.employee_id, l.type, l.status

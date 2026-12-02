@@ -64,8 +64,11 @@ function distanceM(a: { lat: number; lng: number }, b: { lat: number; lng: numbe
 }
 
 // Office hours (Business rules → Office hours). "09:40" → minutes after midnight / "9:40 AM"
-interface Hours { start: string; end: string; grace: number }
+interface Hours { start: string; end: string; grace: number; half?: string }
 const DEFAULT_HOURS: Hours = { start: '09:40', end: '18:00', grace: 40 }
+// Leave, half day or permission on the Team attendance day (team_leave_on, leave_short_v1.sql)
+interface LeaveDay { employee_id: string; type: string; status: string; duration?: string | null; half_session?: string | null; perm_from?: string | null; perm_to?: string | null }
+const t12 = (t?: string | null) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 const hm = (t: string) => { const m = /^(\d{1,2}):(\d{2})/.exec(t); return m ? +m[1] * 60 + +m[2] : 0 }
 const hmLabel = (mins: number) => { const h = Math.floor(mins / 60) % 24, m = mins % 60; return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 // Minutes after midnight in India time
@@ -198,7 +201,7 @@ export default function AttendancePage() {
   const [monthLate, setMonthLate] = useState<Record<string, number>>({})
   const [lateMsg,  setLateMsg]  = useState('')
   // Who is on leave that day (team_leave_on, attendance_view_v1.sql) and names of leads in "Out on work" sessions
-  const [teamLeave, setTeamLeave] = useState<Map<string, { type: string; status: string }>>(new Map())
+  const [teamLeave, setTeamLeave] = useState<Map<string, LeaveDay[]>>(new Map())
   const [leadNames, setLeadNames] = useState<Record<string, string>>({})
   const [teamAt,    setTeamAt]    = useState<Date | null>(null)
 
@@ -327,7 +330,7 @@ export default function AttendancePage() {
     setAllProjects((pj as Project[]) ?? [])
     await loadOffices()
     const { data: oh } = await supabase.from('business_settings').select('data').eq('key', 'office_hours').maybeSingle()
-    if (oh?.data) setHours({ start: String(oh.data.start ?? DEFAULT_HOURS.start), end: String(oh.data.end ?? DEFAULT_HOURS.end), grace: Number(oh.data.grace_minutes ?? DEFAULT_HOURS.grace) })
+    if (oh?.data) setHours({ start: String(oh.data.start ?? DEFAULT_HOURS.start), end: String(oh.data.end ?? DEFAULT_HOURS.end), grace: Number(oh.data.grace_minutes ?? DEFAULT_HOURS.grace), half: oh.data.half_day_at ? String(oh.data.half_day_at) : undefined })
     setPageLoading(false)
   }, [today, loadOffices, loadDevices])
 
@@ -342,7 +345,9 @@ export default function AttendancePage() {
     setTeamAt(new Date())
     // Leave on that day (before the database update: nothing, the table still works)
     const { data: lv } = await supabase.rpc('team_leave_on', { p_date: date })
-    setTeamLeave(new Map(((lv as { employee_id: string; type: string; status: string }[] | null) ?? []).map(l => [l.employee_id, l])))
+    const byP = new Map<string, LeaveDay[]>()
+    for (const l of (lv as LeaveDay[] | null) ?? []) byP.set(l.employee_id, [...(byP.get(l.employee_id) ?? []), l])
+    setTeamLeave(byP)
     // Late marks this month up to that day (not excused); nothing before the database update
     const { data: lm } = await supabase.from('attendance').select('employee_id').gt('late_minutes', 0).eq('late_excused', false)
       .gte('date', date.slice(0, 8) + '01').lte('date', date)
@@ -622,10 +627,28 @@ export default function AttendancePage() {
   const byEmp = new Map<string, AttendanceRecord[]>()
   for (const r of teamRows) byEmp.set(r.employee_id, [...(byEmp.get(r.employee_id) ?? []), r])
   const fmtT = (t: string) => format(new Date(t), 'hh:mm a')
-  const LEAVE_LABEL: Record<string, string> = { casual: 'Casual leave', sick: 'Sick leave', earned: 'Earned leave', absence: 'Absent (recorded)' }
+  const LEAVE_LABEL: Record<string, string> = { casual: 'Casual leave', sick: 'Sick leave', earned: 'Earned leave', absence: 'Absent (recorded)', permission: 'Permission' }
+  const halfMin = hours.half ? hm(hours.half) : Math.round((hm(hours.start) + hm(hours.end)) / 2)
+  const leaveText = (l: LeaveDay) => l.type === 'permission' ? `Permission ${t12(l.perm_from)} – ${t12(l.perm_to)}`
+    : `${LEAVE_LABEL[l.type] ?? 'Leave'}${l.duration === 'half' ? ` · half day (${l.half_session === 'first' ? 'morning' : 'afternoon'})` : ''}`
+  const leaveChips = (id: string) => (teamLeave.get(id) ?? []).map((l, i) => (
+    <span key={i} className={`inline-block mt-1 mr-1 text-[11px] rounded-full px-2 py-0.5 ${l.type === 'permission' ? 'bg-violet-50 text-violet-700' : l.type === 'absence' ? 'bg-red-50 text-red-700' : 'bg-blue-50 text-blue-700'}`}>
+      {leaveText(l)}{l.status === 'approved' ? '' : ' · waiting for approval'}</span>))
+  // When the person's day ends (for "left early"): an approved afternoon half day or a permission to the close
+  const endFor = (id: string) => {
+    let e = endMin
+    for (const l of teamLeave.get(id) ?? []) {
+      if (l.status !== 'approved') continue
+      if (l.duration === 'half' && l.half_session === 'second') e = Math.min(e, halfMin)
+      if (l.type === 'permission' && l.perm_from && l.perm_to && hm(l.perm_to) >= endMin) e = Math.min(e, hm(l.perm_from))
+    }
+    return e
+  }
+  const fullDayOff = (id: string) => (teamLeave.get(id) ?? []).some(l => l.type !== 'permission')
   const teamIn     = staff.filter(p => (byEmp.get(p.id) ?? []).some(r => !r.clock_out_time && isCurrentSession(r, today))).length
   const teamCame   = staff.filter(p => byEmp.has(p.id)).length
-  const teamOnLeave = staff.filter(p => !byEmp.has(p.id) && teamLeave.has(p.id)).length
+  const teamOnLeave = staff.filter(p => !byEmp.has(p.id) && fullDayOff(p.id)).length
+  const teamPerm    = staff.filter(p => (teamLeave.get(p.id) ?? []).some(l => l.type === 'permission' || l.duration === 'half')).length
   const teamForgot = staff.filter(p => (byEmp.get(p.id) ?? []).some(r => !r.clock_out_time && !isCurrentSession(r, today))).length
   const teamNotIn  = staff.length - teamCame - teamOnLeave
   const teamLate   = staff.filter(p => (byEmp.get(p.id) ?? []).some(r => Number(r.late_minutes ?? 0) > 0 && !r.late_excused)).length
@@ -923,6 +946,7 @@ export default function AttendancePage() {
               <span className="rounded-full bg-slate-100 text-slate-700 px-2.5 py-1">Came in: <b>{teamCame}</b></span>
               <span className="rounded-full bg-red-50 text-red-700 px-2.5 py-1">Late: <b>{teamLate}</b></span>
               <span className="rounded-full bg-blue-50 text-blue-800 px-2.5 py-1">On leave: <b>{teamOnLeave}</b></span>
+              {teamPerm > 0 && <span className="rounded-full bg-violet-50 text-violet-800 px-2.5 py-1">Half day / permission: <b>{teamPerm}</b></span>}
               <span className="rounded-full bg-amber-50 text-amber-800 px-2.5 py-1">Not in: <b>{teamNotIn}</b></span>
               {teamForgot > 0 && <span className="rounded-full bg-red-50 text-red-700 px-2.5 py-1">Forgot to clock out: <b>{teamForgot}</b></span>}
               {teamAt && teamDate === today && <span className="text-slate-400 py-1">Updated {format(teamAt, 'hh:mm a')} · refreshes every 2 min</span>}
@@ -948,6 +972,7 @@ export default function AttendancePage() {
                             <p className="font-medium text-slate-800">{p.full_name}</p>
                             {p.designation && <p className="text-xs text-slate-400">{p.designation}</p>}
                             {(monthLate[p.id] ?? 0) > 0 && <p className="text-[11px] text-red-600">Late {monthLate[p.id]}× this month</p>}
+                            {rs.length > 0 && leaveChips(p.id)}
                           </div>
                         </div>
                         {isCeo ? (
@@ -962,9 +987,9 @@ export default function AttendancePage() {
                     if (rs.length === 0) return (
                       <tr key={p.id} className="hover:bg-slate-50">
                         {nameCell}
-                        <td colSpan={5} className="px-4 py-3 text-xs align-top">{teamLeave.get(p.id)
-                          ? <span className="text-blue-700 bg-blue-50 rounded-full px-2 py-0.5">{LEAVE_LABEL[teamLeave.get(p.id)!.type] ?? 'Leave'}{teamLeave.get(p.id)!.status === 'approved' ? '' : ' · waiting for approval'}</span>
-                          : <span className="text-slate-400">Not clocked in</span>}</td>
+                        <td colSpan={5} className="px-4 py-3 text-xs align-top">
+                          {!fullDayOff(p.id) && <span className="text-slate-400 mr-2">Not clocked in</span>}
+                          {leaveChips(p.id)}</td>
                       </tr>
                     )
                     return [
@@ -988,8 +1013,8 @@ export default function AttendancePage() {
                               <span className="text-xs text-red-600">Forgot to clock out{isCeo && <button onClick={() => fixClockOut(r, p.full_name)} className="block mt-0.5 text-green-700 underline">Set time</button>}</span>)}
                             {r.is_location_mismatch && <span className="block text-xs text-red-500">⚠ clocked out {r.clock_out_distance_m != null ? `${r.clock_out_distance_m} m away` : 'away from the office'}</span>}
                             {r.clock_out_time && i === rs.length - 1 && rs.every(x => x.clock_out_time) && r.date === format(new Date(r.clock_out_time), 'yyyy-MM-dd')
-                              && istMinutes(r.clock_out_time) < endMin && (
-                              <span className="block text-xs text-amber-600">Left {lateText(endMin - istMinutes(r.clock_out_time))} early</span>)}
+                              && istMinutes(r.clock_out_time) < endFor(p.id) && (
+                              <span className="block text-xs text-amber-600">Left {lateText(endFor(p.id) - istMinutes(r.clock_out_time))} early</span>)}
                           </td>
                           <td className="px-4 py-3 font-semibold text-slate-800">{r.total_hours != null ? `${Number(r.total_hours).toFixed(1)}h`
                             : !r.clock_out_time && isCurrentSession(r, today) ? <span className="text-xs font-normal text-amber-600">{runFor(r)} so far</span> : '—'}</td>

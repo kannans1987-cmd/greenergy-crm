@@ -285,7 +285,8 @@ create policy "leave docs read" on storage.objects for select
 
 -- ═══ Reports for reviewers ═══
 -- Paid / LOP days per person in a month (a leave's paid days are its first working days; LOP the rest)
-create or replace function leave_month_summary(p_month date)
+drop function if exists leave_month_summary(date);   -- leave_short_v1.sql widens what it returns
+create function leave_month_summary(p_month date)
 returns table (employee_id uuid, full_name text, casual_paid int, sick_paid int, lop int, absences int, pending int)
 language sql stable security definer set search_path = public as $$
   with d as (

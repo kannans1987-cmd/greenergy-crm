@@ -22,6 +22,11 @@ interface Priced { kwp: number; panels: number; wp: number; panelBrand: string; 
 
 const INPUT = 'border border-slate-200 rounded-lg px-3 py-2 text-sm w-full focus:ring-2 focus:ring-green-500 outline-none bg-white disabled:bg-slate-50'
 const CARD = 'bg-white rounded-xl border border-slate-100 shadow-sm p-5'
+const DRAFT_KEY = 'gss-new-quotation-draft'
+// fetch() throws "Failed to fetch" / "Load failed" / "NetworkError" when the request never got an answer
+const netMsg = (e: unknown) => e instanceof TypeError || /Failed to fetch|Load failed|NetworkError/i.test(String((e as Error)?.message))
+  ? 'Could not reach the CRM: the internet connection dropped or is slow. Nothing you typed is lost. Check the Wi-Fi, then press Save draft again. (If it keeps failing, open Quotations in a new tab to see whether it was saved before trying again.)'
+  : e instanceof Error ? e.message : 'Could not save.'
 function Field({ label, children, wide }: { label: string; children: React.ReactNode; wide?: boolean }) {
   return <label className={`block ${wide ? 'sm:col-span-2' : ''}`}><span className="text-xs font-medium text-slate-600 mb-1 block">{label}</span>{children}</label>
 }
@@ -50,6 +55,25 @@ export default function NewQuotationPage() {
   })
   const [items, setItems] = useState<{ description: string; quantity: number; unit_price: number }[]>([])
   const set = (k: string, v: string | boolean) => setF(x => ({ ...x, [k]: v }))
+
+  // What was typed is kept on this computer until the quotation is saved (for 24 h), so a dropped
+  // connection, a reload or signing in again does not lose it
+  const [restored, setRestored] = useState(false)
+  useEffect(() => {
+    try {
+      const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null')
+      if (d && Date.now() - d.at < 24 * 3600 * 1000 && d.f?.customer_name !== undefined) {
+        setF(x => ({ ...x, ...d.f })); if (Array.isArray(d.items)) setItems(d.items); setRestored(true)
+      } else localStorage.removeItem(DRAFT_KEY)
+    } catch { /* nothing kept */ }
+  }, [])
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try { if (f.customer_name.trim() || f.mobile.trim()) localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: Date.now(), f, items })) } catch { /* storage full / private */ }
+    }, 600)
+    return () => clearTimeout(t)
+  }, [f, items])
+  const discardDraft = () => { try { localStorage.removeItem(DRAFT_KEY) } catch {} ; window.location.reload() }
   const useList = !!opts?.available && f.solar_type !== 'offgrid' && f.solar_type !== 'solar_pump'
 
   useEffect(() => {
@@ -114,10 +138,11 @@ export default function NewQuotationPage() {
           dcr_panel_qty: f.panel_type !== 'NonDCR' ? f.dcr_panel_qty : '', nondcr_panel_qty: f.panel_type !== 'DCR' ? f.nondcr_panel_qty : '',
           panel_wp_nondcr: f.panel_type === 'Mixed' ? f.panel_wp_nondcr : '', panel_brand_nondcr: f.panel_type === 'Mixed' ? f.panel_brand_nondcr : '',
           price_mode: typedIncl ? f.price_mode : 'per_kw', price_entry: typedIncl ? Number(f.price_entry) : null }) })
-      const d = await r.json()
+      const d = await r.json().catch(() => ({ error: r.status === 401 ? 'Your sign-in has expired. Sign in again in a new tab, then press Save draft here again.' : `The CRM did not answer properly (error ${r.status}). Nothing you typed is lost; press Save draft again in a minute.` }))
       if (!r.ok) throw new Error(d.error ?? 'Could not save.')
+      try { localStorage.removeItem(DRAFT_KEY) } catch {}
       router.push(`/staff/quotations/${d.id}`)
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not save.'); setSaving(false) }
+    } catch (e) { setError(netMsg(e)); setSaving(false) }
   }
 
   const managers = people.filter(x => x.role === 'task_manager' || x.role === 'admin')
@@ -238,6 +263,7 @@ export default function NewQuotationPage() {
                 {p.subsidy > 0 && <div className="flex justify-between font-semibold"><span>Effective cost</span><span>{inr(p.net)}</span></div>}
                 {p.subsidy > 0 && <p className="text-[11px] text-slate-400">Subsidies credited to the customer later; amounts checked {SUBSIDY_CHECKED}.</p>}
               </> : <p className="text-slate-400">{pricing ? 'Pricing…' : 'Enter the size to see the price.'}</p>}
+              {restored && <p className="text-xs bg-amber-50 text-amber-800 rounded-lg px-3 py-2">The details you typed earlier on this computer were brought back. <button type="button" onClick={discardDraft} className="underline font-medium">Start a fresh quotation</button></p>}
               {error && <p role="alert" className="text-sm bg-red-50 text-red-700 rounded-lg px-3 py-2">{error}</p>}
               <button onClick={save} disabled={saving || pricing} className="w-full mt-2 py-2.5 bg-green-600 text-white font-semibold rounded-lg hover:bg-green-700 disabled:opacity-50">
                 {saving && <Loader2 size={14} className="animate-spin inline mr-1" />}Save draft</button>

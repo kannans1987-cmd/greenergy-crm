@@ -7,7 +7,8 @@ import { format } from 'date-fns'
 import { Plus, CheckCircle, Clock, AlertCircle, ChevronDown, Trash2 } from 'lucide-react'
 import { canAllocate, allocatable, personTitle, LEVEL_TITLE, ALLOCATION_RULE, type AllocationLevel } from '@/lib/allocation'
 import TaskBoard from '@/components/staff/TaskBoard'
-import { LayoutGrid, List } from 'lucide-react'
+import TaskFlow from '@/components/staff/TaskFlow'
+import { LayoutGrid, List, Network } from 'lucide-react'
 import { ROLE_LABELS } from '@/lib/workflow'
 
 interface Task {
@@ -189,13 +190,13 @@ export default function TasksPage() {
   const [activeTab, setActiveTab] = useState<'pending'|'in_progress'|'completed'|'all'>('pending')
   const [whose,     setWhose]     = useState<'all' | 'mine' | 'given'>('all')
   // Kanban board or list (remembered on this device; ?view=board from notifications)
-  const [view, setView] = useState<'list' | 'board'>('list')
+  const [view, setView] = useState<'list' | 'board' | 'flow'>('list')
   const [kanban, setKanban] = useState<{ wip: number; aging: number }>({ wip: 3, aging: 3 })
   useEffect(() => {
     const v = new URLSearchParams(window.location.search).get('view') ?? localStorage.getItem('gss-task-view')
-    if (v === 'board' || v === 'list') setView(v)
+    if (v === 'board' || v === 'list' || v === 'flow') setView(v)
   }, [])
-  const switchView = (v: 'list' | 'board') => { setView(v); try { localStorage.setItem('gss-task-view', v) } catch { /* private mode */ } }
+  const switchView = (v: 'list' | 'board' | 'flow') => { setView(v); try { localStorage.setItem('gss-task-view', v) } catch { /* private mode */ } }
 
   // Create task form
   const [newTask, setNewTask] = useState({
@@ -348,13 +349,14 @@ This cannot be undone.${task.assignee && !['completed', 'cancelled'].includes(ta
     <div className="flex flex-col min-h-screen bg-slate-50">
       <Header title="Tasks" subtitle={isManager ? (profile?.role === 'employee' && profile?.allocation_level ? `${LEVEL_TITLE[profile.allocation_level]} · ${ALLOCATION_RULE[profile.allocation_level]}` : 'Assign and manage team tasks') : 'Your assigned tasks'} />
 
-      <div className={`flex-1 p-4 sm:p-6 mx-auto w-full space-y-5 ${view === 'board' ? 'max-w-7xl' : 'max-w-4xl'}`}>
+      <div className={`flex-1 p-4 sm:p-6 mx-auto w-full space-y-5 ${view !== 'list' ? 'max-w-7xl' : 'max-w-4xl'}`}>
 
         {/* Tabs + Create button */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex gap-1 bg-white rounded-xl p-1 border border-slate-100 shadow-sm" role="group" aria-label="View">
             <button onClick={() => switchView('list')} aria-pressed={view === 'list'} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${view === 'list' ? 'bg-slate-900 text-white' : 'text-slate-500'}`}><List size={13} /> List</button>
             <button onClick={() => switchView('board')} aria-pressed={view === 'board'} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${view === 'board' ? 'bg-slate-900 text-white' : 'text-slate-500'}`}><LayoutGrid size={13} /> Board</button>
+            {isManager && <button onClick={() => switchView('flow')} aria-pressed={view === 'flow'} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${view === 'flow' ? 'bg-slate-900 text-white' : 'text-slate-500'}`}><Network size={13} /> Flow</button>}
           </div>
           {view === 'list' && <div className="flex gap-1 bg-white rounded-xl p-1 border border-slate-100 shadow-sm">
             {(['pending', 'in_progress', 'completed', 'all'] as const).map(tab => (
@@ -451,8 +453,12 @@ This cannot be undone.${task.assignee && !['completed', 'cancelled'].includes(ta
             onMove={(t, s) => moveCard(t as Task, s)} onBlock={(t, b, r) => blockCard(t as Task, b, r)} />
         )}
 
+        {view === 'flow' && isManager && (
+          <TaskFlow tasks={tasks.filter(t => whose === 'mine' ? t.assigned_to === profile?.id : whose === 'given' ? t.assigned_by === profile?.id : true)} />
+        )}
+
         {/* Task list */}
-        <div className={`space-y-3 ${view === 'board' ? 'hidden' : ''}`}>
+        <div className={`space-y-3 ${view === 'board' || (view === 'flow' && isManager) ? 'hidden' : ''}`}>
           {filteredTasks.length === 0 ? (
             <div className="bg-white rounded-xl border border-slate-100 p-10 text-center">
               <p className="text-slate-400 text-sm">No {activeTab.replace('_', ' ')} tasks found.</p>

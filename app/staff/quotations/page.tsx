@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import Header from '@/components/staff/Header'
 import Link from 'next/link'
-import { Plus, Phone, LayoutGrid } from 'lucide-react'
+import { Plus, Phone, LayoutGrid, GitMerge } from 'lucide-react'
 import HotColdPicker from '@/components/staff/HotColdPicker'
 import { STATUS_LABELS, STATUS_COLORS, WITH_CUSTOMER, followUpState, inr, todayIso, EDITABLE, PRE_VISIT, isOpen } from '@/lib/workflow'
 
@@ -88,6 +88,13 @@ export default async function QuotationsPage({ searchParams }: { searchParams: {
   const term = (searchParams.q ?? '').trim().toLowerCase()
   const delegate = !!(me as { quotation_access?: boolean } | null)?.quotation_access
   const viewer = !!(me as { quotation_view?: boolean } | null)?.quotation_view
+  // Duplicate entries (quotation_merge_v1.sql): CEO and staff with "Quotations: edit & delete"
+  const canMerge = me?.role === 'admin' || delegate
+  let dupCount = 0
+  if (canMerge) {
+    const { data: dups } = await supabase.rpc('quotation_duplicates')
+    dupCount = Array.isArray(dups) ? new Set((dups as { ids: string[] }[]).map(d => [...d.ids].sort().join(','))).size : 0
+  }
   const canHeat = (r: Row) => isOpen(r.status) && (isMgr || delegate || [r.assigned_sales_id, r.assigned_engineer_id, r.follow_up_manager_id].includes(uid))
   const rows = lists[view].filter(r => !term || [r.quotation_number, r.customer_name, r.mobile, r.city, r.job_number]
     .some(x => String(x ?? '').toLowerCase().includes(term)))
@@ -108,6 +115,11 @@ export default async function QuotationsPage({ searchParams }: { searchParams: {
           {(isMgr || delegate || viewer || allocator) && (
             <Link href="/staff/quotations/enquiry" className="flex items-center gap-1.5 px-4 py-2 bg-white border border-green-600 text-green-700 text-sm font-semibold rounded-lg hover:bg-green-50">
               <Phone size={15} /> Log phone enquiry
+            </Link>
+          )}
+          {canMerge && (
+            <Link href="/staff/quotations/duplicates" className={`flex items-center gap-1.5 px-4 py-2 border text-sm font-semibold rounded-lg ${dupCount ? 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
+              <GitMerge size={15} /> Duplicates{dupCount ? ` (${dupCount})` : ''}
             </Link>
           )}
           <Link href="/staff/quotations/new" className="flex items-center gap-1.5 px-4 py-2 bg-green-600 text-white text-sm font-semibold rounded-lg hover:bg-green-700">

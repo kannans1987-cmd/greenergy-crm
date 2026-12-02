@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import {
   ArrowLeft, CheckCircle, AlertTriangle, Loader2, Zap, Send, Phone, MessageSquare,
   History, User, FileText, Download, Copy, ExternalLink, RotateCcw, XCircle, ClipboardCheck,
-  Trash2, MapPin, CalendarClock,
+  Trash2, MapPin, CalendarClock, GitMerge,
 } from 'lucide-react'
 import {
   STATUS_LABELS, STATUS_COLORS, FLOW, flowStep, availableActions, convertBlocker, buildPrice, inr,
@@ -432,7 +432,10 @@ Reason (e.g. duplicate, test, wrong customer):`)
             {can.lose && <button className={`${BTN} bg-red-50 text-red-700 hover:bg-red-100`} disabled={!!busy}
               onClick={() => setLost({ open: true, code: '', note: '' })}>Mark lost</button>}
             {can.reopen && <button className={`${BTN} bg-slate-100 text-slate-700`} disabled={!!busy} onClick={() => act('reopen', {}, 'Reopened')}>Reopen</button>}
-            {can.remove && <button className={`${BTN} ml-auto bg-white text-red-600 border border-red-200 hover:bg-red-50`} disabled={!!busy} onClick={removeQuotation}
+            {can.remove && <Link href={`/staff/quotations/duplicates?merge=${id}`} className={`${BTN} ml-auto bg-white text-slate-700 border border-slate-200 hover:bg-slate-50`}
+              title="Same customer entered twice? Move this one's history into the other and remove this one">
+              <GitMerge size={12} /> Merge into another…</Link>}
+            {can.remove && <button className={`${BTN} bg-white text-red-600 border border-red-200 hover:bg-red-50`} disabled={!!busy} onClick={removeQuotation}
               title="Delete a wrong, test or duplicate quotation">
               {busy === 'remove' ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />} Delete quotation</button>}
           </div>

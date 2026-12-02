@@ -13,6 +13,9 @@ export interface PanelPart { type: PanelType; id: string; brand: string; wp: num
 export type Segment = 'domestic' | 'commercial'
 export type Roof = 'rcc' | 'shed'
 
+// How a battery is named on the quotation (also used to recognise the battery already chosen)
+export const batteryName = (b: { brand: string; chemistry?: string; kwh: number }) => `${b.brand} ${b.chemistry ?? ''} battery ${b.kwh} kWh`.replace('  ', ' ')
+
 export interface Catalogue {
   quoteMonth?: string
   taxBasis?: 'exGST'   // every price in the list excludes GST
@@ -151,6 +154,8 @@ function distBoxFor(cat: Catalogue, kw: number) {
 export interface WorkoutOpts {
   kw: number; segment?: Segment; type?: PanelChoice; roof?: Roof; systemKind?: 'ongrid' | 'hybrid'
   panelBrand?: string | null; panelWp?: number | null; inverterBrand?: string | null; batteries?: number; batteryId?: string | null
+  /** The battery already on the quotation (its label), used when no batteryId is given */
+  batteryLabel?: string | null
   dcrKw?: number | null                                   // Mixed: kW of DCR panels; the rest is Non-DCR
   nonDcrBrand?: string | null; nonDcrWp?: number | null   // Mixed: the Non-DCR panel
   phase?: 1 | 3 | null                                    // inverter phase chosen on the quotation (null = automatic)
@@ -243,10 +248,13 @@ export function workout(model: CostModel, cat: Catalogue, opts: WorkoutOpts): Wo
   let battery: Workout['battery'] = null
   if (systemKind === 'hybrid') {
     const bats = values(cat.batteries).filter(x => x.active !== false)
-    const bat = bats.find(x => x.id === opts.batteryId) ?? bats.sort((x, y) => x.price - y.price)[0]
+    // The chosen battery, else the one already on the quotation, else the cheapest
+    const bat = bats.find(x => x.id === opts.batteryId)
+      ?? (opts.batteryLabel ? bats.find(x => batteryName(x) === opts.batteryLabel) : undefined)
+      ?? bats.sort((x, y) => x.price - y.price)[0]
     const qty = Math.max(0, Math.round(opts.batteries ?? 1))
     if (!bat && qty) warnings.push('No battery in the price list.')
-    if (bat && qty) battery = { id: bat.id, label: `${bat.brand} ${bat.chemistry ?? ''} battery ${bat.kwh} kWh`.replace('  ', ' '), kwh: bat.kwh * qty, qty, price: bat.price * qty }
+    if (bat && qty) battery = { id: bat.id, label: batteryName(bat), kwh: bat.kwh * qty, qty, price: bat.price * qty }
   }
 
   const structure: Line[] = roof === 'shed'
@@ -320,7 +328,8 @@ export function catalogueOptions(cat: Catalogue) {
     panelBrands: { DCR: uniq(panels.filter(p => p.dcr).map(p => p.brand)), NonDCR: uniq(panels.filter(p => !p.dcr).map(p => p.brand)) },
     panelSizes: panels.map(p => ({ brand: p.brand, dcr: p.dcr, wp: p.wp })),
     inverterBrands: { ongrid: uniq(inverters.filter(i => (i.kind ?? 'ongrid') === 'ongrid').map(i => i.brand)), hybrid: uniq(inverters.filter(i => i.kind === 'hybrid').map(i => i.brand)) },
-    batteries: values(cat.batteries).filter(x => x.active !== false).map(x => ({ id: x.id, label: `${x.brand} ${x.chemistry ?? ''} ${x.kwh} kWh`.replace('  ', ' ') })),
+    batteries: values(cat.batteries).filter(x => x.active !== false)
+      .map(x => ({ id: x.id, label: `${x.brand} ${x.chemistry ?? ''} ${x.kwh} kWh`.replace('  ', ' '), quoteLabel: batteryName(x) })),
     inverters: inverters.filter(i => i.kw > 0).map(i => ({ id: i.id, brand: i.brand, kw: i.kw, phase: i.phase, kind: i.kind ?? 'ongrid' }))
       .sort((a, b) => a.kind.localeCompare(b.kind) || a.phase - b.phase || a.brand.localeCompare(b.brand) || a.kw - b.kw),
   }

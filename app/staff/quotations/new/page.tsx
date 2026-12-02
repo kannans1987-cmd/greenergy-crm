@@ -14,7 +14,7 @@ import { buildPrice, inr, REGION_LABELS, GST_NOTE, SUBSIDY_CHECKED, ROLE_LABELS,
 interface Rule { system_type: string; consumer_type: string; dcr_price_per_kw: number; non_dcr_price_per_kw: number }
 interface Person { id: string; full_name: string; role: Role }
 interface Options { available: boolean; quoteMonth?: string | null; panelBrands?: { DCR: string[]; NonDCR: string[] }
-  panelSizes?: { brand: string; dcr: boolean; wp: number }[]; inverterBrands?: { ongrid: string[]; hybrid: string[] }; batteries?: { id: string; label: string }[]
+  panelSizes?: { brand: string; dcr: boolean; wp: number }[]; inverterBrands?: { ongrid: string[]; hybrid: string[] }; batteries?: { id: string; label: string; quoteLabel?: string }[]
   inverters?: PickerOptions['inverters'] }
 interface Priced { kwp: number; panels: number; wp: number; panelBrand: string; dcrKwp?: number; mix?: { type: string; brand: string; wp: number; count: number; kwp: number }[]; inverterLabel: string; inverterWarrantyYears: number | null; phase: number
   battery: { label: string; qty: number; kwh: number } | null; pricePerKwPreGst: number; warnings: string[]; type: string; priceListMonth: string | null
@@ -47,7 +47,7 @@ export default function NewQuotationPage() {
     region: 'puducherry', consumer_type: 'domestic', solar_type: 'ongrid', panel_type: 'DCR',
     capacity_kw: '3', price_per_kw: '', price_per_kw_override: '', discount: '0', sanctioned_load_kw: '', avg_monthly_units: '',
     roof_type: 'rcc', current_phase: 'single', source: 'walk_in', priority: 'normal', notes: '',
-    panel_brand: '', panel_wp: '', inverter_brand: '', battery_qty: '1',
+    panel_brand: '', panel_wp: '', inverter_brand: '', battery_qty: '1', battery_choice: '', battery_label: '',
     dcr_kw: '', panel_brand_nondcr: '', inverter_phase: '',
     dcr_panel_qty: '', nondcr_panel_qty: '', panel_wp_nondcr: '', inverter_choice: '', inverter_qty: '',
     price_mode: 'per_kw', price_entry: '',
@@ -97,14 +97,14 @@ export default function NewQuotationPage() {
           panel_brand_nondcr: f.panel_type === 'Mixed' ? f.panel_brand_nondcr || null : null, inverter_phase: f.inverter_phase || null,
           dcr_panel_qty: f.panel_type !== 'NonDCR' ? Number(f.dcr_panel_qty) || null : null, nondcr_panel_qty: f.panel_type !== 'DCR' ? Number(f.nondcr_panel_qty) || null : null,
           panel_wp_nondcr: f.panel_type === 'Mixed' ? Number(f.panel_wp_nondcr) || null : null,
-          inverter_choice: f.inverter_choice || null, inverter_qty: Number(f.inverter_qty) || null }) })
+          inverter_choice: f.inverter_choice || null, inverter_qty: Number(f.inverter_qty) || null, battery_choice: f.battery_choice || null }) })
         const d = await r.json()
         if (!r.ok) { setPriced(null); setPriceErr(d.error ?? 'Could not price this system.') } else setPriced(d)
       } catch { setPriceErr('Could not reach the price list.') }
       finally { setPricing(false) }
     }, 350)
     return () => clearTimeout(t)
-  }, [useList, f.capacity_kw, f.consumer_type, f.solar_type, f.panel_type, f.roof_type, f.panel_brand, f.panel_wp, f.inverter_brand, f.battery_qty, f.region, f.discount, items, f.panel_brand_nondcr, f.inverter_phase, f.dcr_panel_qty, f.nondcr_panel_qty, f.panel_wp_nondcr, f.inverter_choice, f.inverter_qty])
+  }, [useList, f.capacity_kw, f.consumer_type, f.solar_type, f.panel_type, f.roof_type, f.panel_brand, f.panel_wp, f.inverter_brand, f.battery_qty, f.region, f.discount, items, f.panel_brand_nondcr, f.inverter_phase, f.dcr_panel_qty, f.nondcr_panel_qty, f.panel_wp_nondcr, f.inverter_choice, f.inverter_qty, f.battery_choice])
 
   // Fallback ₹/kW from Pricing Settings when the price list is not loaded (or for off-grid / pumps)
   const suggested = useMemo(() => {

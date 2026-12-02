@@ -23,6 +23,8 @@ export interface PriceRequest {
   dcr_kw?: number | string | null; panel_brand_nondcr?: string | null; inverter_phase?: string | number | null
   dcr_panel_qty?: number | string | null; nondcr_panel_qty?: number | string | null; panel_wp_nondcr?: number | string | null
   inverter_choice?: string | null; inverter_qty?: number | string | null
+  /** Battery picked by hand: a price-list id, or 'auto' for the cheapest. Not stored; battery_label keeps the choice. */
+  battery_choice?: string | null; battery_label?: string | null
 }
 
 export function toOpts(r: PriceRequest): WorkoutOpts {
@@ -44,6 +46,8 @@ export function toOpts(r: PriceRequest): WorkoutOpts {
     panelWp: r.panel_wp ? Number(r.panel_wp) : null,
     inverterBrand: r.inverter_brand || null,
     batteries: r.solar_type === 'hybrid' ? Math.max(1, Number(r.battery_qty) || 1) : 0,
+    batteryId: r.battery_choice && r.battery_choice !== 'auto' ? String(r.battery_choice).slice(0, 80) : null,
+    batteryLabel: r.battery_choice === 'auto' ? null : r.battery_label || null,
   }
 }
 

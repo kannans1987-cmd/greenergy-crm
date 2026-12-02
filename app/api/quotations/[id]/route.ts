@@ -137,6 +137,8 @@ export async function PATCH(
       .select('*').eq('id', id).maybeSingle()
     if (!cur) return NextResponse.json({ error: 'Quotation not found.' }, { status: 404 })
     const spec = { ...cur, ...updates } as Record<string, unknown>
+    // Battery picked by hand (not a column: the battery_label written below keeps it)
+    if (typeof body.battery_choice === 'string' && body.battery_choice) spec.battery_choice = body.battery_choice
     try {
       const w = workout(p.model, p.catalogue, toOpts({ ...(spec as object), kw: Number(body.capacity_kw ?? spec.admin_capacity_kw) } as Parameters<typeof toOpts>[0]))
       const cols = quotationColumns(w, p.catalogue.quoteMonth)

@@ -134,7 +134,7 @@ export default function QuotationDetailClient({ id }: { id: string }) {
         follow_up_manager_id: data.follow_up_manager_id ?? '',
         site_visit_at: data.site_visit_at ? toLocalInput(data.site_visit_at) : '',
         panel_brand: data.panel_type === 'Mixed' ? (data.panel_mix?.find((m: { type: string }) => m.type === 'DCR')?.brand ?? '') : (data.panel_brand ?? ''),
-        inverter_brand: data.inverter_brand ?? '', battery_qty: String(data.battery_qty ?? 1),
+        inverter_brand: data.inverter_brand ?? '', battery_qty: String(data.battery_qty ?? 1), battery_choice: '', battery_label: data.battery_label ?? '',
         dcr_kw: data.dcr_kw != null ? String(data.dcr_kw) : '', panel_brand_nondcr: data.panel_brand_nondcr ?? '', inverter_phase: data.inverter_phase ?? '',
         panel_wp: data.panel_type === 'Mixed' ? String(data.panel_mix?.find((m: { type: string }) => m.type === 'DCR')?.wp ?? '') : String(data.panel_wp ?? ''),
         panel_wp_nondcr: String(data.panel_wp_nondcr ?? data.panel_mix?.find((m: { type: string }) => m.type === 'NonDCR')?.wp ?? ''),
@@ -190,7 +190,8 @@ export default function QuotationDetailClient({ id }: { id: string }) {
   async function saveEdits(thenSubmit = false, reprice = false, thenApprove = false) {
     const body: Record<string, unknown> = {
       ...(reprice ? { reprice: true, capacity_kw: Number(form.admin_capacity_kw) || null, panel_brand: form.panel_brand || null,
-                      panel_wp: Number(form.panel_wp) || null, inverter_brand: form.inverter_brand || null, battery_qty: Number(form.battery_qty) || null } : {}),
+                      panel_wp: Number(form.panel_wp) || null, inverter_brand: form.inverter_brand || null, battery_qty: Number(form.battery_qty) || null,
+                      ...(form.battery_choice ? { battery_choice: form.battery_choice } : {}) } : {}),
       // Panels / inverter chosen by hand and the price as typed (quotation_panels_v1.sql): only once the database has these columns
       ...(q && 'price_mode' in q ? {
           inverter_phase: form.inverter_phase || null, inverter_choice: form.inverter_choice || null, inverter_qty: Number(form.inverter_qty) || null,

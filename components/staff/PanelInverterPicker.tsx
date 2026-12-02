@@ -9,10 +9,12 @@ export interface PickerOptions {
   panelSizes?: { brand: string; dcr: boolean; wp: number }[]
   inverterBrands?: { ongrid: string[]; hybrid: string[] }
   inverters?: { id: string; brand: string; kw: number; phase: 1 | 3; kind: 'ongrid' | 'hybrid' }[]
+  batteries?: { id: string; label: string; quoteLabel?: string }[]
 }
 export type PickerValue = Record<
   'consumer_type' | 'solar_type' | 'panel_type' | 'panel_brand' | 'panel_wp' | 'dcr_panel_qty' | 'panel_brand_nondcr' | 'panel_wp_nondcr'
-  | 'nondcr_panel_qty' | 'inverter_phase' | 'inverter_brand' | 'inverter_choice' | 'inverter_qty' | 'battery_qty', string>
+  | 'nondcr_panel_qty' | 'inverter_phase' | 'inverter_brand' | 'inverter_choice' | 'inverter_qty' | 'battery_qty'
+  | 'battery_choice' | 'battery_label', string>
 
 const INPUT = 'border border-slate-200 rounded-lg px-3 py-2 text-sm w-full focus:ring-2 focus:ring-green-500 outline-none bg-white disabled:bg-slate-50 disabled:text-slate-500'
 function F({ label, children, className = '' }: { label: string; children: React.ReactNode; className?: string }) {
@@ -85,7 +87,12 @@ export default function PanelInverterPicker({ v, set, opts, disabled }: {
           <F label="Brand (for automatic)" className="col-span-2"><select className={INPUT} disabled={disabled} value={v.inverter_brand} onChange={e => set('inverter_brand', e.target.value)}>
             <option value="">Preferred</option>{(opts?.inverterBrands?.[hybrid ? 'hybrid' : 'ongrid'] ?? []).map(b => <option key={b} value={b}>{b}</option>)}</select></F>
         )}
-        {hybrid && <F label="Batteries"><input className={INPUT} disabled={disabled} type="number" min="1" max="20" value={v.battery_qty} onChange={e => set('battery_qty', e.target.value)} /></F>}
+        {hybrid && <F label="Battery model" className="col-span-2 sm:col-span-2"><select className={INPUT} disabled={disabled}
+          value={v.battery_choice || (opts?.batteries ?? []).find(b => b.quoteLabel && b.quoteLabel === v.battery_label)?.id || 'auto'}
+          onChange={e => set('battery_choice', e.target.value)}>
+          <option value="auto">Automatic: lowest price</option>
+          {(opts?.batteries ?? []).map(b => <option key={b.id} value={b.id}>{b.label}</option>)}</select></F>}
+        {hybrid && <F label="Batteries (how many)"><input className={INPUT} disabled={disabled} type="number" min="1" max="200" value={v.battery_qty} onChange={e => set('battery_qty', e.target.value)} /></F>}
       </div>
     </div>
   )

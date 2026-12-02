@@ -284,7 +284,10 @@ export default function AttendancePage() {
   const multi       = mode === 'field'
   // Office staff: clock out for lunch and clock in again at the office (attendance_lunch_v1.sql)
   const breaksPerDay = Math.max(0, Math.min(3, Math.round(hours.breaks ?? 1)))
-  const lunchMin     = hours.lunch ?? 45
+  const lunchMin     = hours.lunch ?? 60
+  // The lunch break is counted from the clock-out: back by clock-out + the allowed minutes
+  const backBy       = (out: string) => hmLabel(istMinutes(out) + lunchMin)
+  const lunchText    = lunchMin % 60 === 0 ? `${lunchMin / 60} hr` : `${lunchMin} min`
   const nowIst       = istMinutes(new Date().toISOString())
   const onBreak      = !multi && !openRec && !!lastRec?.clock_out_time && lastRec.date === today
     && todayRecs.length <= breaksPerDay && nowIst < hm(hours.end)
@@ -474,7 +477,9 @@ export default function AttendancePage() {
       const rec = data as AttendanceRecord
       setTodayRecs(rs => [...rs.filter(r => r.id !== rec.id), rec])
       const late = Number(rec.late_minutes ?? 0)
-      say(`Clocked in at ${format(new Date(rec.clock_in_time), 'hh:mm a')}${multi && (rec.session_no ?? 1) > 1 ? ` (session ${rec.session_no})` : ''}${rec.work_type === 'office' && rec.clock_in_distance_m != null ? ` · ${rec.clock_in_distance_m} m from the office` : ''}`
+      const prevOut = !multi ? todayRecs.filter(r => r.id !== rec.id && r.clock_out_time).map(r => r.clock_out_time!).sort().pop() : undefined
+      const brk = prevOut ? Math.max(0, Math.round((new Date(rec.clock_in_time).getTime() - new Date(prevOut).getTime()) / 60000)) : 0
+      say(`Clocked in at ${format(new Date(rec.clock_in_time), 'hh:mm a')}${prevOut ? ` · welcome back, ${lateText(brk)} break${brk > lunchMin ? ` (${lateText(brk - lunchMin)} over the ${lunchText})` : ''}` : ''}${multi && (rec.session_no ?? 1) > 1 ? ` (session ${rec.session_no})` : ''}${rec.work_type === 'office' && rec.clock_in_distance_m != null ? ` · ${rec.clock_in_distance_m} m from the office` : ''}`
         + (late > 0 ? ` · Late today by ${lateText(late)} (office starts ${hmLabel(hm(hours.start))}, on time until ${hmLabel(hm(hours.start) + hours.grace)}).` : ''), late > 0 ? 'error' : 'success')
       if (seesTeam) loadTeam(teamDate)
       setPurpose(''); setPurposeNote(''); setSelectedLead(''); setOutProject('')
@@ -490,7 +495,7 @@ export default function AttendancePage() {
     const breakLeft = !multi && todayRecs.length <= breaksPerDay
     if (!window.confirm(multi
       ? 'Clock out of this session? You can clock in again when you reach the next site.'
-      : breakLeft ? 'Clock out now?\n\nGoing for lunch: clock in again at the office when you are back.\nLeaving for the day: that is fine too.'
+      : breakLeft ? `Clock out now?\n\nGoing for lunch: you have ${lunchText}, counted from now (back by ${hmLabel(nowIst + lunchMin)}). Clock in again at the office when you are back.\nLeaving for the day: that is fine too.`
       : 'Clock out now? You cannot clock in again today.')) return
     setLoading(true)
     say('Getting your GPS location…', 'info')
@@ -515,7 +520,7 @@ export default function AttendancePage() {
       setTodayRecs(rs => rs.map(r => r.id === rec.id ? rec : r))
       say(multi
         ? `Clocked out. This session: ${Number(rec.total_hours ?? 0).toFixed(1)} hrs. Clock in again at the next site.`
-        : breakLeft ? `Clocked out at ${fmtT(rec.clock_out_time!)}. This session: ${Number(rec.total_hours ?? 0).toFixed(1)} hrs. Back from lunch? Clock in again at the office.`
+        : breakLeft ? `Clocked out at ${fmtT(rec.clock_out_time!)}. This session: ${Number(rec.total_hours ?? 0).toFixed(1)} hrs. Enjoy your lunch — back by ${backBy(rec.clock_out_time!)}, then clock in again at the office.`
         : `Clocked out. Total: ${Number(rec.total_hours ?? 0).toFixed(1)} hrs worked.`, 'success')
       loadData(userId!)
       if (seesTeam) loadTeam(teamDate)
@@ -741,7 +746,9 @@ export default function AttendancePage() {
               <p className="text-white/70 text-xs">
                 {isClockedIn ? `Since ${fmtT(openRec!.clock_in_time)} · ${placeOf(openRec!)}`
                   : isClockedOut ? `${fmtT(lastRec!.clock_in_time)} → ${fmtT(lastRec!.clock_out_time!)}`
-                  : onBreak ? `Clocked out at ${fmtT(lastRec!.clock_out_time!)} · back from lunch? Clock in again at the office`
+                  : onBreak ? (nowIst - istMinutes(lastRec!.clock_out_time!) > lunchMin
+                      ? `Out since ${fmtT(lastRec!.clock_out_time!)} · ${lateText(nowIst - istMinutes(lastRec!.clock_out_time!) - lunchMin)} past your ${lunchText} lunch — clock in at the office`
+                      : `Out at ${fmtT(lastRec!.clock_out_time!)} · ${lunchText} lunch, back by ${backBy(lastRec!.clock_out_time!)}`)
                   : multi && todayRecs.length ? 'Clock in again when you reach the next site'
                   : format(new Date(), 'EEEE, dd MMMM yyyy')}
               </p>
@@ -1042,7 +1049,7 @@ export default function AttendancePage() {
                             {r.is_location_mismatch && <span className="block text-xs text-red-500">⚠ clocked out {r.clock_out_distance_m != null ? `${r.clock_out_distance_m} m away` : 'away from the office'}</span>}
                             {r.clock_out_time && i === rs.length - 1 && breakSince(p) && (() => {
                               const out = Math.max(0, nowIst - istMinutes(r.clock_out_time))
-                              return <span className={`block text-xs ${out > lunchMin ? 'text-amber-600 font-semibold' : 'text-sky-700'}`}>On a break · {lateText(out)} so far</span>
+                              return <span className={`block text-xs ${out > lunchMin ? 'text-amber-600 font-semibold' : 'text-sky-700'}`}>On a break · {lateText(out)} so far · {out > lunchMin ? `${lateText(out - lunchMin)} over` : `back by ${backBy(r.clock_out_time)}`}</span>
                             })()}
                             {r.clock_out_time && i === rs.length - 1 && !breakSince(p) && rs.every(x => x.clock_out_time) && r.date === format(new Date(r.clock_out_time), 'yyyy-MM-dd')
                               && istMinutes(r.clock_out_time) < endFor(p.id) && (

@@ -29,7 +29,7 @@ insert into office_locations (name, lat, lng, radius_m)
 insert into trusted_devices (id, employee_id, secret_hash, status) values
  ('d1000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000d1c02', _sha256_hex(repeat('9', 64)), 'approved');
 
-select pg_temp.ok((select (data ->> 'breaks_per_day')::int = 1 and (data ->> 'lunch_minutes')::int = 45 from business_settings where key = 'office_hours'), 'defaults: 1 break, 45 min');
+select pg_temp.ok((select (data ->> 'breaks_per_day')::int = 1 and (data ->> 'lunch_minutes')::int = 60 from business_settings where key = 'office_hours'), 'defaults: 1 break, 60 min');
 select pg_temp.ok((select attendance_mode = 'office' from profiles where email = 'lu-desk@gss.test'), 'office staff');
 
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000d1c02');

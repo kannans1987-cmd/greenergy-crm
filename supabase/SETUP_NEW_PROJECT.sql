@@ -6671,13 +6671,13 @@ grant execute on function unexplained_absences(int) to authenticated;
 --     "At the office" (inside the office radius, the same GPS check as the morning).
 --   · Breaks a day: business_settings office_hours.breaks_per_day (default 1, at most 3;
 --     0 = once a day as before). Field staff are unchanged (up to 12 sessions a day).
---   · office_hours.lunch_minutes (default 45) is the allowed break: Team attendance shows each
+--   · office_hours.lunch_minutes (default 60, counted from the clock-out) is the allowed break: Team attendance shows each
 --     break and marks a longer one. Hours worked = the sum of the sessions, so the break is not work time.
 --   · Late marks are unchanged: only the first clock-in of the day can be late.
 -- Needs attendance_forgot_v1.sql first. Safe to run more than once.
 -- ═══════════════════════════════════════════════════════════════
 
-update business_settings set data = '{"breaks_per_day": 1, "lunch_minutes": 45}'::jsonb || data where key = 'office_hours';
+update business_settings set data = '{"breaks_per_day": 1, "lunch_minutes": 60}'::jsonb || data where key = 'office_hours';
 
 create or replace function attendance_clock_in(
   p_device uuid, p_secret text, p_work_type text, p_project uuid,

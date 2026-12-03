@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import {
   ArrowLeft, CheckCircle, AlertTriangle, Loader2, Zap, Send, Phone, MessageSquare,
   History, User, FileText, Download, Copy, ExternalLink, RotateCcw, XCircle, ClipboardCheck,
-  Trash2, MapPin, CalendarClock, GitMerge,
+  Trash2, MapPin, CalendarClock, GitMerge, Pencil,
 } from 'lucide-react'
 import {
   STATUS_LABELS, STATUS_COLORS, FLOW, flowStep, availableActions, convertBlocker, buildPrice, inr,
@@ -104,6 +104,8 @@ export default function QuotationDetailClient({ id }: { id: string }) {
   const [loadError, setLoadError] = useState('')
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  // CEO: correct the customer's name at any stage (quotation_rename_v1.sql)
+  const [rename, setRename] = useState<{ name: string; reason: string } | null>(null)
   const [form, setForm] = useState<Record<string, string>>({})
   const [items, setItems] = useState<LineItem[]>([])
   const [dirty, setDirty] = useState(false)
@@ -297,6 +299,13 @@ Reason (e.g. duplicate, test, wrong customer):`)
   const people = [...staff].sort((a, b) => Number(b.role === 'task_manager' || !!b.allocation_level) - Number(a.role === 'task_manager' || !!a.allocation_level) || a.full_name.localeCompare(b.full_name))
   const givable = new Set(allocatable(people, me.role, me.allocation_level, me.id).map(p => p.id))
   const personOf: Record<string, Person | null> = { assigned_engineer_id: q.assigned_engineer, assigned_sales_id: q.assigned_sales, follow_up_manager_id: q.follow_up_manager }
+  const ceo = me.role === 'admin'
+  const saveRename = async () => {
+    if (!rename) return
+    const r = await call(`/api/quotations/${id}`, 'PATCH', { rename_customer: { name: rename.name, reason: rename.reason } }, 'rename',
+      'Customer name changed — noted in the comments' )
+    if (r) setRename(null)
+  }
   const workMsg = (job: string) => `Hi, you have been given work in the Greenergy CRM: ${job} for ${q.customer_name} (${q.mobile}${q.city ? ', ' + q.city : ''}), ${q.quotation_number}${job.startsWith('Site') && q.site_visit_at ? ', visit on ' + fmtWhen(q.site_visit_at) : ''}. ${typeof window !== 'undefined' ? window.location.href : ''}`
 
   return (
@@ -307,7 +316,9 @@ Reason (e.g. duplicate, test, wrong customer):`)
           <Link href="/staff/quotations" className="p-2 hover:bg-slate-100 rounded-lg" aria-label="Back to quotations"><ArrowLeft size={18} /></Link>
           <div className="min-w-0">
             <p className="text-xs text-slate-400 font-mono">{q.quotation_number}{q.revision > 1 ? ` · rev ${q.revision}` : ''}</p>
-            <h1 className="text-sm font-bold text-slate-900 truncate">{q.customer_name}</h1>
+            <h1 className="text-sm font-bold text-slate-900 truncate flex items-center gap-1.5">{q.customer_name}
+              {ceo && !can.edit && <button onClick={() => setRename({ name: q.customer_name, reason: '' })} title="Change the customer’s name" aria-label="Change the customer’s name"
+                className="p-1 rounded text-slate-400 hover:text-green-700 hover:bg-green-50"><Pencil size={13} /></button>}</h1>
           </div>
           <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${STATUS_COLORS[q.status] ?? 'bg-slate-100'}`}>{STATUS_LABELS[q.status] ?? q.status}</span>
           {q.lead_temperature && (
@@ -505,7 +516,29 @@ Reason (e.g. duplicate, test, wrong customer):`)
               <div className={CARD_HDR}><User size={16} className="text-green-600" /><h3 className="font-semibold text-sm">Customer &amp; system</h3>
                 {!can.edit && <span className="ml-auto text-xs text-slate-400">{me.quotation_view && !isManager(me.role) && !me.quotation_access ? 'View only · use “Request a change” above' : isEditable(q.status) ? 'Read only for you' : 'Locked after CEO approval — use Revise to change'}</span>}</div>
               <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Field label="Customer name"><input className={INPUT} disabled={!can.edit} value={form.customer_name} onChange={e => set('customer_name', e.target.value)} /></Field>
+                <Field label="Customer name">
+                  <div className="flex gap-2">
+                    <input className={INPUT} disabled={!can.edit} value={form.customer_name} onChange={e => set('customer_name', e.target.value)} />
+                    {ceo && !can.edit && !rename && (
+                      <button type="button" onClick={() => setRename({ name: q.customer_name, reason: '' })}
+                        className="shrink-0 px-3 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-1"><Pencil size={13} /> Change name</button>)}
+                  </div>
+                </Field>
+                {rename && (
+                  <div className="sm:col-span-2 rounded-xl border border-green-200 bg-green-50/60 p-3 space-y-2">
+                    <p className="text-xs text-slate-600"><b>Change the customer’s name</b> (CEO). Only the name changes; prices and the stage stay as they are.
+                      {q.status === 'project_created' ? ' The job card and project get the new name too.' : ''} The old name and your reason are kept in the comments.</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input className={INPUT} autoFocus value={rename.name} onChange={e => setRename({ ...rename, name: e.target.value })} aria-label="New customer name" placeholder="Correct name" />
+                      <input className={INPUT} value={rename.reason} onChange={e => setRename({ ...rename, reason: e.target.value })} aria-label="Reason" placeholder="Why? e.g. spelling as on the EB bill" />
+                    </div>
+                    <div className="flex gap-2 justify-end">
+                      <button type="button" onClick={() => setRename(null)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg">Cancel</button>
+                      <button type="button" onClick={saveRename} disabled={busy === 'rename' || rename.name.trim().length < 2 || rename.reason.trim().length < 3 || rename.name.trim() === q.customer_name}
+                        className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-50">{busy === 'rename' ? 'Saving…' : 'Save new name'}</button>
+                    </div>
+                  </div>
+                )}
                 <Field label="Mobile"><input className={INPUT} disabled={!can.edit} value={form.mobile} onChange={e => set('mobile', e.target.value)} inputMode="tel" /></Field>
                 <Field label="Email"><input className={INPUT} disabled={!can.edit} value={form.email} onChange={e => set('email', e.target.value)} type="email" /></Field>
                 <Field label="Town / city"><input className={INPUT} disabled={!can.edit} value={form.city} onChange={e => set('city', e.target.value)} /></Field>

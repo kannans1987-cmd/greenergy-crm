@@ -93,6 +93,20 @@ export async function PATCH(
   const { id } = await params
   const body = await req.json()
 
+  // CEO: correct the customer's name at any stage, with a reason (quotation_rename_v1.sql)
+  if (body.rename_customer) {
+    if (me.role !== 'admin') return NextResponse.json({ error: 'Only the CEO can change the customer’s name.' }, { status: 403 })
+    const { data, error } = await supabase.rpc('rename_quotation_customer', {
+      p_id: id, p_name: String(body.rename_customer.name ?? ''), p_reason: String(body.rename_customer.reason ?? ''),
+    })
+    if (error) {
+      if (/rename_quotation_customer|Could not find the function/i.test(error.message))
+        return NextResponse.json({ error: 'Changing the name needs the latest database update (quotation_rename_v1.sql). Run RUN-IN-SUPABASE.sql.' }, { status: 503 })
+      return dbError(error)
+    }
+    return NextResponse.json(data)
+  }
+
   const FIELDS = [
     'customer_name', 'mobile', 'email', 'address', 'city', 'eb_consumer_number', 'sanctioned_load_kw',
     'avg_monthly_units', 'avg_monthly_bill', 'roof_type', 'available_roof_area_sqft', 'current_phase',

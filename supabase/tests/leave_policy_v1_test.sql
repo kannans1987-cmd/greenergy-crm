@@ -39,7 +39,7 @@ select pg_temp.fails($$update leaves set status = 'approved' where employee_id =
 commit;
 select pg_temp.ok((select status = 'pending' and days = 3 and notice_days = 7 and not abrupt and paid_days = 1 and lop_days = 2
   from leaves where reason like 'Sister%'), '3 days with notice: 1 paid, 2 LOP');
-select pg_temp.ok(exists (select 1 from notifications where user_id = '00000000-0000-0000-0000-0000000c2e02' and title = 'Leave to approve (1st level)'), 'Sr Admin Manager told first');
+select pg_temp.ok(exists (select 1 from notifications where user_id = '00000000-0000-0000-0000-0000000c2e02' and title like 'Leave request: check and forward%'), 'Sr Admin Manager told first');
 select pg_temp.ok(not exists (select 1 from notifications where user_id = '00000000-0000-0000-0000-0000000c2e01' and title like 'Leave%'), 'CEO not asked yet');
 
 -- The CEO cannot jump the first level; another staff member cannot decide
@@ -63,7 +63,7 @@ begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000
 update leaves set status = 'approved' where reason like 'Sister%';
 commit;
 select pg_temp.ok((select status = 'approved' and approved_by = '00000000-0000-0000-0000-0000000c2e01' from leaves where reason like 'Sister%'), 'CEO final approval');
-select pg_temp.ok(exists (select 1 from notifications where user_id = '00000000-0000-0000-0000-0000000c2e03' and title = 'Leave approved'), 'staff told');
+select pg_temp.ok(exists (select 1 from notifications where user_id = '00000000-0000-0000-0000-0000000c2e03' and title = 'Leave approved by the CEO'), 'staff told');
 
 -- ═══ Abrupt casual leave: all LOP ═══
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000c2e03');

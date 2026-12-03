@@ -7,15 +7,16 @@ import { format } from 'date-fns'
 import { Calendar, Plus, Clock, CheckCircle, XCircle, AlertTriangle, FileText, Upload, ShieldAlert, Info } from 'lucide-react'
 
 // Leave policy and two-level approval: Sr Admin Manager → CEO (supabase/leave_policy_v1.sql).
+// Permissions too: the Sr Admin Manager forwards them to the CEO (supabase/leave_forward_v1.sql).
 // The database works out paid / loss-of-pay days and enforces who decides what; this page explains it.
 interface Leave {
   id: string; employee_id: string; type: string; from_date: string; to_date: string; reason: string; status: string
-  created_at: string; approved_at: string | null
+  created_at: string; approved_at: string | null; updated_at?: string | null
   days?: number | null; notice_days?: number | null; paid_days?: number | null; lop_days?: number | null; abrupt?: boolean | null
   genuine?: boolean | null; certificate_path?: string | null; sr_note?: string | null; sr_at?: string | null; ceo_note?: string | null
   termination_review?: boolean | null; explanation_accepted?: boolean | null; show_cause_at?: string | null
   duration?: 'full' | 'half' | 'permission' | null; half_session?: 'first' | 'second' | null; perm_from?: string | null; perm_to?: string | null
-  employee: { full_name: string } | null; sr: { full_name: string } | null
+  employee: { full_name: string } | null; sr: { full_name: string } | null; ab?: { full_name: string } | null; sr_by?: string | null
 }
 interface Me { id: string; role: string; full_name: string; allocation_level?: string | null }
 interface Rules { notice_days: number; casual_paid_days: number; casual_paid_days_genuine: number; termination_days: number; sick_backdate_days: number; week_off: number[]
@@ -40,7 +41,7 @@ const STATUS: Record<string, [string, string]> = {
 }
 const INPUT = 'w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500'
 const CARD = 'bg-white rounded-xl border border-slate-100 shadow-sm'
-const SELECT = '*,employee:employee_id(full_name),sr:sr_by(full_name)'
+const SELECT = '*,employee:employee_id(full_name),sr:sr_by(full_name),ab:approved_by(full_name)'
 const iso = (d: Date) => format(d, 'yyyy-MM-dd')
 const dmy = (s: string) => format(new Date(s + 'T00:00:00'), 'dd MMM')
 
@@ -56,7 +57,7 @@ export default function LeavePage() {
   const [rules, setRules] = useState<Rules>(DEFAULT_RULES)
   const [leaves, setLeaves] = useState<Leave[]>([])
   const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState<'mine' | 'decide' | 'all' | 'absences' | 'month'>('mine')
+  const [tab, setTab] = useState<'mine' | 'decide' | 'forwarded' | 'all' | 'absences' | 'month'>('mine')
   const [msg, setMsg] = useState<{ t: string; ok: boolean } | null>(null)
   const say = (t: string, ok = true) => { setMsg({ t, ok }); setTimeout(() => setMsg(null), 6000) }
 
@@ -84,6 +85,9 @@ export default function LeavePage() {
   const mine = leaves.filter(l => l.employee_id === me?.id)
   const toDecide = leaves.filter(l => l.employee_id !== me?.id && (ceo ? ['pending', 'sr_approved'].includes(l.status) : first && l.status === 'pending'))
   const reviews = leaves.filter(l => l.termination_review)
+  // Sr Admin Manager: what they forwarded to the CEO, and what the CEO decided on the team's requests
+  const forwarded = leaves.filter(l => l.employee_id !== me?.id && l.type !== 'absence' && (l.sr_by === me?.id || (l.status !== 'pending' && !l.sr_by && ['approved', 'rejected'].includes(l.status))))
+  const withCeo = forwarded.filter(l => l.status === 'sr_approved').length
 
   // ── Apply ──
   const [form, setForm] = useState({ kind: 'full' as 'full' | 'half' | 'permission', type: 'casual', from: '', to: '', reason: '', half: 'first', pfrom: '', pto: '' })
@@ -135,7 +139,7 @@ export default function LeavePage() {
       })
       if (error) throw new Error(/duration|half_session|perm_from|permission/i.test(error.message) && /column|check constraint|schema cache/i.test(error.message)
         ? 'Half days and permissions need the latest database update (supabase/leave_short_v1.sql). Ask the CEO to run it.' : error.message)
-      say(perm ? 'Permission applied. One approval (Sr Admin Manager or CEO) is enough.' : 'Leave applied. The Sr Admin Manager approves first, then the CEO.')
+      say(perm ? 'Permission applied. The Sr Admin Manager forwards it to the CEO for approval.' : 'Leave applied. The Sr Admin Manager forwards it to the CEO for approval.')
       setForm(blankForm); setFile(null); setShowForm(false)
       load()
     } catch (err) { say(err instanceof Error ? err.message : 'Could not apply.', false) }
@@ -166,10 +170,10 @@ export default function LeavePage() {
   const decide = async (l: Leave, approve: boolean, genuine: boolean, note: string, explained: boolean) => {
     const upd: Record<string, unknown> = ceo
       ? { status: approve ? 'approved' : 'rejected', genuine, ceo_note: note || null, ...(explained ? { explanation_accepted: true } : {}) }
-      : { status: approve ? (l.type === 'permission' ? 'approved' : 'sr_approved') : 'rejected', ...(l.type === 'permission' ? {} : { genuine }), sr_note: note || null }
+      : { status: approve ? 'sr_approved' : 'rejected', ...(l.type === 'permission' ? {} : { genuine }), sr_note: note || null }
     const { error } = await supabase.from('leaves').update(upd).eq('id', l.id)
     if (error) say(error.message, false)
-    else { say(approve ? (ceo || l.type === 'permission' ? 'Approved — they have been told' : 'Approved at the first level — sent to the CEO') : 'Rejected — they have been told'); load() }
+    else { say(approve ? (ceo ? 'Approved — they and the Sr Admin Manager have been told' : 'Forwarded to the CEO — you will be told when the CEO decides') : 'Rejected — they have been told'); load() }
   }
   const review = async (l: Leave, what: 'explained' | 'show_cause') => {
     const note = what === 'explained' ? window.prompt('What explanation did you accept? (e.g. hospital discharge summary seen)') : null
@@ -182,12 +186,12 @@ export default function LeavePage() {
 
   const tabs: [typeof tab, string, number?][] = [
     ['mine', 'My leave'],
-    ...(reviewer ? [['decide', 'To approve', toDecide.length], ['all', 'All leave'], ['absences', 'Absences'], ['month', 'Month summary']] as [typeof tab, string, number?][] : []),
+    ...(reviewer ? [['decide', ceo ? 'To approve' : 'To forward', toDecide.length], ...(first && !ceo ? [['forwarded', 'Forwarded to CEO', withCeo]] : []), ['all', 'All leave'], ['absences', 'Absences'], ['month', 'Month summary']] as [typeof tab, string, number?][] : []),
   ]
 
   return (
     <div className="flex flex-col min-h-screen bg-slate-50">
-      <Header title="Leave" subtitle={reviewer ? (ceo ? 'Final approval, absences and loss of pay' : 'First-level approval, then the CEO') : 'Apply for leave and follow it'} />
+      <Header title="Leave" subtitle={reviewer ? (ceo ? 'Final approval, absences and loss of pay' : 'Check requests and forward them to the CEO; follow the CEO’s decision') : 'Apply for leave and follow it'} />
       {msg && <div role="status" className={`fixed top-16 right-4 z-50 max-w-sm px-4 py-3 rounded-xl shadow-xl text-sm text-white ${msg.ok ? 'bg-green-600' : 'bg-red-600'}`}>{msg.t}</div>}
       <div className="flex-1 p-4 sm:p-6 max-w-5xl mx-auto w-full space-y-4">
 
@@ -267,7 +271,7 @@ export default function LeavePage() {
               <div className={`rounded-lg px-3 py-2 text-sm ${permIssue && form.pfrom ? 'bg-red-50 text-red-800' : 'bg-blue-50 text-blue-900'}`}>
                 {permIssue && form.pfrom ? permIssue : <>
                   {form.pfrom && form.pto ? <b>{t12(form.pfrom)} – {t12(form.pto)} ({minsBetween(form.pfrom, form.pto)} min)</b> : <>Up to {rules.permission_max_minutes} minutes, inside office hours.</>}
-                  {' '}Not counted as leave or loss of pay. One approval (Sr Admin Manager or CEO) is enough.
+                  {' '}Not counted as leave or loss of pay. The Sr Admin Manager forwards it to the CEO for approval.
                   {rules.permissions_per_month > 0 && form.from && <> Used this month: {permsThisMonth(form.from)} of {rules.permissions_per_month}.</>}
                   {form.pfrom && <span className="block text-xs mt-0.5">If it covers the start of the day, you are not marked late until it ends.</span>}
                 </>}
@@ -299,6 +303,7 @@ export default function LeavePage() {
 
         {tab === 'mine' && <List items={mine} me={me} rules={rules} empty="You have not applied for leave yet." onAttach={attach} onWithdraw={withdraw} onCert={openCert} />}
         {tab === 'decide' && <List items={toDecide} me={me} rules={rules} empty="Nothing waiting for you." decider={{ ceo: !!ceo, decide }} onCert={openCert} />}
+        {tab === 'forwarded' && <Forwarded items={forwarded} me={me} rules={rules} onCert={openCert} />}
         {tab === 'all' && <List items={leaves} me={me} rules={rules} empty="No leave yet." showName onCert={openCert} />}
         {tab === 'absences' && reviewer && <Absences supabase={supabase} onDone={load} say={say} />}
         {tab === 'month' && reviewer && <Month supabase={supabase} />}
@@ -319,8 +324,8 @@ function Policy({ rules }: { rules: Rules }) {
           <li><b>Sick leave</b> is paid only with a medical certificate. It can be applied up to {rules.sick_backdate_days} days after it started; attach the certificate as soon as you have it.</li>
           <li><b>More than {rules.termination_days} days</b> away without a proper explanation starts the termination process (written explanation, then a show-cause notice).</li>
           <li><b>Half-day leave</b> (casual or sick, morning or afternoon) counts as ½ day; the same paid / loss-of-pay rules apply. With a morning half day you are on time until the afternoon starts.</li>
-          <li><b>Permission</b>: up to {rules.permission_max_minutes} minutes inside office hours{rules.permissions_per_month > 0 ? `, at most ${rules.permissions_per_month} a month` : ''}. It is not leave or loss of pay. One approval (Sr Admin Manager or CEO) is enough. A permission at the start of the day means you are not marked late until it ends.</li>
-          <li><b>Approval:</b> the Sr Admin Manager approves first, then the CEO gives the final approval. Weekly offs are not counted.</li>
+          <li><b>Permission</b>: up to {rules.permission_max_minutes} minutes inside office hours{rules.permissions_per_month > 0 ? `, at most ${rules.permissions_per_month} a month` : ''}. It is not leave or loss of pay. The Sr Admin Manager forwards it to the CEO, who approves it. A permission at the start of the day means you are not marked late until it ends.</li>
+          <li><b>Approval:</b> leave and permission requests go to the Sr Admin Manager, who forwards them to the CEO for the final approval. Weekly offs are not counted.</li>
         </ul>
       )}
     </div>
@@ -375,25 +380,20 @@ function LeaveCard({ l, me, rules, showName, decider, onAttach, onWithdraw, onCe
           )}
         </div>
       )}
-      {(l.sr_note || l.ceo_note) && (
-        <div className="text-xs text-slate-600 space-y-0.5">
-          {l.sr_note && <p><b>Sr Admin Manager{l.sr ? ` (${l.sr.full_name})` : ''}:</b> {l.sr_note}</p>}
-          {l.ceo_note && <p><b>CEO:</b> {l.ceo_note}</p>}
-        </div>
-      )}
+      {l.type !== 'absence' && <Trail l={l} />}
       {mineOpen && onWithdraw && <button onClick={() => onWithdraw(l)} className="text-xs text-slate-500 hover:text-red-600">Withdraw</button>}
 
       {decider && (
         <div className="border-t border-slate-100 pt-3 space-y-2">
-          {waitingSr && !perm && <p className="text-xs text-amber-700">Waiting for the Sr Admin Manager. You can reject it now; you approve after the Sr Admin Manager (unless it is their own leave or there is none).</p>}
+          {waitingSr && <p className="text-xs text-amber-700">{perm ? 'Not yet forwarded by the Sr Admin Manager. You can approve or reject this permission now; they will be told.' : 'Waiting for the Sr Admin Manager. You can reject it now; you approve after the Sr Admin Manager forwards it (unless it is their own leave or there is none).'}</p>}
           {l.type === 'casual' && !l.abrupt && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={genuine} onChange={e => setGenuine(e.target.checked)} className="accent-green-600" />
             Reason is genuine — pay up to {rules.casual_paid_days_genuine} days</label>}
           {decider.ceo && long && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={explained} onChange={e => setExplained(e.target.checked)} className="accent-green-600" />
             Proper explanation received for more than {rules.termination_days} days (write it in the note)</label>}
-          <input className={INPUT} value={note} onChange={e => setNote(e.target.value)} placeholder={decider.ceo ? 'Note (needed to reject or to accept an explanation)' : 'Note for the CEO (needed to reject)'} />
+          <input className={INPUT} value={note} onChange={e => setNote(e.target.value)} placeholder={decider.ceo ? 'Note (needed to reject or to accept an explanation) — the person and the Sr Admin Manager see it' : 'Note for the CEO (needed to reject)'} />
           <div className="flex gap-2">
             <button onClick={() => decider.decide(l, true, genuine, note.trim(), explained)} className="flex-1 py-2 bg-green-600 text-white text-xs font-semibold rounded-lg hover:bg-green-700">
-              {decider.ceo || perm ? 'Approve (final)' : 'Approve → send to CEO'}</button>
+              {decider.ceo ? 'Approve (final)' : 'Forward to CEO →'}</button>
             <button onClick={() => decider.decide(l, false, genuine, note.trim(), false)} className="flex-1 py-2 bg-red-500 text-white text-xs font-semibold rounded-lg hover:bg-red-600">Reject</button>
           </div>
         </div>
@@ -475,6 +475,43 @@ function Month({ supabase }: { supabase: SB }) {
         </table></div>
       )}
       <p className="px-4 py-2 text-[11px] text-slate-400">Days are working days (weekly off excluded); a half day counts 0.5. A leave’s paid days are its first days; the rest are loss of pay. Permissions are approved ones, not leave.</p>
+    </div>
+  )
+}
+
+const when = (t?: string | null) => t ? format(new Date(t), 'dd MMM, hh:mm a') : ''
+// Applied → forwarded by the Sr Admin Manager → decided by the CEO
+function Trail({ l }: { l: Leave }) {
+  const srRejected = l.status === 'rejected' && !!l.sr_at && !l.ceo_note
+  const steps: [string, string, string][] = [['bg-slate-300', `Applied ${when(l.created_at)}`, '']]
+  if (l.sr_at) steps.push([srRejected ? 'bg-red-500' : 'bg-blue-500',
+    `${srRejected ? 'Rejected' : 'Forwarded to the CEO'} by ${l.sr?.full_name ?? 'the Sr Admin Manager'} · ${when(l.sr_at)}`, l.sr_note ?? ''])
+  else if (l.status === 'pending') steps.push(['bg-amber-400', 'Waiting for the Sr Admin Manager to forward it', ''])
+  if (l.status === 'sr_approved') steps.push(['bg-amber-400', 'Waiting for the CEO’s approval', ''])
+  if (l.status === 'approved') steps.push(['bg-green-500', `Approved by ${l.ab?.full_name ?? 'the CEO'} · ${when(l.approved_at)}`, l.ceo_note ?? ''])
+  if (l.status === 'rejected' && !srRejected) steps.push(['bg-red-500', `Rejected by the CEO · ${when(l.updated_at)}`, l.ceo_note ?? ''])
+  if (l.status === 'cancelled') steps.push(['bg-slate-400', `Withdrawn / cancelled · ${when(l.updated_at)}`, l.ceo_note ?? ''])
+  return (
+    <ol className="text-xs text-slate-600 space-y-1 border-l border-slate-200 ml-1 pl-3">
+      {steps.map(([dot, t, n], i) => (
+        <li key={i} className="relative"><span className={`absolute -left-[17px] top-1 w-2 h-2 rounded-full ${dot}`} />{t}{n && <span className="text-slate-500"> — “{n}”</span>}</li>))}
+    </ol>
+  )
+}
+
+// Sr Admin Manager: everything forwarded to the CEO, by what the CEO did with it
+function Forwarded({ items, me, rules, onCert }: { items: Leave[]; me: Me | null; rules: Rules; onCert: (l: Leave) => void }) {
+  const [f, setF] = useState<'sr_approved' | 'approved' | 'rejected' | 'all'>('sr_approved')
+  const n = (k: string) => items.filter(l => k === 'all' || l.status === k).length
+  const shown = items.filter(l => f === 'all' || l.status === f)
+    .sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at))
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-1 flex-wrap">
+        {([['sr_approved', 'With the CEO'], ['approved', 'Approved by CEO'], ['rejected', 'Rejected'], ['all', 'All']] as const).map(([k, label]) => (
+          <button key={k} onClick={() => setF(k)} className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${f === k ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}>{label} ({n(k)})</button>))}
+      </div>
+      <List items={shown} me={me} rules={rules} showName empty={f === 'sr_approved' ? 'Nothing is waiting with the CEO.' : 'Nothing here yet.'} onCert={onCert} />
     </div>
   )
 }

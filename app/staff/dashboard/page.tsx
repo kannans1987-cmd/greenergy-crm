@@ -31,6 +31,21 @@ interface AttendanceRecord {
   late_excused?: boolean | null
 }
 
+// Leave / permission requests the CEO or Sr Admin Manager follows (leave_forward_v1.sql)
+interface LeaveRow {
+  id: string; employee_id: string; type: string; status: string; from_date: string; to_date: string
+  duration?: string | null; half_session?: string | null; perm_from?: string | null; perm_to?: string | null
+  sr_by?: string | null; ceo_note?: string | null; sr_note?: string | null; sr_at?: string | null; approved_at?: string | null
+  updated_at?: string | null; created_at: string; employee: { full_name: string } | null
+}
+const t12 = (t?: string | null) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
+const leaveWhat = (l: LeaveRow) => {
+  const d = format(new Date(l.from_date + 'T00:00:00'), 'dd MMM') + (l.to_date !== l.from_date ? ' – ' + format(new Date(l.to_date + 'T00:00:00'), 'dd MMM') : '')
+  if (l.type === 'permission') return `Permission ${d}, ${t12(l.perm_from)}–${t12(l.perm_to)}`
+  const kind = { casual: 'Casual leave', sick: 'Sick leave', earned: 'Earned leave', absence: 'Absent' }[l.type] ?? 'Leave'
+  return `${kind}${l.duration === 'half' ? ` (half day, ${l.half_session === 'first' ? 'morning' : 'afternoon'})` : ''} ${d}`
+}
+
 interface JobCard {
   id: string
   job_card_number: string
@@ -88,7 +103,7 @@ export default function EmployeeDashboard() {
   const [userId,      setUserId]      = useState<string | null>(null)
   const [profile,     setProfile]     = useState<{ full_name: string; designation?: string | null; avatar_url?: string | null } | null>(null)
   // CEO, admin manager, Sr / Jr Admin Manager: everyone's face with today's status
-  const [team,        setTeam]        = useState<{ id: string; full_name: string; designation: string | null; avatar_url: string | null; state: 'in' | 'done' | 'leave' | 'out' }[]>([])
+  const [team,        setTeam]        = useState<{ id: string; full_name: string; designation: string | null; avatar_url: string | null; state: 'in' | 'done' | 'leave' | 'perm' | 'out' }[]>([])
   const [tasks,       setTasks]       = useState<Task[]>([])
   const [attendance,  setAttendance]  = useState<AttendanceRecord | null>(null)
   const [todayHours,  setTodayHours]  = useState(0)
@@ -99,6 +114,8 @@ export default function EmployeeDashboard() {
   const [isSuper,     setIsSuper]     = useState(false)
   const [jobCards,    setJobCards]    = useState<JobCard[]>([])
   const [monthHours,  setMonthHours]  = useState(0)
+  const [leaveRole,   setLeaveRole]   = useState<'ceo' | 'sr' | null>(null)
+  const [leaveRows,   setLeaveRows]   = useState<LeaveRow[]>([])
   const [loading,     setLoading]     = useState(true)
 
   const today = format(new Date(), 'yyyy-MM-dd')
@@ -139,6 +156,14 @@ export default function EmployeeDashboard() {
           supabase.from('super_admin_changes').select('id', { count: 'exact', head: true }).is('reviewed_at', null)
             .then(({ count, error }) => { if (!error) setSaOpen(count ?? 0) })
         }
+        const lr = p.role === 'admin' ? 'ceo' as const : (p.role === 'task_manager' || (p.role === 'employee' && p.allocation_level === 'senior')) ? 'sr' as const : null
+        setLeaveRole(lr)
+        if (lr) {
+          const since = format(new Date(Date.now() - 30 * 86400000), 'yyyy-MM-dd')
+          supabase.from('leaves').select('id,employee_id,type,status,from_date,to_date,duration,half_session,perm_from,perm_to,sr_by,sr_at,sr_note,ceo_note,approved_at,updated_at,created_at,employee:employee_id(full_name)')
+            .neq('employee_id', user.id).neq('type', 'absence').gte('to_date', since).order('created_at', { ascending: false }).limit(200)
+            .then(({ data }) => setLeaveRows((data as unknown as LeaveRow[] | null) ?? []))
+        }
         if (mgr || (p.role === 'employee' && p.allocation_level)) {
           const [{ data: people }, { data: att }, { data: lv }] = await Promise.all([
             supabase.from('profiles').select('*').eq('status', 'active').neq('role', 'admin').order('full_name'),
@@ -146,10 +171,12 @@ export default function EmployeeDashboard() {
             supabase.rpc('team_leave_on', { p_date: today }),
           ])
           const rows = (att as { employee_id: string; clock_out_time: string | null }[] | null) ?? []
-          const onLeave = new Set(((lv as { employee_id: string }[] | null) ?? []).map(l => l.employee_id))
+          const lvs = (lv as { employee_id: string; type: string }[] | null) ?? []
+          const onLeave = new Set(lvs.filter(l => l.type !== 'permission').map(l => l.employee_id))
+          const onPerm = new Set(lvs.filter(l => l.type === 'permission').map(l => l.employee_id))
           setTeam(((people as { id: string; full_name: string; designation: string | null; avatar_url: string | null }[] | null) ?? []).map(x => {
             const mine = rows.filter(r => r.employee_id === x.id)
-            const state = mine.some(r => !r.clock_out_time) ? 'in' as const : mine.length ? 'done' as const : onLeave.has(x.id) ? 'leave' as const : 'out' as const
+            const state = mine.some(r => !r.clock_out_time) ? 'in' as const : mine.length ? 'done' as const : onLeave.has(x.id) ? 'leave' as const : onPerm.has(x.id) ? 'perm' as const : 'out' as const
             return { id: x.id, full_name: x.full_name, designation: x.designation, avatar_url: x.avatar_url, state }
           }))
         }
@@ -216,6 +243,8 @@ export default function EmployeeDashboard() {
           </Link>
         )}
 
+        {leaveRole && <LeaveTracker role={leaveRole} rows={leaveRows} today={today} />}
+
         {/* Team today (CEO, admin manager, Sr / Jr Admin Manager) */}
         {team.length > 0 && (
           <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-5">
@@ -227,8 +256,8 @@ export default function EmployeeDashboard() {
             </div>
             <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-8 gap-4">
               {team.map(t => {
-                const dot = { in: 'bg-green-500', done: 'bg-slate-400', leave: 'bg-blue-500', out: 'bg-amber-400' }[t.state]
-                const label = { in: 'Working', done: 'Clocked out', leave: 'On leave', out: 'Not in yet' }[t.state]
+                const dot = { in: 'bg-green-500', done: 'bg-slate-400', leave: 'bg-blue-500', perm: 'bg-violet-500', out: 'bg-amber-400' }[t.state]
+                const label = { in: 'Working', done: 'Clocked out', leave: 'On leave', perm: 'Permission', out: 'Not in yet' }[t.state]
                 return (
                   <div key={t.id} className="flex flex-col items-center text-center" title={`${t.full_name} · ${label}`}>
                     <div className="relative">
@@ -372,6 +401,62 @@ export default function EmployeeDashboard() {
         </div>
 
       </div>
+    </div>
+  )
+}
+
+// CEO / Sr Admin Manager: leave and permission requests at a glance, with the CEO's latest decisions
+function LeaveTracker({ role, rows, today }: { role: 'ceo' | 'sr'; rows: LeaveRow[]; today: string }) {
+  // CEO: forwarded ones first, then those still with the Sr Admin Manager (a permission can be approved straight away)
+  const mine = role === 'ceo'
+    ? rows.filter(l => l.status === 'sr_approved').concat(rows.filter(l => l.status === 'pending'))
+    : rows.filter(l => l.status === 'pending')
+  const other = rows.filter(l => l.status === (role === 'ceo' ? 'pending' : 'sr_approved'))
+  const weekAgo = Date.now() - 7 * 86400000
+  const decided = rows.filter(l => ['approved', 'rejected'].includes(l.status) && new Date(l.updated_at ?? l.approved_at ?? l.created_at).getTime() >= weekAgo)
+    .sort((a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? '')).slice(0, 6)
+  const todayOff = rows.filter(l => l.status === 'approved' && l.from_date <= today && l.to_date >= today)
+  if (!mine.length && !other.length && !decided.length && !todayOff.length) return null
+  const chip = (l: LeaveRow) => l.status === 'approved' ? ['Approved', 'bg-green-100 text-green-700'] : l.status === 'rejected'
+    ? [!l.ceo_note && l.sr_at ? 'Rejected by Sr' : 'Rejected by CEO', 'bg-red-100 text-red-700'] : l.status === 'sr_approved' ? ['With the CEO', 'bg-blue-100 text-blue-800'] : ['With the Sr Admin Manager', 'bg-amber-100 text-amber-800']
+  return (
+    <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-5 space-y-4">
+      <div className="flex items-center justify-between">
+        <h3 className="font-semibold text-slate-900 text-sm">Leave &amp; permission requests</h3>
+        <Link href="/staff/leave" className="text-xs text-green-600 hover:text-green-700">Open Leave →</Link>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+        {([
+          [role === 'ceo' ? 'For your approval' : 'To check & forward', mine.length, mine.length ? 'text-amber-600' : 'text-slate-400'],
+          [role === 'ceo' ? 'Still with the Sr Admin Mgr' : 'Forwarded, with the CEO', other.length, 'text-blue-600'],
+          ['Decided this week', decided.length, 'text-slate-700'],
+          ['Off / permission today', todayOff.length, 'text-violet-600'],
+        ] as const).map(([label, n, cls]) => (
+          <Link key={label} href="/staff/leave" className="rounded-lg bg-slate-50 hover:bg-slate-100 px-2 py-3">
+            <p className={`text-2xl font-bold tabular-nums ${cls}`}>{n}</p><p className="text-[11px] text-slate-500 mt-0.5">{label}</p>
+          </Link>))}
+      </div>
+      {mine.length > 0 && (
+        <div>
+          <p className="text-xs font-semibold text-amber-700 mb-1.5">{role === 'ceo' ? 'Waiting for your approval' : 'Waiting for you to forward to the CEO'}</p>
+          <ul className="space-y-1">{mine.slice(0, 5).map(l => (
+            <li key={l.id} className="text-sm text-slate-700"><b>{l.employee?.full_name}</b> · {leaveWhat(l)}{role === 'ceo' && l.status === 'pending' && <span className="text-xs text-slate-400"> (not forwarded yet)</span>}</li>))}</ul>
+        </div>
+      )}
+      {decided.length > 0 && (
+        <div>
+          <p className="text-xs font-semibold text-slate-500 mb-1.5">Latest decisions</p>
+          <ul className="space-y-1.5">{decided.map(l => { const [c, cls] = chip(l); return (
+            <li key={l.id} className="text-sm text-slate-700 flex flex-wrap items-center gap-x-2">
+              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${cls}`}>{c}</span>
+              <span><b>{l.employee?.full_name}</b> · {leaveWhat(l)}</span>
+              {(l.ceo_note || (l.status === 'rejected' && l.sr_note)) && <span className="text-xs text-slate-500">— “{l.ceo_note || l.sr_note}”</span>}
+            </li>) })}</ul>
+        </div>
+      )}
+      {todayOff.length > 0 && (
+        <p className="text-xs text-slate-600"><b>Today:</b> {todayOff.map(l => `${l.employee?.full_name} (${l.type === 'permission' ? `permission ${t12(l.perm_from)}–${t12(l.perm_to)}` : l.duration === 'half' ? 'half day' : 'leave'})`).join(', ')}</p>
+      )}
     </div>
   )
 }

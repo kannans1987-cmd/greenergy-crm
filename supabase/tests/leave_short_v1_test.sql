@@ -41,16 +41,19 @@ select pg_temp.fails($f$insert into leaves (employee_id, type, from_date, to_dat
 commit;
 select pg_temp.ok((select duration = 'permission' and days = 0 and paid_days = 0 and lop_days = 0 and status = 'pending'
   from leaves where employee_id = '00000000-0000-0000-0000-0000000d5e03' and type = 'permission'), 'permission is not leave or loss of pay');
-select pg_temp.ok(exists (select 1 from notifications where user_id = '00000000-0000-0000-0000-0000000d5e02' and title = 'Permission to approve'), 'Sr Admin Manager told');
+select pg_temp.ok(exists (select 1 from notifications where user_id = '00000000-0000-0000-0000-0000000d5e02' and title like 'Permission request%'), 'Sr Admin Manager told');
 
--- The Sr Admin Manager's approval is final; the CEO hears about it
+-- The Sr Admin Manager forwards it; the CEO approves (leave_forward_v1.sql)
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000d5e02');
+select pg_temp.fails($f$update leaves set status = 'approved' where employee_id = '00000000-0000-0000-0000-0000000d5e03' and type = 'permission'$f$, 'Sr gives the final approval for a permission');
+update leaves set status = 'sr_approved' where employee_id = '00000000-0000-0000-0000-0000000d5e03' and type = 'permission';
+commit;
+begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000d5e01');
 update leaves set status = 'approved' where employee_id = '00000000-0000-0000-0000-0000000d5e03' and type = 'permission';
 commit;
-select pg_temp.ok((select status = 'approved' and approved_by = '00000000-0000-0000-0000-0000000d5e02'
-  from leaves where employee_id = '00000000-0000-0000-0000-0000000d5e03' and type = 'permission'), 'one approval is final');
-select pg_temp.ok(exists (select 1 from notifications where user_id = '00000000-0000-0000-0000-0000000d5e01' and title = 'Permission approved'), 'CEO told');
-select pg_temp.ok(exists (select 1 from notifications where user_id = '00000000-0000-0000-0000-0000000d5e03' and title = 'Permission approved'), 'staff told');
+select pg_temp.ok((select status = 'approved' and approved_by = '00000000-0000-0000-0000-0000000d5e01'
+  from leaves where employee_id = '00000000-0000-0000-0000-0000000d5e03' and type = 'permission'), 'CEO gives the final approval');
+select pg_temp.ok(exists (select 1 from notifications where user_id = '00000000-0000-0000-0000-0000000d5e03' and title = 'Permission approved by the CEO'), 'staff told');
 
 -- Monthly limit (2 by default): a second one is fine, a third in the same month is refused
 update business_settings set data = data || '{"permissions_per_month": 2}' where key = 'leave';

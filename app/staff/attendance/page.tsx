@@ -651,7 +651,7 @@ export default function AttendancePage() {
     : `${LEAVE_LABEL[l.type] ?? 'Leave'}${l.duration === 'half' ? ` · half day (${l.half_session === 'first' ? 'morning' : 'afternoon'})` : ''}`
   const leaveChips = (id: string) => (teamLeave.get(id) ?? []).map((l, i) => (
     <span key={i} className={`inline-block mt-1 mr-1 text-[11px] rounded-full px-2 py-0.5 ${l.type === 'permission' ? 'bg-violet-50 text-violet-700' : l.type === 'absence' ? 'bg-red-50 text-red-700' : 'bg-blue-50 text-blue-700'}`}>
-      {leaveText(l)}{l.status === 'approved' ? '' : ' · waiting for approval'}</span>))
+      {leaveText(l)}{l.status === 'approved' ? '' : l.status === 'sr_approved' ? ' · forwarded, with the CEO' : ' · with the Sr Admin Manager'}</span>))
   // When the person's day ends (for "left early"): an approved afternoon half day or a permission to the close
   const endFor = (id: string) => {
     let e = endMin

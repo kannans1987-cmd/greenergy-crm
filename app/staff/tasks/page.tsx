@@ -10,6 +10,9 @@ import TaskBoard from '@/components/staff/TaskBoard'
 import TaskFlow from '@/components/staff/TaskFlow'
 import { LayoutGrid, List, Network } from 'lucide-react'
 import { ROLE_LABELS } from '@/lib/workflow'
+import Link from 'next/link'
+import { quotationWork, type QuotationWorkItem } from '@/lib/quotation-work'
+import { FileText, ExternalLink } from 'lucide-react'
 
 interface Task {
   id: string
@@ -189,6 +192,9 @@ export default function TasksPage() {
   const [showCreate,setShowCreate]= useState(false)
   const [activeTab, setActiveTab] = useState<'pending'|'in_progress'|'completed'|'all'>('pending')
   const [whose,     setWhose]     = useState<'all' | 'mine' | 'given'>('all')
+  // Quotation work (site visit, preparing, follow-up) from Work allocation on each quotation
+  const [qwork,     setQwork]     = useState<QuotationWorkItem[]>([])
+  const [kind,      setKind]      = useState<'both' | 'tasks' | 'quotation'>('both')
   // Kanban board or list (remembered on this device; ?view=board from notifications)
   const [view, setView] = useState<'list' | 'board' | 'flow'>('list')
   const [kanban, setKanban] = useState<{ wip: number; aging: number }>({ wip: 3, aging: 3 })
@@ -220,6 +226,24 @@ export default function TasksPage() {
     setLoading(false)
   }, [])
 
+  const loadQuotationWork = useCallback(async (uid: string, all: boolean) => {
+    let q = supabase.from('quotation_requests').select('*').order('created_at', { ascending: false }).limit(400)
+    if (!all) q = q.or(`assigned_engineer_id.eq.${uid},assigned_sales_id.eq.${uid},follow_up_manager_id.eq.${uid}`)
+    const { data } = await q
+    const rows = (data ?? []) as (Record<string, unknown> & { id: string; status: string })[]
+    const ids = new Set<string>()
+    for (const r of rows) for (const k of ['assigned_engineer_id', 'assigned_sales_id', 'follow_up_manager_id', 'engineer_given_by', 'sales_given_by', 'follow_up_given_by'])
+      if (r[k]) ids.add(String(r[k]))
+    const names = new Map<string, string>()
+    if (ids.size) {
+      const { data: ps } = await supabase.from('profiles').select('id,full_name').in('id', Array.from(ids))
+      for (const x of (ps ?? []) as { id: string; full_name: string }[]) names.set(x.id, x.full_name)
+    }
+    const items = quotationWork(rows, names)
+    setQwork(all ? items : items.filter(i => i.assigned_to === uid || i.assigned_by === uid))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   useEffect(() => {
     const init = async () => {
       const { data: { user } } = await supabase.auth.getUser()
@@ -235,6 +259,7 @@ export default function TasksPage() {
       if (kb?.data) setKanban({ wip: Number(kb.data.wip_per_person ?? 3), aging: Number(kb.data.aging_days ?? 3) })
       // Sr / Jr Admin Managers see every task, like managers
       await loadTasks(user.id, canAllocate(role, level) ? 'manager' : role)
+      loadQuotationWork(user.id, canAllocate(role, level))
 
       if (canAllocate(role, level)) {
         const [emps, { data: proj }] = await Promise.all([
@@ -322,21 +347,24 @@ This cannot be undone.${task.assignee && !['completed', 'cancelled'].includes(ta
     setCreating(false)
   }
 
-  const filteredTasks = tasks.filter(t => {
-    if (whose === 'mine' && t.assigned_to !== profile?.id) return false
-    if (whose === 'given' && t.assigned_by !== profile?.id) return false
-    if (activeTab === 'all') return true
-    return t.status === activeTab
-  })
+  const byWhose = <T extends { assigned_to?: string | null; assigned_by?: string | null }>(t: T) =>
+    whose === 'mine' ? t.assigned_to === profile?.id : whose === 'given' ? t.assigned_by === profile?.id : true
+  const shownTasks = kind === 'quotation' ? [] : tasks
+  const shownWork = kind === 'tasks' ? [] : qwork
+  const byTab = (t: { status: string }) => activeTab === 'all' || t.status === activeTab
+  const filteredTasks = shownTasks.filter(byWhose).filter(byTab)
+  const filteredWork = shownWork.filter(byWhose).filter(byTab)
+    .sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
 
   // CEO, admin manager, Sr / Jr Admin Manager give tasks
   const isManager = canAllocate(profile?.role, profile?.allocation_level)
   const fullManager = profile?.role === 'admin' || profile?.role === 'task_manager'
+  const countable = [...shownTasks.filter(byWhose), ...shownWork.filter(byWhose)]
   const counts = {
-    pending:     tasks.filter(t => t.status === 'pending').length,
-    in_progress: tasks.filter(t => t.status === 'in_progress').length,
-    completed:   tasks.filter(t => t.status === 'completed').length,
-    all:         tasks.length,
+    pending:     countable.filter(t => t.status === 'pending').length,
+    in_progress: countable.filter(t => t.status === 'in_progress').length,
+    completed:   countable.filter(t => t.status === 'completed').length,
+    all:         countable.length,
   }
 
   if (loading) return (
@@ -372,6 +400,12 @@ This cannot be undone.${task.assignee && !['completed', 'cancelled'].includes(ta
             ))}
           </div>}
 
+          {qwork.length > 0 && (
+            <select value={kind} onChange={e => setKind(e.target.value as 'both' | 'tasks' | 'quotation')} aria-label="Which work"
+              className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white text-slate-600">
+              <option value="both">Tasks + quotation work</option><option value="tasks">Tasks only</option><option value="quotation">Quotation work only</option>
+            </select>
+          )}
           {isManager && (
             <select value={whose} onChange={e => setWhose(e.target.value as 'all' | 'mine' | 'given')} aria-label="Whose tasks"
               className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white text-slate-600">
@@ -447,6 +481,9 @@ This cannot be undone.${task.assignee && !['completed', 'cancelled'].includes(ta
 
         {notice && <p role="status" className="text-sm bg-slate-800 text-white rounded-lg px-4 py-2">{notice}</p>}
 
+        {view === 'board' && qwork.length > 0 && kind !== 'tasks' && (
+          <p className="text-xs text-slate-500">The board shows tasks only. Quotation work moves with the quotation&apos;s stage: see it in List or Flow.</p>
+        )}
         {view === 'board' && (
           <TaskBoard tasks={tasks.filter(t => whose === 'mine' ? t.assigned_to === profile?.id : whose === 'given' ? t.assigned_by === profile?.id : true)}
             meId={profile?.id} fullManager={fullManager} wip={kanban.wip} agingDays={kanban.aging}
@@ -454,12 +491,13 @@ This cannot be undone.${task.assignee && !['completed', 'cancelled'].includes(ta
         )}
 
         {view === 'flow' && isManager && (
-          <TaskFlow tasks={tasks.filter(t => whose === 'mine' ? t.assigned_to === profile?.id : whose === 'given' ? t.assigned_by === profile?.id : true)} />
+          <TaskFlow tasks={[...shownTasks, ...shownWork].filter(byWhose)} />
         )}
 
         {/* Task list */}
         <div className={`space-y-3 ${view === 'board' || (view === 'flow' && isManager) ? 'hidden' : ''}`}>
-          {filteredTasks.length === 0 ? (
+          {filteredWork.map(w => <QuotationWorkCard key={w.id} w={w} />)}
+          {filteredTasks.length === 0 && filteredWork.length === 0 ? (
             <div className="bg-white rounded-xl border border-slate-100 p-10 text-center">
               <p className="text-slate-400 text-sm">No {activeTab.replace('_', ' ')} tasks found.</p>
             </div>
@@ -475,5 +513,40 @@ This cannot be undone.${task.assignee && !['completed', 'cancelled'].includes(ta
         </div>
       </div>
     </div>
+  )
+}
+
+// Site visit / preparing / follow-up given on a quotation: progress is made on the quotation itself
+const Q_STATUS: Record<string, [string, string]> = {
+  pending: ['To do', 'bg-slate-100 text-slate-700'], in_progress: ['Doing', 'bg-blue-50 text-blue-700'], review: ['With the CEO', 'bg-violet-50 text-violet-700'],
+  completed: ['Done', 'bg-green-50 text-green-700'], cancelled: ['Lost', 'bg-slate-50 text-slate-400'],
+}
+function QuotationWorkCard({ w }: { w: QuotationWorkItem }) {
+  const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)
+  const late = !!w.due_date && w.due_date < today && ['pending', 'in_progress'].includes(w.status)
+  const [label, cls] = Q_STATUS[w.status] ?? [w.status, 'bg-slate-100']
+  return (
+    <Link href={w.link} className="block bg-white rounded-xl border border-slate-100 border-l-4 border-l-violet-400 shadow-sm p-4 hover:shadow-md transition">
+      <div className="flex items-start gap-3">
+        <FileText size={18} className="text-violet-500 mt-0.5 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="font-semibold text-slate-900 text-sm">{w.title}</p>
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-50 text-violet-700">Quotation</span>
+            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${cls}`}>{label}</span>
+            {w.priority === 'high' && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700">Hot lead</span>}
+          </div>
+          <p className="text-xs text-slate-500 mt-0.5">{w.description}{w.description ? ' · ' : ''}Stage: {w.stageLabel}</p>
+          <p className="text-xs text-slate-500 mt-1">
+            Given to <b className="text-slate-700">{w.assignee?.full_name}</b>
+            {w.assigner ? <> by <b className="text-slate-700">{w.assigner.full_name}</b></> : null}
+            {w.created_at ? <> · {format(new Date(w.created_at), 'dd MMM')}</> : null}
+            {w.due_date ? <span className={late ? 'text-red-600 font-semibold' : ''}> · {w.kind === 'site_visit' ? 'visit' : 'next follow-up'} {format(new Date(w.due_date + 'T00:00:00'), 'dd MMM')}{late ? ' (overdue)' : ''}</span> : null}
+            {w.waitingNote ? <span className="text-amber-700"> · {w.waitingNote}</span> : null}
+          </p>
+        </div>
+        <ExternalLink size={14} className="text-slate-300 shrink-0 mt-1" aria-label="Open the quotation" />
+      </div>
+    </Link>
   )
 }

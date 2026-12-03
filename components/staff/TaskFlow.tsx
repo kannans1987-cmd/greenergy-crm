@@ -2,11 +2,16 @@
 
 import { useMemo, useState } from 'react'
 import { Download, X } from 'lucide-react'
+import Link from 'next/link'
 import type { BoardTask } from './TaskBoard'
+
+// A task, or quotation work (site visit / preparing / follow-up, lib/quotation-work.ts) that links to its quotation
+type FlowTask = BoardTask & { link?: string; kindLabel?: string; stageLabel?: string; waitingNote?: string }
 
 // Flow view: who gave tasks (left) → who has them (right). A line's thickness and number = tasks
 // between the two people. Click a person or a line to see those tasks in the table below.
 // Uses only tasks the viewer may already read (RLS: managers / Sr / Jr Admin Managers see all).
+// Quotation work given in a quotation's Work allocation is included, with a link to the quotation.
 
 type Filter = 'open' | 'pending' | 'in_progress' | 'review' | 'overdue' | 'all'
 const FILTERS: [Filter, string][] = [
@@ -22,8 +27,8 @@ const PRIORITY_CHIP: Record<string, string> = { high: 'text-red-700', medium: 't
 const NONE = '—'
 const DAY = 86400000
 const todayStr = () => { const d = new Date(Date.now() + 330 * 60000); return d.toISOString().slice(0, 10) }
-const isOverdue = (t: BoardTask, today: string) => OPEN.has(t.status) && !!t.due_date && t.due_date < today
-const ageDays = (t: BoardTask) => (t.created_at ? Math.max(0, Math.floor((Date.now() - new Date(t.created_at).getTime()) / DAY)) : null)
+const isOverdue = (t: FlowTask, today: string) => OPEN.has(t.status) && !!t.due_date && t.due_date < today
+const ageDays = (t: FlowTask) => (t.created_at ? Math.max(0, Math.floor((Date.now() - new Date(t.created_at).getTime()) / DAY)) : null)
 const fmtDate = (d: string | null) => { if (!d) return ''; const [y, m, dd] = d.split('-').map(Number); return new Date(y, m - 1, dd).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) }
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 
@@ -33,7 +38,7 @@ type Sel = { from?: string; to?: string } | null
 
 const W = 920, NODE_W = 250, NODE_H = 52, ROW = 66, X_R = W - NODE_W
 
-export default function TaskFlow({ tasks }: { tasks: BoardTask[] }) {
+export default function TaskFlow({ tasks }: { tasks: FlowTask[] }) {
   const [filter, setFilter] = useState<Filter>('open')
   const [sel, setSel] = useState<Sel>(null)
   const today = todayStr()
@@ -90,9 +95,9 @@ export default function TaskFlow({ tasks }: { tasks: BoardTask[] }) {
 
   const csv = () => {
     const q = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
-    const lines = [['Task', 'Given by', 'Given to', 'Status', 'Priority', 'Due', 'Overdue', 'Days since given', 'Project', 'Blocked'].map(q).join(',')]
-    for (const t of rows) lines.push([t.title, t.assigner?.full_name ?? '', t.assignee?.full_name ?? 'Not assigned', STATUS_LABEL[t.status] ?? t.status, t.priority,
-      t.due_date ?? '', isOverdue(t, today) ? 'yes' : '', ageDays(t) ?? '', t.projects?.name ?? '', t.blocked ? (t.blocked_reason || 'yes') : ''].map(q).join(','))
+    const lines = [['Task', 'Type', 'Given by', 'Given to', 'Status', 'Priority', 'Due', 'Overdue', 'Days since given', 'Project / quotation stage', 'Blocked'].map(q).join(',')]
+    for (const t of rows) lines.push([t.title, t.link ? `Quotation · ${t.kindLabel}` : 'Task', t.assigner?.full_name ?? '', t.assignee?.full_name ?? 'Not assigned', STATUS_LABEL[t.status] ?? t.status, t.priority,
+      t.due_date ?? '', isOverdue(t, today) ? 'yes' : '', ageDays(t) ?? '', t.projects?.name ?? t.stageLabel ?? '', t.blocked ? (t.blocked_reason || 'yes') : ''].map(q).join(','))
     const url = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }))
     const a = document.createElement('a'); a.href = url; a.download = `tasks-flow-${today}.csv`; a.click(); URL.revokeObjectURL(url)
   }
@@ -123,8 +128,8 @@ export default function TaskFlow({ tasks }: { tasks: BoardTask[] }) {
       <div className="bg-white rounded-xl border border-slate-100 shadow-sm">
         <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center gap-2 justify-between">
           <div>
-            <h3 className="font-semibold text-slate-900 text-sm">Who gave tasks → who has them</h3>
-            <p className="text-xs text-slate-500">Click a person or a line to see those tasks below. Thicker line = more tasks.</p>
+            <h3 className="font-semibold text-slate-900 text-sm">Who gave work → who has it</h3>
+            <p className="text-xs text-slate-500">Tasks and quotation work (site visit, preparing, follow-up). Click a person or a line to see that work below. Thicker line = more.</p>
           </div>
           <div className="flex flex-wrap gap-1" role="group" aria-label="Which tasks">
             {FILTERS.map(([k, label]) => (
@@ -135,7 +140,7 @@ export default function TaskFlow({ tasks }: { tasks: BoardTask[] }) {
         </div>
 
         {shown.length === 0 ? (
-          <p className="p-10 text-center text-sm text-slate-400">No tasks here.</p>
+          <p className="p-10 text-center text-sm text-slate-400">No work here.</p>
         ) : (
           <div className="overflow-x-auto p-4">
             <div className="flex justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-2" style={{ minWidth: 680 }}>
@@ -197,7 +202,10 @@ export default function TaskFlow({ tasks }: { tasks: BoardTask[] }) {
                 return (
                   <tr key={t.id} className="hover:bg-slate-50 align-top">
                     <td className="px-4 py-2.5 min-w-[220px]">
-                      <p className="font-medium text-slate-800">{t.title}</p>
+                      {t.link
+                        ? <Link href={t.link} className="font-medium text-slate-800 hover:text-green-700 hover:underline">{t.title}</Link>
+                        : <p className="font-medium text-slate-800">{t.title}</p>}
+                      {t.link && <p className="text-xs"><span className="text-violet-700 font-semibold">Quotation</span><span className="text-slate-400"> · {t.stageLabel}{t.waitingNote ? ` · ${t.waitingNote}` : ''}</span></p>}
                       {t.projects?.name && <p className="text-xs text-slate-400">{t.projects.name}</p>}
                       {t.blocked && <p className="text-xs text-red-600">Blocked{t.blocked_reason ? `: ${t.blocked_reason}` : ''}</p>}
                       {t.description && <p className="text-xs text-slate-500 line-clamp-2">{t.description}</p>}

@@ -15,6 +15,7 @@ interface Leave {
   days?: number | null; notice_days?: number | null; paid_days?: number | null; lop_days?: number | null; abrupt?: boolean | null
   genuine?: boolean | null; certificate_path?: string | null; sr_note?: string | null; sr_at?: string | null; ceo_note?: string | null
   termination_review?: boolean | null; explanation_accepted?: boolean | null; show_cause_at?: string | null
+  cancelled_at?: string | null; cancelled_by?: string | null; cancel_reason?: string | null
   duration?: 'full' | 'half' | 'permission' | null; half_session?: 'first' | 'second' | null; perm_from?: string | null; perm_to?: string | null
   employee: { full_name: string } | null; sr: { full_name: string } | null; ab?: { full_name: string } | null; sr_by?: string | null
 }
@@ -37,7 +38,7 @@ const STATUS: Record<string, [string, string]> = {
   sr_approved: ['With the CEO', 'bg-blue-100 text-blue-800'],
   approved:    ['Approved', 'bg-green-100 text-green-700'],
   rejected:    ['Rejected', 'bg-red-100 text-red-700'],
-  cancelled:   ['Withdrawn', 'bg-slate-100 text-slate-500'],
+  cancelled:   ['Cancelled', 'bg-slate-100 text-slate-500'],
 }
 const INPUT = 'w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500'
 const CARD = 'bg-white rounded-xl border border-slate-100 shadow-sm'
@@ -157,10 +158,23 @@ export default function LeavePage() {
     } catch (err) { say(err instanceof Error ? err.message : 'Could not attach.', false) }
   }
   const withdraw = async (l: Leave) => {
-    if (!window.confirm('Withdraw this leave application?')) return
-    const { error } = await supabase.from('leaves').update({ status: 'cancelled' }).eq('id', l.id)
-    if (error) say(error.message, false); else { say('Withdrawn'); load() }
+    const what = l.type === 'permission' ? 'permission' : 'leave'
+    let upd: Record<string, unknown> = { status: 'cancelled' }
+    if (l.status === 'approved') {
+      // Approved: cancel it yourself before it starts, with a reason (leave_cancel_v1.sql)
+      const reason = window.prompt(`Cancel your approved ${what} (${dmy(l.from_date)}${l.to_date !== l.from_date ? ' – ' + dmy(l.to_date) : ''})?
+The CEO and the Sr Admin Manager will be told. You can then apply for another date.
+
+Why are you cancelling it?`)
+      if (reason === null) return
+      if (reason.trim().length < 3) { say('Write why you are cancelling it.', false); return }
+      upd = { status: 'cancelled', cancel_reason: reason.trim() }
+    } else if (!window.confirm(`Withdraw this ${what} request?`)) return
+    const { error } = await supabase.from('leaves').update(upd).eq('id', l.id)
+    if (error) say(/cancel_reason|column|schema cache/i.test(error.message) ? 'Cancelling an approved leave needs the latest database update (leave_cancel_v1.sql). Ask the CEO to run it.' : error.message, false)
+    else { say(l.status === 'approved' ? `${what === 'leave' ? 'Leave' : 'Permission'} cancelled — the CEO and the Sr Admin Manager have been told. You can apply for another date now.` : 'Withdrawn'); load() }
   }
+
   const openCert = async (l: Leave) => {
     const { data, error } = await supabase.storage.from('leave-documents').createSignedUrl(l.certificate_path!, 120)
     if (error || !data) say(error?.message ?? 'Could not open the certificate.', false); else window.open(data.signedUrl, '_blank', 'noopener')
@@ -326,6 +340,7 @@ function Policy({ rules }: { rules: Rules }) {
           <li><b>Half-day leave</b> (casual or sick, morning or afternoon) counts as ½ day; the same paid / loss-of-pay rules apply. With a morning half day you are on time until the afternoon starts.</li>
           <li><b>Permission</b>: up to {rules.permission_max_minutes} minutes inside office hours{rules.permissions_per_month > 0 ? `, at most ${rules.permissions_per_month} a month` : ''}. It is not leave or loss of pay. The Sr Admin Manager forwards it to the CEO, who approves it. A permission at the start of the day means you are not marked late until it ends.</li>
           <li><b>Approval:</b> leave and permission requests go to the Sr Admin Manager, who forwards them to the CEO for the final approval. Weekly offs are not counted.</li>
+          <li><b>Changed your plan?</b> Withdraw a request that is still waiting, or cancel an approved leave, half day or permission yourself until it starts (say why). The CEO and the Sr Admin Manager are told, and you can apply for another date. A leave that has already started can only be cancelled by the CEO.</li>
         </ul>
       )}
     </div>
@@ -354,6 +369,11 @@ function LeaveCard({ l, me, rules, showName, decider, onAttach, onWithdraw, onCe
   const perm = l.type === 'permission'
   const long = days > rules.termination_days && !(l.type === 'sick' && l.certificate_path)
   const mineOpen = l.employee_id === me?.id && ['pending', 'sr_approved'].includes(l.status)
+  // Approved and not started yet (a permission today: before its start time) → the person can cancel it
+  const nowIst = new Date(Date.now() + 330 * 60000).toISOString()
+  const todayIst = nowIst.slice(0, 10)
+  const canCancel = l.employee_id === me?.id && l.status === 'approved' && l.type !== 'absence' &&
+    (l.from_date > todayIst || (l.from_date === todayIst && (l.type !== 'permission' || (l.perm_from ?? '') > nowIst.slice(11, 16))))
   const waitingSr = decider?.ceo && l.status === 'pending'
   return (
     <div className={`${CARD} p-4 space-y-2`}>
@@ -382,6 +402,8 @@ function LeaveCard({ l, me, rules, showName, decider, onAttach, onWithdraw, onCe
       )}
       {l.type !== 'absence' && <Trail l={l} />}
       {mineOpen && onWithdraw && <button onClick={() => onWithdraw(l)} className="text-xs text-slate-500 hover:text-red-600">Withdraw</button>}
+      {canCancel && onWithdraw && <button onClick={() => onWithdraw(l)} className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-red-200 text-red-700 hover:bg-red-50">
+        Cancel this {l.type === 'permission' ? 'permission' : 'leave'}</button>}
 
       {decider && (
         <div className="border-t border-slate-100 pt-3 space-y-2">
@@ -490,7 +512,7 @@ function Trail({ l }: { l: Leave }) {
   if (l.status === 'sr_approved') steps.push(['bg-amber-400', 'Waiting for the CEO’s approval', ''])
   if (l.status === 'approved') steps.push(['bg-green-500', `Approved by ${l.ab?.full_name ?? 'the CEO'} · ${when(l.approved_at)}`, l.ceo_note ?? ''])
   if (l.status === 'rejected' && !srRejected) steps.push(['bg-red-500', `Rejected by the CEO · ${when(l.updated_at)}`, l.ceo_note ?? ''])
-  if (l.status === 'cancelled') steps.push(['bg-slate-400', `Withdrawn / cancelled · ${when(l.updated_at)}`, l.ceo_note ?? ''])
+  if (l.status === 'cancelled') steps.push(['bg-slate-400', `${l.cancelled_by && l.cancelled_by !== l.employee_id ? 'Cancelled by the CEO' : l.cancelled_by && l.approved_at ? 'Cancelled by them after approval' : l.approved_at ? 'Cancelled' : 'Withdrawn'} · ${when(l.cancelled_at ?? l.updated_at)}`, l.cancel_reason ?? l.ceo_note ?? ''])
   return (
     <ol className="text-xs text-slate-600 space-y-1 border-l border-slate-200 ml-1 pl-3">
       {steps.map(([dot, t, n], i) => (

@@ -38,6 +38,8 @@ interface AttendanceRecord {
   late_minutes?: number | null        // attendance_late_v1.sql: first clock-in after start + grace
   late_excused?: boolean | null
   late_excuse_note?: string | null
+  corrected_at?: string | null        // attendance_correct_v1.sql: the CEO corrected a time
+  correction_note?: string | null
 }
 // "Out on work" (attendance_outside_v1.sql): away from the office on company work
 type Purpose = 'site_visit' | 'eb_office' | 'purchase' | 'bank_govt' | 'other'
@@ -531,19 +533,44 @@ export default function AttendancePage() {
     }
   }
 
-  // ── CEO: set the clock-out time of a forgotten session ──
+  // ── CEO: set a forgotten clock-out, or correct a wrong clock-in / clock-out (attendance_correct_v1.sql) ──
   const [fixMsg, setFixMsg] = useState('')
-  const fixClockOut = async (r: AttendanceRecord, who: string) => {
+  const [fix, setFix] = useState<{ r: AttendanceRecord; who: string; inT: string; outT: string; nextDay: boolean; reason: string; err: string; busy: boolean } | null>(null)
+  const istHM = (t: string) => new Date(t).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  const istDay = (t: string) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
+  const fixClockOut = (r: AttendanceRecord, who: string) => setFix({
+    r, who, inT: istHM(r.clock_in_time), outT: r.clock_out_time ? istHM(r.clock_out_time) : '',
+    nextDay: !!r.clock_out_time && istDay(r.clock_out_time) > r.date, reason: '', err: '', busy: false,
+  })
+  const saveFix = async () => {
+    if (!fix) return
+    const { r, who } = fix
     const day = format(new Date(r.date + 'T12:00:00'), 'dd MMM')
-    const ans = window.prompt(`${who} clocked in on ${day} at ${fmtT(r.clock_in_time)} and did not clock out.\n\nWhat time did they leave on ${day}? (24-hour, e.g. 18:30 or 21:15)`)
-    if (!ans) return
-    const m = ans.trim().match(/^(\d{1,2})[:.](\d{2})$/)
-    if (!m || +m[1] > 23 || +m[2] > 59) { setFixMsg('❌ Type the time like 18:30.'); return }
-    const out = new Date(`${r.date}T${m[1].padStart(2, '0')}:${m[2]}:00+05:30`)
-    if (out <= new Date(r.clock_in_time)) { setFixMsg(`❌ The clock-out must be after the clock-in (${fmtT(r.clock_in_time)}). For a shift that ended after midnight, change it in Supabase.`); return }
-    if (out > new Date()) { setFixMsg('❌ That time has not happened yet.'); return }
-    const { error } = await supabase.from('attendance').update({ clock_out_time: out.toISOString() }).eq('id', r.id)
-    setFixMsg(error ? `❌ ${error.message}` : `✅ ${who}, ${day}: clocked out at ${format(out, 'hh:mm a')} (${((out.getTime() - new Date(r.clock_in_time).getTime()) / 3600000).toFixed(1)} h)`)
+    const err = (e: string) => setFix(f => f && { ...f, err: e, busy: false })
+    if (!/^\d{2}:\d{2}$/.test(fix.inT)) return err('Enter the clock-in time.')
+    if (!/^\d{2}:\d{2}$/.test(fix.outT)) return err('Enter the clock-out time.')
+    const inAt = new Date(`${r.date}T${fix.inT}:00+05:30`)
+    const outDate = fix.nextDay ? format(new Date(new Date(r.date + 'T12:00:00').getTime() + 86400000), 'yyyy-MM-dd') : r.date
+    const outAt = new Date(`${outDate}T${fix.outT}:00+05:30`)
+    const inChanged = inAt.getTime() !== new Date(r.clock_in_time).getTime()
+    const outChanged = !r.clock_out_time || outAt.getTime() !== new Date(r.clock_out_time).getTime()
+    if (!inChanged && !outChanged) return err('Nothing changed.')
+    if (outAt <= inAt) return err(`The clock-out must be after the clock-in (${fix.inT}). If they left after midnight, tick "next day".`)
+    if (outAt.getTime() > Date.now() + 60000) return err('That time has not happened yet.')
+    if ((inChanged || r.clock_out_time) && fix.reason.trim().length < 3) return err('Say why the time is corrected (they will see it).')
+    setFix(f => f && { ...f, err: '', busy: true })
+    const { error } = await supabase.rpc('correct_attendance', {
+      p_id: r.id, p_clock_in: inAt.toISOString(), p_clock_out: outAt.toISOString(), p_reason: fix.reason.trim() || null })
+    if (error && /correct_attendance|schema cache|does not exist/i.test(error.message)) {
+      // The database update has not been run yet: a forgotten clock-out can still be filled the old way
+      if (!r.clock_out_time && !inChanged) {
+        const { error: e2 } = await supabase.from('attendance').update({ clock_out_time: outAt.toISOString() }).eq('id', r.id)
+        if (e2) return err(e2.message)
+      } else return err('Correcting a time needs the database update (RUN-IN-SUPABASE.sql, attendance_correct_v1). Run it in Supabase first.')
+    } else if (error) return err(error.message.replace(/^.*?: /, ''))
+    const hrs = ((outAt.getTime() - inAt.getTime()) / 3600000).toFixed(1)
+    setFixMsg(`✅ ${who}, ${day}: ${format(inAt, 'hh:mm a')} → ${format(outAt, 'hh:mm a')}${fix.nextDay ? ' (next day)' : ''} · ${hrs} h${r.clock_out_time || inChanged ? ` · ${who.split(' ')[0]} has been notified` : ''}`)
+    setFix(null)
     loadTeam(teamDate)
   }
 
@@ -937,7 +964,7 @@ export default function AttendancePage() {
         )}
 
         {/* CEO: sessions nobody clocked out of */}
-        {isCeo && (forgotten.length > 0 || fixMsg) && (
+        {isCeo && forgotten.length > 0 && (
           <div className="bg-amber-50 rounded-xl border border-amber-200 p-4 space-y-2">
             <h3 className="font-semibold text-amber-900 text-sm flex items-center gap-2"><AlertTriangle size={16} /> Forgot to clock out</h3>
             {forgotten.map(r => {
@@ -949,7 +976,46 @@ export default function AttendancePage() {
                 </div>
               )
             })}
-            {fixMsg && <p className="text-sm text-slate-700">{fixMsg}</p>}
+          </div>
+        )}
+        {isCeo && fixMsg && (
+          <div className="flex items-start justify-between gap-2 bg-white rounded-xl border border-slate-200 px-4 py-3 text-sm text-slate-700">
+            <span>{fixMsg}</span><button onClick={() => setFixMsg('')} aria-label="Close" className="text-slate-400 hover:text-slate-600">✕</button>
+          </div>
+        )}
+
+        {/* CEO: set / correct the times of one session */}
+        {fix && (
+          <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => !fix.busy && setFix(null)}>
+            <div className="bg-white rounded-xl shadow-xl w-full max-w-md p-5 space-y-4" onClick={e => e.stopPropagation()} role="dialog" aria-label="Correct attendance time">
+              <div>
+                <h3 className="font-semibold text-slate-900">{fix.r.clock_out_time ? 'Correct attendance time' : 'Set clock-out time'}</h3>
+                <p className="text-sm text-slate-500">{fix.who} · {format(new Date(fix.r.date + 'T12:00:00'), 'EEE dd MMM yyyy')} · {placeOf(fix.r)}</p>
+                {fix.r.clock_out_time && <p className="text-xs text-slate-400 mt-1">Now recorded: {fmtT(fix.r.clock_in_time)} → {fmtT(fix.r.clock_out_time)} ({Number(fix.r.total_hours ?? 0).toFixed(1)} h)</p>}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="text-xs font-medium text-slate-600">Clock in
+                  <input type="time" value={fix.inT} onChange={e => setFix({ ...fix, inT: e.target.value, err: '' })}
+                    className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" /></label>
+                <label className="text-xs font-medium text-slate-600">Clock out
+                  <input type="time" value={fix.outT} onChange={e => setFix({ ...fix, outT: e.target.value, err: '' })} autoFocus
+                    className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" /></label>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-slate-600">
+                <input type="checkbox" checked={fix.nextDay} onChange={e => setFix({ ...fix, nextDay: e.target.checked, err: '' })} />
+                Clock-out was after midnight (next day)</label>
+              <label className="block text-xs font-medium text-slate-600">Reason {fix.r.clock_out_time ? '(required, they will see it)' : '(optional)'}
+                <input value={fix.reason} onChange={e => setFix({ ...fix, reason: e.target.value, err: '' })} maxLength={300}
+                  placeholder={fix.r.clock_out_time ? 'e.g. Typed 21:45 by mistake, she left at 18:30' : 'e.g. Forgot to clock out, left at 18:30'}
+                  className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" /></label>
+              {fix.err && <p className="text-sm text-red-600">❌ {fix.err}</p>}
+              <div className="flex justify-end gap-2">
+                <button onClick={() => setFix(null)} disabled={fix.busy} className="px-4 py-2 text-sm border border-slate-200 rounded-lg hover:bg-slate-50">Cancel</button>
+                <button onClick={saveFix} disabled={fix.busy} className="px-4 py-2 text-sm bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 disabled:opacity-50">
+                  {fix.busy ? 'Saving…' : 'Save'}</button>
+              </div>
+              <p className="text-[11px] text-slate-400">Hours, overtime and the late mark are recalculated. {fix.who.split(' ')[0]} gets a notification, and the old time is kept in the audit log.</p>
+            </div>
           </div>
         )}
 
@@ -1044,8 +1110,11 @@ export default function AttendancePage() {
                               </span>)}
                           </td>
                           <td className="px-4 py-3 text-slate-600">
-                            {r.clock_out_time ? fmtT(r.clock_out_time) : isCurrentSession(r, today) ? <span className="text-amber-500 text-xs">Working…{isCeo && <button onClick={() => fixClockOut(r, p.full_name)} className="block mt-0.5 text-green-700 underline">Set clock-out</button>}</span> : (
+                            {r.clock_out_time ? <>{fmtT(r.clock_out_time)}{istDay(r.clock_out_time) > r.date && <span className="text-xs text-slate-400"> (next day)</span>}
+                              {isCeo && <button onClick={() => fixClockOut(r, p.full_name)} className="block mt-0.5 text-xs text-green-700 underline">Correct time</button>}</>
+                              : isCurrentSession(r, today) ? <span className="text-amber-500 text-xs">Working…{isCeo && <button onClick={() => fixClockOut(r, p.full_name)} className="block mt-0.5 text-green-700 underline">Set clock-out</button>}</span> : (
                               <span className="text-xs text-red-600">Forgot to clock out{isCeo && <button onClick={() => fixClockOut(r, p.full_name)} className="block mt-0.5 text-green-700 underline">Set time</button>}</span>)}
+                            {r.corrected_at && <span className="block text-[11px] text-violet-600" title={r.correction_note ?? undefined}>✎ corrected by the CEO{r.correction_note ? ` · ${r.correction_note}` : ''}</span>}
                             {r.is_location_mismatch && <span className="block text-xs text-red-500">⚠ clocked out {r.clock_out_distance_m != null ? `${r.clock_out_distance_m} m away` : 'away from the office'}</span>}
                             {r.clock_out_time && i === rs.length - 1 && breakSince(p) && (() => {
                               const out = Math.max(0, nowIst - istMinutes(r.clock_out_time))
@@ -1187,7 +1256,8 @@ export default function AttendancePage() {
                     <td className="px-4 py-3 text-slate-600 truncate max-w-[160px]">{placeOf(rec)}</td>
                     <td className="px-4 py-3 text-slate-600">{rec.clock_in_time ? format(new Date(rec.clock_in_time), 'hh:mm a') : '—'}
                       {Number(rec.late_minutes ?? 0) > 0 && <span className={`block text-xs ${rec.late_excused ? 'text-slate-400' : 'text-red-600'}`}>Late {lateText(Number(rec.late_minutes))}{rec.late_excused ? ' · excused' : ''}</span>}</td>
-                    <td className="px-4 py-3 text-slate-600">{rec.clock_out_time ? format(new Date(rec.clock_out_time), 'hh:mm a') : isCurrentSession(rec, today) ? <span className="text-amber-500 text-xs">In progress…</span> : <span className="text-red-600 text-xs">Forgot to clock out</span>}</td>
+                    <td className="px-4 py-3 text-slate-600">{rec.clock_out_time ? format(new Date(rec.clock_out_time), 'hh:mm a') : isCurrentSession(rec, today) ? <span className="text-amber-500 text-xs">In progress…</span> : <span className="text-red-600 text-xs">Forgot to clock out</span>}
+                      {rec.corrected_at && <span className="block text-[11px] text-violet-600">✎ corrected by the CEO{rec.correction_note ? ` · ${rec.correction_note}` : ''}</span>}</td>
                     <td className="px-4 py-3 font-semibold text-slate-800">{rec.total_hours != null ? `${Number(rec.total_hours).toFixed(1)}h` : '—'}</td>
                   </tr>
                 ))}

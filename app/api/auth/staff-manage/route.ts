@@ -101,6 +101,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, allocation_level: lv })
     }
 
+    if (action === 'bdm_team') {
+      const on = value === true
+      const { error } = await admin.from('profiles').update({ bdm_team: on }).eq('id', user_id)
+      if (error) throw new Error(/bdm_team/.test(error.message)
+        ? 'The database needs the BDM team update first (supabase/bdm_team_v1.sql).' : error.message)
+      await audit('staff_bdm_team', `${target.full_name} ${on ? 'added to' : 'removed from'} the BDM's team.`)
+      return NextResponse.json({ ok: true, bdm_team: on })
+    }
+
     if (action === 'quotation_view') {
       const on = value === true
       const { error } = await admin.from('profiles').update({ quotation_view: on }).eq('id', user_id)

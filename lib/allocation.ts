@@ -10,7 +10,7 @@ export const LEVEL_TITLE: Record<'senior' | 'junior' | 'project' | 'bdm', string
 export const LEVELS = ['senior', 'junior', 'project', 'bdm'] as const
 export const isLevel = (v: unknown): v is 'senior' | 'junior' | 'project' | 'bdm' => typeof v === 'string' && (LEVELS as readonly string[]).includes(v)
 
-interface Person { id: string; role?: string | null; allocation_level?: AllocationLevel; status?: string | null; designation?: string | null }
+interface Person { id: string; role?: string | null; allocation_level?: AllocationLevel; status?: string | null; designation?: string | null; bdm_team?: boolean | null }
 
 const isMgr = (role?: string | null) => role === 'admin' || role === 'task_manager'
 // Site crew, by designation (same rule as is_field_crew in the database)
@@ -30,7 +30,8 @@ export function allocatable<T extends Person>(people: T[], role?: string | null,
     if (level === 'project') {
       return p.id === selfId || (p.role === 'employee' && !pSenior && (p.allocation_level === 'junior' || isFieldCrew(p.designation)))
     }
-    if (level === 'bdm') return p.id === selfId || (p.role === 'employee' && !p.allocation_level && isSalesStaff(p.designation))
+    // bdm_team_v1.sql: anyone the CEO ticked "BDM's team" (never a Sr)
+    if (level === 'bdm') return p.id === selfId || (p.role === 'employee' && ((!!p.bdm_team && !pSenior) || (!p.allocation_level && isSalesStaff(p.designation))))
     return !pSenior
   })
 }
@@ -46,5 +47,5 @@ export const ALLOCATION_RULE = {
   senior: 'Can allocate work to anyone in the organisation.',
   junior: 'Can allocate work to anyone except a Sr Admin Manager.',
   project: 'Can allocate work to Solar Technicians, Helpers and Jr Admin Managers (not a Sr Admin Manager).',
-  bdm: 'Can allocate work to the sales team (Sales Executive, BDE, Marketing, Telecaller …) and to themselves.',
+  bdm: 'Can allocate work to the sales team (Sales Executive, BDE, Marketing, Telecaller …), to people the CEO ticked "BDM\'s team", and to themselves.',
 }

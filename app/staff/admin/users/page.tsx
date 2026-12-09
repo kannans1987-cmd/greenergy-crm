@@ -19,6 +19,7 @@ interface Employee {
   price_access: string | null
   quotation_access?: boolean
   quotation_view?: boolean
+  bdm_team?: boolean
   allocation_level?: 'senior' | 'junior' | 'project' | 'bdm' | null
   avatar_url?: string | null
   super_admin?: boolean
@@ -32,7 +33,7 @@ const ROLE_LABEL: Record<string, string> = {
 const ROLE_MEANS: Record<string, string> = {
   employee: 'Works on the tasks, quotations and jobs given to them.',
   project_mgr: 'Allocates work (tasks, site visits, service jobs) to Solar Technicians, Helpers and Jr Admin Managers, and keeps work for themselves. Cannot give work to a Sr Admin Manager or to other staff. Sees all quotations (not supplier cost or margin) and team attendance (view only). Technicians and helpers are found by their designation, so check those in the Designation column.',
-  bdm: 'Runs sales: sees every lead and quotation (not supplier cost or margin), logs enquiries, marks leads hot / cold, and allocates site visits, quotation work, follow-ups and tasks to the sales team (designation such as Sales Executive, BDE, Marketing or Telecaller) and to themselves. Opens Sales insights and team attendance (view only). Changes to a quotation go to you for approval. Does not approve leave.',
+  bdm: 'Runs sales: sees every lead and quotation (not supplier cost or margin), logs enquiries, marks leads hot / cold, and allocates site visits, quotation work, follow-ups and tasks to the sales team (designation such as Sales Executive, BDE, Marketing or Telecaller), to anyone you tick "BDM\'s team" in the Gives work to column, and to themselves. Opens Sales insights and team attendance (view only). Changes to a quotation go to you for approval. Does not approve leave.',
   jr_admin: 'Allocates work (tasks, quotation people, service jobs) to anyone except a Sr Admin Manager. Sees all quotations but not supplier cost or margin; changes to a quotation go to you for approval.',
   sr_admin: 'Allocates work to anyone, and gives the first-level approval of leave (you give the final approval). Sees all quotations but not supplier cost or margin; changes to a quotation go to you for approval.',
   task_manager: 'Full access: sees supplier cost and margin, edits every quotation directly, allocates work to anyone and gives first-level leave approval.',
@@ -168,6 +169,14 @@ export default function UserManagementPage() {
       await manage({ user_id: emp.id, action: 'quotation_view', value: on })
       setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, quotation_view: on } : e))
       showToast(on ? `✅ ${emp.full_name} can now see all quotations and log enquiries (changes need your approval)` : `${emp.full_name} now sees only their own quotations`)
+    } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
+  }
+
+  const handleBdmTeam = async (emp: Employee, on: boolean) => {
+    try {
+      await manage({ user_id: emp.id, action: 'bdm_team', value: on })
+      setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, bdm_team: on } : e))
+      showToast(on ? `✅ The BDM can now give work to ${emp.full_name}` : `${emp.full_name} removed from the BDM's team`)
     } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
   }
 
@@ -474,6 +483,12 @@ ${a.link}`
                           <span className="block text-[10px] text-slate-400">Site crew · Project Manager can give work</span>)}
                         {emp.role === 'employee' && !emp.allocation_level && isSalesStaff(emp.designation) && (
                           <span className="block text-[10px] text-slate-400">Sales team · BDM can give work</span>)}
+                        {emp.role === 'employee' && emp.allocation_level !== 'senior' && emp.allocation_level !== 'bdm' && !lockedRow(emp) && (
+                          <label className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer whitespace-nowrap" title="The Business Development Manager can give this person work">
+                            <input type="checkbox" checked={!!emp.bdm_team} onChange={e => handleBdmTeam(emp, e.target.checked)}
+                              className="accent-green-600" aria-label={`BDM's team: ${emp.full_name}`} />
+                            BDM&apos;s team
+                          </label>)}
                       </td>
                       <td className="px-4 py-4">
                         {emp.role === 'admin' ? <span className="text-xs text-slate-500">Full (CEO)</span> : (

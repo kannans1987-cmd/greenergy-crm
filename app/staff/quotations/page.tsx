@@ -95,7 +95,9 @@ export default async function QuotationsPage({ searchParams }: { searchParams: {
     const { data: dups } = await supabase.rpc('quotation_duplicates')
     dupCount = Array.isArray(dups) ? new Set((dups as { ids: string[] }[]).map(d => [...d.ids].sort().join(','))).size : 0
   }
-  const canHeat = (r: Row) => isOpen(r.status) && (isMgr || delegate || [r.assigned_sales_id, r.assigned_engineer_id, r.follow_up_manager_id].includes(uid))
+  // The BDM marks any open lead hot / cold (bdm_v1.sql)
+  const bdm = (me as { allocation_level?: string | null } | null)?.allocation_level === 'bdm'
+  const canHeat = (r: Row) => isOpen(r.status) && (isMgr || delegate || bdm || [r.assigned_sales_id, r.assigned_engineer_id, r.follow_up_manager_id].includes(uid))
   const rows = lists[view].filter(r => !term || [r.quotation_number, r.customer_name, r.mobile, r.city, r.job_number]
     .some(x => String(x ?? '').toLowerCase().includes(term)))
 

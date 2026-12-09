@@ -10,12 +10,13 @@ import { createClient, createAdminClient } from '@/lib/supabase/server'
 
 const ROLES = ['employee', 'task_manager', 'admin', 'super_admin'] as const
 // Picked in the Role column; stored as role 'employee' + allocation_level (allocation_levels_v1.sql)
-const LEVEL_ROLES: Record<string, { level: 'senior' | 'junior' | 'project'; title: string }> = {
+const LEVEL_ROLES: Record<string, { level: 'senior' | 'junior' | 'project' | 'bdm'; title: string }> = {
   sr_admin: { level: 'senior', title: 'Sr Admin Manager' },
   jr_admin: { level: 'junior', title: 'Jr Admin Manager' },
   project_mgr: { level: 'project', title: 'Project Manager' },   // project_manager_v1.sql
+  bdm: { level: 'bdm', title: 'Business Development Manager' },  // bdm_v1.sql
 }
-const LEVEL_NAME: Record<string, string> = { senior: 'Sr Admin Manager', junior: 'Jr Admin Manager', project: 'Project Manager' }
+const LEVEL_NAME: Record<string, string> = { senior: 'Sr Admin Manager', junior: 'Jr Admin Manager', project: 'Project Manager', bdm: 'Business Development Manager' }
 const BLOCK = '876000h' // ~100 years
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -56,7 +57,7 @@ export async function POST(req: NextRequest) {
       const before = target.role === 'employee' && target.allocation_level ? (LEVEL_NAME[target.allocation_level] ?? target.allocation_level)
         : target.role === 'admin' && target.super_admin ? 'Super Admin' : target.role
       // A Sr / Jr title only belongs with that role: clear it when the role changes to something else
-      const oldTitle = ['Sr Admin Manager', 'Jr Admin Manager'].includes(target.designation ?? '')
+      const oldTitle = ['Sr Admin Manager', 'Jr Admin Manager', 'Business Development Manager'].includes(target.designation ?? '')
       // Super Admin is stored as role 'admin' + super_admin (super_admin_v1.sql)
       if (role === 'super_admin' && !('super_admin' in target)) return NextResponse.json({ error: 'The database needs the Super Admin update first (supabase/super_admin_v1.sql).' }, { status: 400 })
       const sa = 'super_admin' in target ? { super_admin: role === 'super_admin' } : {}
@@ -65,7 +66,7 @@ export async function POST(req: NextRequest) {
         : { role: role === 'super_admin' ? 'admin' : role, ...sa, ...('allocation_level' in target ? { allocation_level: null } : {}), ...(oldTitle ? { designation: role === 'task_manager' ? 'Admin Manager' : null } : {}) }
       const { error } = await admin.from('profiles').update(updates).eq('id', user_id)
       if (error) throw new Error(/allocation_level/.test(error.message)
-        ? (lvl?.level === 'project' ? 'The database needs the Project Manager update first (supabase/project_manager_v1.sql).' : 'The database needs the allocation update first (supabase/allocation_levels_v1.sql).')
+        ? (lvl?.level === 'bdm' ? 'The database needs the BDM update first (supabase/bdm_v1.sql, in RUN-IN-SUPABASE.sql).' : lvl?.level === 'project' ? 'The database needs the Project Manager update first (supabase/project_manager_v1.sql).' : 'The database needs the allocation update first (supabase/allocation_levels_v1.sql).')
         : error.message)
       await audit('staff_role_changed', `Role of ${target.full_name} changed from ${before} to ${lvl ? lvl.title : role === 'super_admin' ? 'Super Admin' : role}.`)
       return NextResponse.json({ ok: true, role: updates.role, allocation_level: lvl?.level ?? null, super_admin: role === 'super_admin' })

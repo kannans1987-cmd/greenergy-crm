@@ -283,7 +283,9 @@ Reason (e.g. duplicate, test, wrong customer):`)
   )
 
   const me = q.me
-  const can = availableActions(q, me.role, me.id, !!me.quotation_access)
+  const can0 = availableActions(q, me.role, me.id, !!me.quotation_access)
+  // The BDM marks any open lead hot / cold (bdm_v1.sql; the database allows allocators to)
+  const can = me.allocation_level === 'bdm' ? { ...can0, temperature: can0.temperature || !['project_created', 'cancelled', 'rejected'].includes(q.status) } : can0
   // Sr / Jr Admin Managers allocate the work too (Jr: not to a Sr Admin Manager); the database checks it
   const canReassign = can.reassign || (canAllocate(me.role, me.allocation_level) && q.status !== 'project_created')
   const step = flowStep(q.status)

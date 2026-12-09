@@ -22,6 +22,7 @@ interface NavItem {
   icon:  React.ElementType
   adminOnly?: boolean
   managerOnly?: boolean
+  bdmToo?: boolean        // also the Business Development Manager (bdm_v1.sql)
   priceEditors?: boolean   // CEO, or staff the CEO gave price-list access
   ceoOnly?: boolean        // the CEO, not a Super Admin (super_admin_v1.sql)
   chatViewers?: boolean    // CEO, admin manager, Sr Admin Manager (website_chat_v1.sql)
@@ -39,7 +40,7 @@ const NAV_ITEMS: NavItem[] = [
   // CEO and admin manager
   { label: 'Control room',     href: '/staff/control',        icon: Gauge,        managerOnly: true },
   { label: 'Website chats',    href: '/staff/website-chats',  icon: MessageCircle, chatViewers: true },
-  { label: 'Sales insights',   href: '/staff/insights',       icon: TrendingUp,   managerOnly: true },
+  { label: 'Sales insights',   href: '/staff/insights',       icon: TrendingUp,   managerOnly: true, bdmToo: true },
   { label: 'Money & subsidy',  href: '/staff/money',          icon: IndianRupee,  managerOnly: true },
   { label: 'Referrals & groups', href: '/staff/growth',       icon: Gift,         managerOnly: true },
   // Manager/Admin extras
@@ -87,7 +88,7 @@ export default function Sidebar() {
     if (item.adminOnly   && role !== 'admin') return false
     if (item.ceoOnly     && (role !== 'admin' || profile?.super_admin)) return false
     if (item.chatViewers && role === 'employee' && profile?.allocation_level !== 'senior') return false
-    if (item.managerOnly && role === 'employee') return false
+    if (item.managerOnly && role === 'employee' && !(item.bdmToo && profile?.allocation_level === 'bdm')) return false
     if (item.priceEditors && role !== 'admin' && !profile?.price_access) return false
     return true
   })

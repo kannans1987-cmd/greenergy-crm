@@ -44,9 +44,11 @@ export default function Insights() {
   const load = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
-    const { data: me } = await supabase.from('profiles').select('role').eq('id', user.id).single()
-    setRole(me?.role ?? null)
-    if (!isManager(me?.role)) { setLoading(false); return }
+    const { data: me } = await supabase.from('profiles').select('*').eq('id', user.id).single()
+    // The BDM sees Sales insights too (bdm_v1.sql)
+    const ok = isManager(me?.role) || (me?.role === 'employee' && me?.allocation_level === 'bdm')
+    setRole(ok ? (me?.role ?? null) : null)
+    if (!ok) { setLoading(false); return }
     const monthStart = new Date(); monthStart.setDate(1)
     const [{ data: q }, { data: h }, { data: a }, { data: p }] = await Promise.all([
       supabase.from('quotation_requests').select('*').order('created_at', { ascending: false }).limit(5000),
@@ -123,7 +125,7 @@ export default function Insights() {
   }, [quotes, hist, att, people, days])
 
   if (loading) return <div className="flex items-center justify-center h-screen"><Loader2 className="animate-spin text-green-600" /></div>
-  if (!isManager(role)) return <div className="p-10 text-center text-slate-500">Sales insights are for the CEO and the admin manager.</div>
+  if (!role) return <div className="p-10 text-center text-slate-500">Sales insights are for the CEO, the admin manager and the Business Development Manager.</div>
 
   const fmtMin = (x: number | null) => x == null ? '—' : x < 60 ? `${Math.round(x)} min` : x < 2880 ? `${(x / 60).toFixed(1)} h` : `${Math.round(x / 1440)} days`
   const tiles: [string, string, string][] = [

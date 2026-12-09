@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import Header from '@/components/staff/Header'
 import Avatar from '@/components/staff/Avatar'
 import { setStaffPhoto, removeStaffPhoto, announceMyPhoto } from '@/lib/staff-photo'
+import { isSalesStaff } from '@/lib/allocation'
 import { UserCheck, UserX, Shield, Users, Clock, KeyRound, Trash2 } from 'lucide-react'
 
 interface Registration {
@@ -18,19 +19,20 @@ interface Employee {
   price_access: string | null
   quotation_access?: boolean
   quotation_view?: boolean
-  allocation_level?: 'senior' | 'junior' | 'project' | null
+  allocation_level?: 'senior' | 'junior' | 'project' | 'bdm' | null
   avatar_url?: string | null
   super_admin?: boolean
 }
 type Tab = 'pending' | 'employees'
 const ROLE_LABEL: Record<string, string> = {
-  employee: 'Staff (sales / field)', project_mgr: 'Project Manager', jr_admin: 'Jr Admin Manager', sr_admin: 'Sr Admin Manager',
+  employee: 'Staff (sales / field)', bdm: 'Business Development Manager (BDM)', project_mgr: 'Project Manager', jr_admin: 'Jr Admin Manager', sr_admin: 'Sr Admin Manager',
   task_manager: 'Admin manager (full access)', super_admin: 'Super Admin (all CEO powers)', admin: 'CEO (admin)',
 }
 // What each role means, shown before the change is confirmed
 const ROLE_MEANS: Record<string, string> = {
   employee: 'Works on the tasks, quotations and jobs given to them.',
   project_mgr: 'Allocates work (tasks, site visits, service jobs) to Solar Technicians, Helpers and Jr Admin Managers, and keeps work for themselves. Cannot give work to a Sr Admin Manager or to other staff. Sees all quotations (not supplier cost or margin) and team attendance (view only). Technicians and helpers are found by their designation, so check those in the Designation column.',
+  bdm: 'Runs sales: sees every lead and quotation (not supplier cost or margin), logs enquiries, marks leads hot / cold, and allocates site visits, quotation work, follow-ups and tasks to the sales team (designation such as Sales Executive, BDE, Marketing or Telecaller) and to themselves. Opens Sales insights and team attendance (view only). Changes to a quotation go to you for approval. Does not approve leave.',
   jr_admin: 'Allocates work (tasks, quotation people, service jobs) to anyone except a Sr Admin Manager. Sees all quotations but not supplier cost or margin; changes to a quotation go to you for approval.',
   sr_admin: 'Allocates work to anyone, and gives the first-level approval of leave (you give the final approval). Sees all quotations but not supplier cost or margin; changes to a quotation go to you for approval.',
   task_manager: 'Full access: sees supplier cost and margin, edits every quotation directly, allocates work to anyone and gives first-level leave approval.',
@@ -41,6 +43,7 @@ const ROLE_MEANS: Record<string, string> = {
 const roleKey = (e: { role: string; allocation_level?: string | null; super_admin?: boolean }) =>
   e.role === 'employee' && e.allocation_level === 'senior' ? 'sr_admin' : e.role === 'employee' && e.allocation_level === 'junior' ? 'jr_admin'
     : e.role === 'employee' && e.allocation_level === 'project' ? 'project_mgr'
+    : e.role === 'employee' && e.allocation_level === 'bdm' ? 'bdm'
     : e.role === 'admin' && e.super_admin ? 'super_admin' : e.role
 
 export default function UserManagementPage() {
@@ -192,11 +195,11 @@ export default function UserManagementPage() {
     }
     try {
       await manage({ user_id: emp.id, action: 'role', role })
-      const lv = role === 'sr_admin' ? 'senior' as const : role === 'jr_admin' ? 'junior' as const : role === 'project_mgr' ? 'project' as const : null
-      const title = lv === 'senior' ? 'Sr Admin Manager' : lv === 'junior' ? 'Jr Admin Manager' : lv === 'project' ? 'Project Manager' : null
+      const lv = role === 'sr_admin' ? 'senior' as const : role === 'jr_admin' ? 'junior' as const : role === 'project_mgr' ? 'project' as const : role === 'bdm' ? 'bdm' as const : null
+      const title = lv === 'senior' ? 'Sr Admin Manager' : lv === 'junior' ? 'Jr Admin Manager' : lv === 'project' ? 'Project Manager' : lv === 'bdm' ? 'Business Development Manager' : null
       setEmployees(prev => prev.map(e => e.id === emp.id ? {
         ...e, role: lv ? 'employee' : role === 'super_admin' ? 'admin' : role, allocation_level: lv, super_admin: role === 'super_admin',
-        designation: title ?? (['Sr Admin Manager', 'Jr Admin Manager'].includes(e.designation ?? '') ? (role === 'task_manager' ? 'Admin Manager' : null) : e.designation),
+        designation: title ?? (['Sr Admin Manager', 'Jr Admin Manager', 'Business Development Manager'].includes(e.designation ?? '') ? (role === 'task_manager' ? 'Admin Manager' : null) : e.designation),
       } : e))
       showToast(`✅ ${emp.full_name} is now ${ROLE_LABEL[role]}`)
     } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
@@ -451,6 +454,7 @@ ${a.link}`
                             aria-label={`Role of ${emp.full_name}`}
                             className="text-xs bg-transparent text-slate-700 border border-slate-200 rounded px-1 py-0.5 focus:outline-none cursor-pointer disabled:cursor-default disabled:border-transparent">
                             <option value="employee">Staff (sales / field)</option>
+                            <option value="bdm">Business Development Manager (BDM)</option>
                             <option value="project_mgr">Project Manager</option>
                             <option value="jr_admin">Jr Admin Manager</option>
                             <option value="sr_admin">Sr Admin Manager</option>
@@ -464,9 +468,12 @@ ${a.link}`
                         <span className="text-xs text-slate-600">{
                           emp.role === 'admin' || emp.role === 'task_manager' || emp.allocation_level === 'senior' ? 'Anyone'
                           : emp.allocation_level === 'junior' ? 'Anyone except Sr Admin Manager'
-                          : emp.allocation_level === 'project' ? 'Technicians, helpers, Jr Admin Managers' : '—'}</span>
+                          : emp.allocation_level === 'project' ? 'Technicians, helpers, Jr Admin Managers'
+                          : emp.allocation_level === 'bdm' ? 'Sales team and self' : '—'}</span>
                         {emp.role === 'employee' && !emp.allocation_level && /technician|helper/i.test(emp.designation ?? '') && (
                           <span className="block text-[10px] text-slate-400">Site crew · Project Manager can give work</span>)}
+                        {emp.role === 'employee' && !emp.allocation_level && isSalesStaff(emp.designation) && (
+                          <span className="block text-[10px] text-slate-400">Sales team · BDM can give work</span>)}
                       </td>
                       <td className="px-4 py-4">
                         {emp.role === 'admin' ? <span className="text-xs text-slate-500">Full (CEO)</span> : (

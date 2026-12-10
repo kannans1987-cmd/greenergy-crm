@@ -1,0 +1,129 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
+import { Loader2, Receipt } from 'lucide-react'
+import { createClient } from '@/lib/supabase/client'
+import { inr, todayIso } from '@/lib/workflow'
+import { splitInclusive, GSTIN_RE, type ProjectInvoice } from '@/lib/invoice'
+
+// Tax invoice for a finished project (project_invoice_v1.sql): CEO and admin manager, after commissioning.
+interface Props {
+  projectId: string; ready: boolean; customerName: string | null; siteAddress: string | null
+  projectType: string | null; orderValue: number | null; region: string | null
+}
+const INPUT = 'border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm w-full bg-white'
+
+export default function ProjectInvoiceCard(props: Props) {
+  const supabase = createClient()
+  const [list, setList] = useState<ProjectInvoice[] | null>(null)
+  const [missing, setMissing] = useState(false)
+  const [cfg, setCfg] = useState<Record<string, number>>({})
+  const [next, setNext] = useState<string>('')
+  const [f, setF] = useState<{ date: string; name: string; address: string; gstin: string; category: string; total: string; description: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+
+  const load = useCallback(async () => {
+    const [{ data, error }, { data: s }] = await Promise.all([
+      supabase.from('project_invoices').select('*').eq('project_id', props.projectId).order('created_at', { ascending: false }),
+      supabase.from('business_settings').select('data').eq('key', 'invoice').maybeSingle(),
+    ])
+    setMissing(!!error && /project_invoices|schema cache/i.test(error.message))
+    setList((data ?? []) as ProjectInvoice[]); setCfg((s?.data ?? {}) as Record<string, number>)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.projectId])
+  useEffect(() => { load() }, [load])
+
+  const open = async () => {
+    setErr('')
+    setF({ date: todayIso(), name: props.customerName ?? '', address: props.siteAddress ?? '', gstin: '',
+      category: props.projectType && props.projectType !== 'residential' ? 'commercial' : 'domestic',
+      total: props.orderValue ? String(props.orderValue) : '', description: '' })
+    const { data } = await supabase.rpc('next_invoice_number_preview', { p_date: todayIso() })
+    setNext((data as string) ?? '')
+  }
+
+  async function raise() {
+    if (!f) return
+    const gstin = f.gstin.replace(/\s/g, '').toUpperCase()
+    if (gstin && !GSTIN_RE.test(gstin)) return setErr('The GSTIN is not valid: 15 characters, e.g. 34ABCDE1234F1Z5.')
+    if (!window.confirm(`Raise tax invoice ${next} for ${inr(Number(f.total))} to ${f.name}?\n\nAn issued invoice cannot be edited; a wrong one is cancelled and raised again with a new number.`)) return
+    setBusy(true); setErr('')
+    const { data, error } = await supabase.rpc('raise_project_invoice', {
+      p_project: props.projectId, p_date: f.date, p_total: Number(f.total), p_name: f.name, p_address: f.address,
+      p_gstin: gstin || null, p_category: f.category, p_description: f.description || null })
+    setBusy(false)
+    if (error) return setErr(error.message)
+    setF(null); await load()
+    const id = (data as { id: string } | null)?.id
+    if (id) window.open(`/staff/invoices/${id}`, '_blank')
+  }
+
+  async function cancel(i: ProjectInvoice) {
+    const reason = window.prompt(`Cancel invoice ${i.invoice_number}?\nThe number stays used and shows as cancelled in the monthly register. Then raise a corrected invoice.\n\nReason:`)
+    if (reason === null) return
+    const { error } = await supabase.rpc('cancel_project_invoice', { p_id: i.id, p_reason: reason })
+    if (error) return window.alert(error.message)
+    load()
+  }
+
+  if (list === null) return null
+  if (missing) return <div className="bg-white rounded-xl border border-amber-200 p-4 text-xs text-amber-800 print:hidden">Tax invoices need the database update first (supabase/project_invoice_v1.sql).</div>
+  const live = list.find(i => i.status === 'issued')
+  const sp = f ? splitInclusive(Number(f.total) || 0, cfg.goods_share_pct ?? 70, cfg.goods_gst_pct ?? 5, cfg.service_gst_pct ?? 18) : null
+  const gstinOk = !f?.gstin.trim() || GSTIN_RE.test(f.gstin.replace(/\s/g, '').toUpperCase())
+
+  return (
+    <div className="bg-white rounded-xl border border-slate-100 shadow-sm print:hidden">
+      <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
+        <Receipt size={16} className="text-green-700" />
+        <div className="flex-1"><h2 className="font-semibold text-sm">Tax invoice</h2>
+          <p className="text-xs text-slate-500">For your accounts and the monthly GST return. GST is worked back out of the total: {cfg.goods_share_pct ?? 70}% goods @ {cfg.goods_gst_pct ?? 5}%, {100 - (cfg.goods_share_pct ?? 70)}% services @ {cfg.service_gst_pct ?? 18}%.</p></div>
+        {!live && !f && props.ready && <button onClick={open} className="px-3 py-1.5 bg-green-600 text-white rounded-lg text-xs font-semibold">Raise invoice</button>}
+      </div>
+      {!live && !f && !props.ready && <p className="px-5 py-3 text-xs text-slate-500">The invoice can be raised once the milestone <b>Commissioning certificate issued</b> is Done.</p>}
+      {list.length > 0 && (
+        <ul className="divide-y divide-slate-50 text-sm">
+          {list.map(i => (
+            <li key={i.id} className={`px-5 py-3 flex flex-wrap items-center gap-3 ${i.status === 'cancelled' ? 'text-slate-400' : ''}`}>
+              <span className="font-mono text-xs">{i.invoice_number}</span>
+              <span className="text-xs">{new Date(i.invoice_date + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+              <span className="text-xs">{i.customer_gstin ? `B2B · ${i.customer_gstin}` : 'B2C'} · {i.category}</span>
+              <b className={i.status === 'cancelled' ? 'line-through' : ''}>{inr(i.grand_total)}</b>
+              {i.status === 'cancelled' ? <span className="text-xs">Cancelled: {i.cancel_reason}</span> : <>
+                <Link href={`/staff/invoices/${i.id}`} target="_blank" className="ml-auto text-xs font-semibold text-green-700 hover:underline">View / print</Link>
+                <button onClick={() => cancel(i)} className="text-xs text-red-600 hover:underline">Cancel</button></>}
+            </li>))}
+        </ul>)}
+      {f && sp && (
+        <div className="p-5 space-y-3 border-t border-slate-100">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label className="text-xs text-slate-600">Invoice date<input type="date" className={INPUT} max={todayIso()} value={f.date} onChange={e => setF({ ...f, date: e.target.value })} /></label>
+            <label className="text-xs text-slate-600">Total incl. GST (₹)<input type="number" min="1" step="0.01" className={INPUT} value={f.total} onChange={e => setF({ ...f, total: e.target.value })} /></label>
+            <label className="text-xs text-slate-600">Category<select className={INPUT} value={f.category} onChange={e => setF({ ...f, category: e.target.value })}>
+              <option value="domestic">Domestic (home)</option><option value="commercial">Commercial / industrial</option></select></label>
+            <label className="text-xs text-slate-600 sm:col-span-2">Bill to (name as it should appear)<input className={INPUT} maxLength={120} value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></label>
+            <label className="text-xs text-slate-600">Customer GSTIN <span className="text-slate-400">(only if registered)</span>
+              <input className={`${INPUT} uppercase ${gstinOk ? '' : 'border-red-400'}`} maxLength={20} placeholder="e.g. 34ABCDE1234F1Z5" value={f.gstin} onChange={e => setF({ ...f, gstin: e.target.value })} /></label>
+            <label className="text-xs text-slate-600 sm:col-span-3">Billing address<input className={INPUT} maxLength={300} value={f.address} onChange={e => setF({ ...f, address: e.target.value })} /></label>
+            <label className="text-xs text-slate-600 sm:col-span-3">Description <span className="text-slate-400">(empty = “Design, supply, installation, testing and commissioning of … kWp grid-connected solar power generating system”)</span>
+              <input className={INPUT} maxLength={300} value={f.description} onChange={e => setF({ ...f, description: e.target.value })} /></label>
+          </div>
+          <div className="bg-slate-50 rounded-lg p-3 text-xs grid grid-cols-2 sm:grid-cols-4 gap-2 tabular-nums">
+            <div><p className="text-slate-500">Taxable value</p><b>{inr(sp.taxable)}</b></div>
+            <div><p className="text-slate-500">GST {cfg.goods_gst_pct ?? 5}% on {cfg.goods_share_pct ?? 70}%</p><b>₹{sp.goodsGst.toFixed(2)}</b></div>
+            <div><p className="text-slate-500">GST {cfg.service_gst_pct ?? 18}% on {100 - (cfg.goods_share_pct ?? 70)}%</p><b>₹{sp.serviceGst.toFixed(2)}</b></div>
+            <div><p className="text-slate-500">Grand total</p><b>{inr(sp.total)}</b></div>
+            <p className="col-span-2 sm:col-span-4 text-slate-500">{f.gstin.trim() ? 'B2B (customer has a GSTIN)' : 'B2C (no GSTIN)'} · place of supply {props.region === 'tamilnadu' ? 'Tamil Nadu → IGST' : 'Puducherry → CGST + SGST'}{next ? <> · number <b className="font-mono">{next}</b></> : null}</p>
+          </div>
+          {err && <p className="text-xs text-red-600">{err}</p>}
+          <div className="flex justify-end gap-2">
+            <button onClick={() => setF(null)} className="px-3 py-1.5 text-xs text-slate-500">Close</button>
+            <button onClick={raise} disabled={busy || !gstinOk || !(Number(f.total) > 0) || !f.name.trim() || !f.address.trim()} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold disabled:opacity-50">
+              {busy && <Loader2 size={14} className="animate-spin inline mr-1" />}Raise tax invoice</button>
+          </div>
+        </div>)}
+    </div>
+  )
+}

@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import OngoingJobCardForm from '@/components/staff/OngoingJobCardForm'
 import DeleteProjectButton from '@/components/staff/DeleteProjectButton'
 import CommissioningChecklist from '@/components/staff/CommissioningChecklist'
+import ProjectInvoiceCard from '@/components/staff/ProjectInvoiceCard'
 import { referralLink, daysBetween } from '@/lib/growth'
 import { STAGE_STATUS_LABELS, milestoneProgress, inr, todayIso, isManager, REGION_LABELS, whatsappLink, type Role } from '@/lib/workflow'
 
@@ -246,6 +247,9 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
 
         {p.job_number && <CommissioningChecklist projectId={p.id} canWork={canTrack || teamIds.includes(me.id)} isCeo={ceo} isMgr={isManager(me.role)}
           customerName={p.customer_name} customerMobile={p.customer_mobile} reportToken={p.report_token ?? null} referralCode={p.referral_code ?? null} />}
+
+        {isManager(me.role) && p.status !== 'cancelled' && <ProjectInvoiceCard projectId={p.id} ready={commissioned || savedStatus === 'completed'}
+          customerName={p.customer_name} siteAddress={p.site_address} projectType={p.project_type} orderValue={p.order_value} region={p.region} />}
 
         {isManager(me.role) && (p.referral_code || (commissioned && hasAmc === false)) && (
           <div className={`${CARD} p-4 flex flex-wrap items-center gap-3 text-sm print:hidden`}>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Loader2, Save } from 'lucide-react'
 import Header from '@/components/staff/Header'
 import { createClient } from '@/lib/supabase/client'
+import { formatInvoiceNumber, invoiceNumberProblem, fyOf } from '@/lib/invoice'
 
 // The CEO's rules: when a quotation may be approved without the CEO, referral reward, neighbour-group
 // discounts, alert timing, and the company details printed on invoices, reports and reminders.
@@ -21,6 +22,8 @@ export default function Rules() {
   const [loading, setLoading] = useState(true)
   const [missing, setMissing] = useState(false)
   const [msg, setMsg] = useState<{ t: string; ok: boolean } | null>(null)
+  const [nextNo, setNextNo] = useState('')
+  const [nextShown, setNextShown] = useState('')
 
   const load = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser()
@@ -29,6 +32,7 @@ export default function Rules() {
     setMissing(!!error)
     setS(Object.fromEntries((data ?? []).map((r: Row) => [r.key, r.data])))
     setLoading(false)
+    supabase.rpc('next_invoice_number_preview').then(({ data: n, error: e }) => { if (!e && n) setNextShown(n as string) })
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => { load() }, [load])
@@ -41,7 +45,7 @@ export default function Rules() {
   const SaveBtn = ({ k }: { k: string }) => <div className="flex justify-end"><button onClick={() => save(k)} className="px-4 py-2 bg-green-600 text-white text-sm font-semibold rounded-lg flex items-center gap-1"><Save size={14} /> Save</button></div>
 
   if (loading) return <div className="flex items-center justify-center h-screen"><Loader2 className="animate-spin text-green-600" /></div>
-  const a = s.auto_approval ?? {}, r = s.referral ?? {}, g = s.group_buy ?? {}, al = s.alerts ?? {}, c = s.company ?? {}, kb = s.kanban ?? {}, lv = s.leave ?? {}, oh = s.office_hours ?? {}
+  const a = s.auto_approval ?? {}, r = s.referral ?? {}, g = s.group_buy ?? {}, al = s.alerts ?? {}, c = s.company ?? {}, kb = s.kanban ?? {}, lv = s.leave ?? {}, oh = s.office_hours ?? {}, iv = s.invoice ?? {}
   const tiers: { homes: number; discount_pct: number }[] = g.tiers ?? []
 
   return (
@@ -146,6 +150,41 @@ export default function Rules() {
             <F label="Mark a card amber after this many days in one column"><input className={INPUT} type="number" min="1" max="30" value={kb.aging_days ?? 3} onChange={e => set('kanban', 'aging_days', Math.max(1, Math.round(Number(e.target.value))))} /></F>
           </div>
           <SaveBtn k="kanban" />
+        </div>
+
+        <div className={CARD}>
+          <h2 className="font-semibold text-slate-900">Project invoices</h2>
+          <p className="text-xs text-slate-500">Tax invoices raised from a project after commissioning, and the monthly register in <b>Invoices &amp; GST</b>. The total is GST-inclusive; GST is worked back out of it with the share and rates below. Set the format first, then the next number so the CRM continues your own series. A GST invoice number has at most 16 characters (letters, digits, / and -); it restarts each financial year.</p>
+          {(() => {
+            const fy = fyOf(new Date()), sample = formatInvoiceNumber(iv.format ?? 'GSS/{FY2}/{N}', fy, Number(nextNo) || 1, Number(iv.digits ?? 4)), bad = invoiceNumberProblem(sample)
+            return <>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2"><F label="Number format" hint="{FY2} = 26-27 · {FY} = 2026-27 · {N} = running number. E.g. GSS/{FY2}/{N} → GSS/26-27/0058">
+                  <input className={INPUT} value={iv.format ?? 'GSS/{FY2}/{N}'} onChange={e => set('invoice', 'format', e.target.value)} /></F></div>
+                <F label="Digits in the running number"><input className={INPUT} type="number" min="1" max="8" value={iv.digits ?? 4} onChange={e => set('invoice', 'digits', Math.max(1, Math.min(8, Math.round(Number(e.target.value)))))} /></F>
+              </div>
+              <p className={`text-xs ${bad ? 'text-red-600' : 'text-slate-600'}`}>Looks like: <b className="font-mono">{sample}</b>{bad ? ` — ${bad}` : ''}</p>
+              <div className="flex flex-wrap items-end gap-2 bg-slate-50 rounded-lg p-3">
+                <F label={`Next invoice number for ${fy}`} hint={nextShown ? `The next invoice will be ${nextShown}` : 'Your last invoice number + 1 (save the format first)'}>
+                  <input className={`${INPUT} w-40`} type="number" min="1" value={nextNo} onChange={e => setNextNo(e.target.value)} placeholder="e.g. 58" /></F>
+                <button disabled={!nextNo || !!bad} onClick={async () => {
+                  const { data, error } = await supabase.rpc('set_invoice_next_number', { p_next: Number(nextNo), p_fy: fy })
+                  if (error) setMsg({ t: error.message, ok: false }); else { setNextShown(data as string); setMsg({ t: `The next invoice will be ${data}`, ok: true }) }
+                  setTimeout(() => setMsg(null), 4500)
+                }} className="mb-5 px-3 py-2 bg-slate-800 text-white text-sm font-semibold rounded-lg disabled:opacity-40">Set next number</button>
+              </div>
+            </>
+          })()}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <F label="HSN for the system (goods)" hint="Check with your CA"><input className={INPUT} value={iv.hsn_goods ?? '8541'} onChange={e => set('invoice', 'hsn_goods', e.target.value.trim())} /></F>
+            <F label="SAC for installation (services)" hint="Check with your CA"><input className={INPUT} value={iv.sac_service ?? '9954'} onChange={e => set('invoice', 'sac_service', e.target.value.trim())} /></F>
+            <F label="Goods share of the total (%)"><input className={INPUT} type="number" min="0" max="100" value={iv.goods_share_pct ?? 70} onChange={e => set('invoice', 'goods_share_pct', Number(e.target.value))} /></F>
+            <F label="GST on goods (%)"><input className={INPUT} type="number" min="0" max="28" step="0.5" value={iv.goods_gst_pct ?? 5} onChange={e => set('invoice', 'goods_gst_pct', Number(e.target.value))} /></F>
+            <F label="GST on services (%)"><input className={INPUT} type="number" min="0" max="28" step="0.5" value={iv.service_gst_pct ?? 18} onChange={e => set('invoice', 'service_gst_pct', Number(e.target.value))} /></F>
+          </div>
+          <F label="Terms printed on the invoice"><input className={INPUT} maxLength={400} value={iv.terms ?? ''} onChange={e => set('invoice', 'terms', e.target.value)} /></F>
+          <p className="text-[11px] text-slate-400">Changing the share or rates affects only invoices raised afterwards; issued invoices keep their figures. Your GSTIN, address and bank details come from Company details below.</p>
+          <SaveBtn k="invoice" />
         </div>
 
         <div className={CARD}>

@@ -75,7 +75,7 @@ select pg_temp.ok((select goods_gst = 7333.33 and service_gst = 10067.80 and goo
                    from project_invoices where project_id = 'f1000000-0000-0000-0000-0000000000a1'), 'home invoice figures');
 select pg_temp.ok((select goods_gst = 12600.00 and service_gst = 17298.31 and goods_taxable + service_taxable = 348101.69
                           and not intra_state and place_code = '33' and category = 'commercial' and customer_gstin = '33ABCDE1234F1Z5'
-                          and seq = 59 and hsn_goods = '8541' and sac_service = '9954'
+                          and seq = 59 and hsn_goods = '85414300' and sac_service = '995461'
                    from project_invoices where project_id = 'f1000000-0000-0000-0000-0000000000a2'), 'shop invoice figures');
 
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000f1c02');

@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Loader2, Receipt } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { inr, todayIso } from '@/lib/workflow'
-import { splitInclusive, GSTIN_RE, type ProjectInvoice } from '@/lib/invoice'
+import { splitInclusive, GSTIN_RE, bomFromLineItems, systemTypeOf, type BomLine, type ProjectInvoice } from '@/lib/invoice'
 import PastInvoiceForm, { type PickProject } from '@/components/staff/PastInvoiceForm'
 
 // Tax invoice for a finished project (project_invoice_v1.sql): CEO and admin manager, after commissioning.
@@ -61,11 +61,26 @@ export default function ProjectInvoiceCard(props: Props) {
     const { data, error } = await supabase.rpc('raise_project_invoice', {
       p_project: props.projectId, p_date: f.date, p_total: Number(f.total), p_name: f.name, p_address: f.address,
       p_gstin: gstin || null, p_category: f.category, p_description: f.description || null, ...(legacy ? { p_confirm_done: confirmDone } : {}) })
-    setBusy(false)
-    if (error) return setErr(error.message)
-    setF(null); await load()
+    if (error) { setBusy(false); return setErr(error.message) }
     const id = (data as { id: string } | null)?.id
+    if (id) await fillPrintDetails(id)
+    setBusy(false); setF(null); await load()
     if (id) window.open(`/staff/invoices/${id}`, '_blank')
+  }
+
+  // Print details from the quotation: system type and bill of materials with suggested HSN (project_invoice_format_v1.sql).
+  // Best effort: the invoice is already issued; anything missing can be filled in on the invoice page.
+  async function fillPrintDetails(id: string) {
+    const { data: p } = await supabase.from('projects').select('quotation_id').eq('id', props.projectId).maybeSingle()
+    let bom: BomLine[] = [], system_type = 'On-Grid'
+    if (p?.quotation_id) {
+      const [{ data: li }, { data: q }] = await Promise.all([
+        supabase.from('quotation_line_items').select('description, quantity, unit, is_included, is_optional, category').eq('quotation_id', p.quotation_id).order('sort_order'),
+        supabase.from('quotation_requests').select('system_type').eq('id', p.quotation_id).maybeSingle(),
+      ])
+      bom = bomFromLineItems((li ?? []) as Parameters<typeof bomFromLineItems>[0]); system_type = systemTypeOf(q?.system_type)
+    }
+    await supabase.rpc('update_invoice_details', { p_id: id, p_d: { system_type, bom, payment_mode: (cfg as unknown as Record<string, string>).payment_mode || 'NEFT/RTGS' } })
   }
 
   async function cancel(i: ProjectInvoice) {

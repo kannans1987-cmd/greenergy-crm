@@ -10,6 +10,9 @@ export interface ProjectInvoice {
   goods_taxable: number; goods_gst: number; service_taxable: number; service_gst: number
   hsn_goods: string | null; sac_service: string | null; received_before: number
   seller: Record<string, string>; status: 'issued' | 'cancelled'; cancel_reason: string | null; cancelled_at: string | null; created_at: string
+  // project_invoice_format_v1.sql (print details)
+  system_type?: string; ship_name?: string | null; ship_address?: string | null; payment_mode?: string | null
+  buyer_order_no?: string | null; dispatched_through?: string | null; bom?: BomLine[]
 }
 
 export const r2 = (x: number) => Math.round((x + Number.EPSILON) * 100) / 100
@@ -69,4 +72,78 @@ export function downloadCsv(name: string, rows: (string | number | null | undefi
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob); a.download = name; a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+}
+
+// ═══ Company invoice layout (project_invoice_format_v1.sql) ═══
+export interface BomLine { d: string; hsn: string; qty: string; unit: string }
+export const SYSTEM_TYPES = ['On-Grid', 'Hybrid', 'Off-Grid', 'Solar Pump'] as const
+export const systemTypeOf = (quotationType?: string | null) =>
+  quotationType === 'hybrid' ? 'Hybrid' : quotationType === 'offgrid' ? 'Off-Grid' : quotationType === 'solar_pump' ? 'Solar Pump' : 'On-Grid'
+
+// HSN and unit suggested from the item name (the codes on the company's own invoices); the CEO can change any of them.
+// Order matters: "cable tray" / "cable tie" before "cable", "cable" before "inverter" (e.g. "AC cable (inverter to ACDB)"), "earthing strip" before "earth rod".
+const HSN_RULES: [RegExp, string, string][] = [
+  [/cable\s*tray/i, '73089090', 'Nos'],
+  [/cable\s*tie.*\b(ss|steel|stainless)\b|\b(ss|steel|stainless)\b.*cable\s*tie/i, '73269099', 'Nos'],
+  [/cable\s*tie/i, '39269099', 'Nos'],
+  [/life\s*line|wire\s*rope/i, '73121090', 'Mts'],
+  [/cable/i, '85444999', 'Mts'],
+  [/structure|mounting/i, '73089090', 'Nos'],
+  [/panel|module|topcon|perc|bifacial/i, '85414300', 'Nos'],
+  [/inverter|\bpcu\b/i, '85044010', 'Nos'],
+  [/mc4|connector/i, '85369090', 'Pairs'],
+  [/\bdcdb\b|\bacdb\b|distribution\s*box/i, '85371000', 'Nos'],
+  [/conduit/i, '39173990', 'Mts'],
+  [/walkway/i, '39259000', 'Mts'],
+  [/hand\s*rail/i, '73089090', 'Mts'],
+  [/earthing\s*strip|gi\s*strip/i, '73269099', 'Mts'],
+  [/lightning|arrester|\bla\b/i, '85354010', 'Nos'],
+  [/earth(ing)?\s*rod|electrode/i, '85359090', 'Nos'],
+  [/chemical|back\s*fill/i, '38249900', 'Nos'],
+  [/clean/i, '84248990', 'Nos'],
+  [/extinguisher/i, '84241000', 'Nos'],
+  [/cable|wire/i, '85444999', 'Mts'],
+]
+export function hsnGuess(description: string): { hsn: string; unit: string } {
+  const r = HSN_RULES.find(([re]) => re.test(description))
+  return r ? { hsn: r[1], unit: r[2] } : { hsn: '', unit: 'Nos' }
+}
+const UNIT_WORDS: Record<string, string> = { nos: 'Nos', no: 'Nos', set: 'Set', sets: 'Set', m: 'Mts', mtr: 'Mts', mtrs: 'Mts', meter: 'Mts', metre: 'Mts', mts: 'Mts', pair: 'Pairs', pairs: 'Pairs', lot: 'Lot', kg: 'Kg' }
+// Quotation line items → bill of materials lines (included items only, no prices)
+export function bomFromLineItems(items: { description: string; quantity?: number | null; unit?: string | null; is_included?: boolean | null; is_optional?: boolean | null; category?: string | null }[]): BomLine[] {
+  return items.filter(x => x.description?.trim() && x.is_included !== false && !x.is_optional && !/installation|labour|labor|service|transport|freight|subsidy|net\s*meter\s*(fee|charge)/i.test(x.description))
+    .map(x => {
+      const g = hsnGuess(x.description)
+      const u = UNIT_WORDS[String(x.unit ?? '').trim().toLowerCase()] ?? (x.unit?.trim() || g.unit)
+      return { d: x.description.trim(), hsn: g.hsn, qty: x.quantity ? String(Number(x.quantity)) : 'As Reqd', unit: u }
+    })
+}
+
+// 05-Nov-2026
+export const dmyDash = (d: string) => {
+  const x = new Date(d + 'T00:00:00')
+  return `${String(x.getDate()).padStart(2, '0')}-${x.toLocaleString('en-IN', { month: 'short' })}-${x.getFullYear()}`
+}
+// 18,53,660 → "INR Eighteen Lakh Fifty Three Thousand Six Hundred and Sixty Only"
+export function inrWords(amount: number): string {
+  const a = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen',
+    'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen']
+  const b = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety']
+  const two = (x: number) => x < 20 ? a[x] : b[Math.floor(x / 10)] + (x % 10 ? ' ' + a[x % 10] : '')
+  const words = (n: number): string => {
+    if (n === 0) return 'Zero'
+    const out: string[] = []
+    const crore = Math.floor(n / 10000000); n %= 10000000
+    const lakh = Math.floor(n / 100000); n %= 100000
+    const thousand = Math.floor(n / 1000); n %= 1000
+    const hundred = Math.floor(n / 100); n %= 100
+    if (crore) out.push(words(crore) + ' Crore')
+    if (lakh) out.push(two(lakh) + ' Lakh')
+    if (thousand) out.push(two(thousand) + ' Thousand')
+    if (hundred) out.push(a[hundred] + ' Hundred')
+    if (n) out.push((out.length ? 'and ' : '') + two(n))
+    return out.join(' ')
+  }
+  const r = r2(Math.abs(amount)), rupees = Math.floor(r), paise = Math.round((r - rupees) * 100)
+  return `INR ${words(rupees)}${paise ? ` and ${two(paise)} Paise` : ''} Only`
 }

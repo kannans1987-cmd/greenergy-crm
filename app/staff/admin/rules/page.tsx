@@ -182,7 +182,11 @@ export default function Rules() {
             <F label="GST on goods (%)"><input className={INPUT} type="number" min="0" max="28" step="0.5" value={iv.goods_gst_pct ?? 5} onChange={e => set('invoice', 'goods_gst_pct', Number(e.target.value))} /></F>
             <F label="GST on services (%)"><input className={INPUT} type="number" min="0" max="28" step="0.5" value={iv.service_gst_pct ?? 18} onChange={e => set('invoice', 'service_gst_pct', Number(e.target.value))} /></F>
           </div>
-          <F label="Terms printed on the invoice"><input className={INPUT} maxLength={400} value={iv.terms ?? ''} onChange={e => set('invoice', 'terms', e.target.value)} /></F>
+          <F label="Terms & Conditions printed on the invoice"><input className={INPUT} maxLength={400} value={iv.terms ?? ''} onChange={e => set('invoice', 'terms', e.target.value)} /></F>
+          <F label="Declaration printed on the invoice"><input className={INPUT} maxLength={300} value={iv.declaration ?? ''} onChange={e => set('invoice', 'declaration', e.target.value)} /></F>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <F label="Usual mode of payment" hint="Filled in on new invoices; change it on each invoice if needed"><input className={INPUT} maxLength={40} value={iv.payment_mode ?? 'NEFT/RTGS'} onChange={e => set('invoice', 'payment_mode', e.target.value)} /></F>
+          </div>
           <p className="text-[11px] text-slate-400">Changing the share or rates affects only invoices raised afterwards; issued invoices keep their figures. Your GSTIN, address and bank details come from Company details below.</p>
           <SaveBtn k="invoice" />
         </div>
@@ -191,10 +195,14 @@ export default function Rules() {
           <h2 className="font-semibold text-slate-900">Company details</h2>
           <p className="text-xs text-slate-500">Printed on service invoices and commissioning reports, and put into payment reminders.</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {([['name', 'Company name'], ['phone', 'Phone'], ['email', 'Email'], ['website', 'Website'], ['address', 'Address'], ['state', 'State (for GST)'],
-               ['gstin', 'GSTIN'], ['sac', 'SAC code for service invoices (check with your CA)'], ['upi_id', 'UPI ID for payments'], ['bank', 'Bank details (name, account, IFSC)']] as [string, string][]).map(([k, l]) => (
+            {([['name', 'Company name'], ['phone', 'Phone (e.g. +91-9943256109 / +91-413-2916109)'], ['email', 'Email'], ['website', 'Website'], ['state', 'State (for GST)'],
+               ['gstin', 'GSTIN'], ['sac', 'SAC code for service invoices (check with your CA)'], ['upi_id', 'UPI ID for payments'],
+               ['bank_holder', 'Bank: A/c holder name'], ['bank_name', 'Bank name'], ['bank_account', 'Bank: A/c no.'], ['bank_ifsc', 'Bank: IFSC & branch (e.g. ABCD0001234 | Main Branch)']] as [string, string][]).map(([k, l]) => (
               <F key={k} label={l}><input className={INPUT} value={c[k] ?? ''} onChange={e => set('company', k, e.target.value)} /></F>))}
+            <div className="sm:col-span-2"><F label="Address (printed as you type it: one line per row)">
+              <textarea rows={3} className={INPUT} value={c.address ?? ''} onChange={e => set('company', 'address', e.target.value)} /></F></div>
           </div>
+          {c.bank && !c.bank_account && <p className="text-[11px] text-amber-700">Old bank line: “{c.bank}”. Split it into the four bank boxes above so it prints in the invoice&apos;s bank table.</p>}
           <SaveBtn k="company" />
         </div>
       </div>

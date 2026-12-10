@@ -249,7 +249,9 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
           customerName={p.customer_name} customerMobile={p.customer_mobile} reportToken={p.report_token ?? null} referralCode={p.referral_code ?? null} />}
 
         {isManager(me.role) && p.status !== 'cancelled' && <ProjectInvoiceCard projectId={p.id} ready={commissioned || savedStatus === 'completed'}
-          customerName={p.customer_name} siteAddress={p.site_address} projectType={p.project_type} orderValue={p.order_value} region={p.region} />}
+          customerName={p.customer_name} siteAddress={p.site_address} projectType={p.project_type} orderValue={p.order_value} region={p.region}
+          hasJobCard={!!p.job_number} isCeo={ceo} pick={{ id: p.id, job_number: p.job_number, project_number: p.project_number, customer_name: p.customer_name,
+            site_address: p.site_address, customer_mobile: p.customer_mobile, region: p.region, capacity_kwp: p.capacity_kwp, project_type: p.project_type, order_value: p.order_value }} />}
 
         {isManager(me.role) && (p.referral_code || (commissioned && hasAmc === false)) && (
           <div className={`${CARD} p-4 flex flex-wrap items-center gap-3 text-sm print:hidden`}>

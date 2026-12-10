@@ -50,7 +50,8 @@ export default function InvoicePage({ params }: { params: { id: string } }) {
     <div className="min-h-screen bg-slate-100 print:bg-white py-6 print:py-0">
       <div className="max-w-4xl mx-auto mb-3 flex gap-2 print:hidden px-4">
         <Link href="/staff/invoices" className="px-3 py-2 bg-white rounded-lg text-sm flex items-center gap-1"><ArrowLeft size={14} /> Invoices</Link>
-        <Link href={`/staff/projects/${i.project_id}`} className="px-3 py-2 bg-white rounded-lg text-sm">Project</Link>
+        {i.project_id && <Link href={`/staff/projects/${i.project_id}`} className="px-3 py-2 bg-white rounded-lg text-sm">Project</Link>}
+        {i.source === 'recorded' && <span className="self-center text-xs text-amber-800">Old invoice recorded in the CRM: this is a reprint of its details, not a new invoice.</span>}
         <button onClick={() => window.print()} className="ml-auto px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold flex items-center gap-1"><Printer size={14} /> Print / save as PDF</button>
       </div>
       {!co.gstin && <p className="max-w-4xl mx-auto mb-3 px-4 text-xs text-amber-800 print:hidden">Your GSTIN was not set in Business rules → Company details when this invoice was raised. Add it, cancel this invoice and raise it again.</p>}
@@ -65,7 +66,7 @@ export default function InvoicePage({ params }: { params: { id: string } }) {
               <p className="text-xs text-slate-600">{[co.phone, co.email, co.website].filter(Boolean).join(' · ')}</p>
               {co.gstin && <p className="text-xs font-semibold">GSTIN: {co.gstin} · State: {co.state ?? STATE_NAME[coCode]} ({coCode})</p>}</div>
           </div>
-          <div className="text-right"><p className="text-lg font-bold">TAX INVOICE</p><p className="text-[10px] text-slate-500">Original for recipient</p></div>
+          <div className="text-right"><p className="text-lg font-bold">TAX INVOICE</p><p className="text-[10px] text-slate-500">{i.source === 'recorded' ? 'Copy (recorded from the original)' : 'Original for recipient'}</p></div>
         </div>
 
         <div className="grid grid-cols-2 border-x border-b border-slate-300">

@@ -2,7 +2,8 @@
 // these helpers show the same figures before raising and split each GST amount into CGST / SGST.
 
 export interface ProjectInvoice {
-  id: string; invoice_number: string; fy: string; seq: number; invoice_date: string; project_id: string
+  id: string; invoice_number: string; fy: string; seq: number | null; invoice_date: string; project_id: string | null
+  source?: 'crm' | 'recorded'   // recorded = an old invoice entered with its original number (project_invoice_old_v1.sql)
   category: 'domestic' | 'commercial'; customer_name: string; customer_address: string | null; customer_mobile: string | null
   customer_gstin: string | null; place_state: string; place_code: string; intra_state: boolean; description: string
   capacity_kw: number | null; grand_total: number; goods_share_pct: number; goods_gst_pct: number; service_gst_pct: number
@@ -32,7 +33,12 @@ export function taxOf(i: Pick<ProjectInvoice, 'intra_state' | 'goods_gst' | 'ser
     : { cgst: 0, sgst: 0, igst: r2(Number(i.goods_gst) + Number(i.service_gst)) }
 }
 
-export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/
+// GST on the goods part of a solar power generating system on a date (services 18% throughout):
+// up to 30 Sep 2021: 5% · 1 Oct 2021 – 21 Sep 2025: 12% · from 22 Sep 2025: 5%  (same as solar_goods_gst_on)
+export const solarGoodsGstOn = (d: string) => d < '2021-10-01' ? 5 : d < '2025-09-22' ? 12 : 5
+export const PLACES: [string, string][] = [['34', 'Puducherry'], ['33', 'Tamil Nadu'], ['29', 'Karnataka'], ['32', 'Kerala'], ['37', 'Andhra Pradesh'], ['36', 'Telangana']]
+
+export const GSTIN_RE =/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/
 export const STATE_NAME: Record<string, string> = { '33': 'Tamil Nadu', '34': 'Puducherry', '29': 'Karnataka', '32': 'Kerala', '37': 'Andhra Pradesh', '36': 'Telangana' }
 
 // "GSS/{FY2}/{N}" → GSS/26-27/0058 (same as invoice_number_format in the database)

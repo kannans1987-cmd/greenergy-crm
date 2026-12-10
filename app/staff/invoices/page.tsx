@@ -7,6 +7,7 @@ import Header from '@/components/staff/Header'
 import { createClient } from '@/lib/supabase/client'
 import { inr, isManager } from '@/lib/workflow'
 import { halves, r2, downloadCsv, type ProjectInvoice } from '@/lib/invoice'
+import PastInvoiceForm, { type PickProject } from '@/components/staff/PastInvoiceForm'
 
 // Monthly invoice register for the GST return: project tax invoices (project_invoice_v1.sql) and service / AMC
 // invoices (service_v1.sql), with the GSTR-1 style summaries: B2B, B2C large (inter-state, unregistered, over
@@ -15,7 +16,7 @@ import { halves, r2, downloadCsv, type ProjectInvoice } from '@/lib/invoice'
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 interface Line {
   no: string; date: string; kind: 'Project' | 'Service' | 'AMC'; customer: string; gstin: string | null; pos: string; posCode: string
-  desc: string; total: number; cancelled: boolean; reason?: string | null; link: string
+  desc: string; total: number; cancelled: boolean; reason?: string | null; link: string; old?: boolean
   // one entry per tax rate on the invoice
   parts: { code: string; rate: number; taxable: number; cgst: number; sgst: number; igst: number }[]
 }
@@ -33,6 +34,14 @@ export default function InvoiceRegister() {
   const [lines, setLines] = useState<Line[] | null>(null)
   const [role, setRole] = useState<string | null>(null)
   const [missing, setMissing] = useState(false)
+  const [pickList, setPickList] = useState<PickProject[] | null>(null)
+  const [note, setNote] = useState('')
+  async function openPast() {
+    setNote('')
+    const { data } = await supabase.from('projects').select('id, job_number, project_number, customer_name, site_address, customer_mobile, region, capacity_kwp, project_type, order_value')
+      .neq('status', 'cancelled').order('customer_name').limit(2000)
+    setPickList((data ?? []) as PickProject[])
+  }
 
   const load = useCallback(async () => {
     setLines(null)
@@ -59,7 +68,7 @@ export default function InvoiceRegister() {
       return {
         no: i.invoice_number, date: i.invoice_date, kind: 'Project', customer: i.customer_name, gstin: i.customer_gstin,
         pos: i.place_state, posCode: i.place_code, desc: i.description, total: Number(i.grand_total), cancelled: i.status === 'cancelled',
-        reason: i.cancel_reason, link: `/staff/invoices/${i.id}`,
+        reason: i.cancel_reason, link: `/staff/invoices/${i.id}`, old: i.source === 'recorded',
         parts: [
           { code: i.hsn_goods ?? '', rate: Number(i.goods_gst_pct), taxable: Number(i.goods_taxable),
             cgst: i.intra_state ? g.cgst : 0, sgst: i.intra_state ? g.sgst : 0, igst: i.intra_state ? 0 : Number(i.goods_gst) },
@@ -171,10 +180,14 @@ export default function InvoiceRegister() {
         <div className="flex flex-wrap items-center gap-3">
           <label className="text-sm text-slate-600 flex items-center gap-2">Month
             <input type="month" value={month} max={now.toISOString().slice(0, 7)} onChange={e => e.target.value && setMonth(e.target.value)} className="border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm bg-white" /></label>
-          <button onClick={exportCsv} disabled={!lines} className="ml-auto px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5 disabled:opacity-50"><Download size={14} /> Download for Excel</button>
+          <button onClick={openPast} disabled={missing} className="ml-auto px-4 py-2 border border-amber-300 text-amber-800 bg-white rounded-lg text-sm font-semibold disabled:opacity-50">Record an old invoice</button>
+          <button onClick={exportCsv} disabled={!lines} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5 disabled:opacity-50"><Download size={14} /> Download for Excel</button>
         </div>
+        {note && <p className="text-sm bg-green-50 text-green-800 rounded-lg px-3 py-2">{note}</p>}
+        {pickList && <div className="bg-white rounded-xl border border-amber-200 shadow-sm">
+          <PastInvoiceForm projects={pickList} onClose={() => setPickList(null)} onDone={m => { setPickList(null); setNote(m); load() }} /></div>}
         {missing && <p className="text-sm bg-amber-50 text-amber-800 rounded-lg px-3 py-2">Project invoices need the database update first (supabase/project_invoice_v1.sql). Service invoices are shown below.</p>}
-        <p className="text-xs text-slate-500">Raise a project invoice from the project page (Projects &amp; Milestones → open the project → Tax invoice), once commissioning is done. Cancelled invoices stay listed and count in “Documents issued”.</p>
+        <p className="text-xs text-slate-500">Raise a project invoice from the project page (Projects &amp; Milestones → open the project → Tax invoice), once commissioning is done; a project without a job card can be invoiced there too. Invoices issued before the CRM: <b>Record an old invoice</b> with the original number and date; it shows in the month of its date. Cancelled invoices stay listed and count in “Documents issued”.</p>
 
         {!lines || !v ? <div className="flex justify-center py-10"><Loader2 className="animate-spin text-green-600" /></div> : (<>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -196,7 +209,7 @@ export default function InvoiceRegister() {
                   return (
                     <tr key={l.kind + l.no} className={`border-t border-slate-50 ${l.cancelled ? 'text-slate-400 line-through' : ''}`}>
                       <td className="px-3 py-1.5 font-mono"><Link href={l.link} target="_blank" className="text-green-700 hover:underline">{l.no}</Link>
-                        <span className="ml-1 text-[10px] text-slate-400 no-underline">{l.kind}</span></td>
+                        <span className="ml-1 text-[10px] text-slate-400 no-underline">{l.kind}{l.old ? ' · old' : ''}</span></td>
                       <td className="px-3 py-1.5 whitespace-nowrap">{dmy(l.date)}</td>
                       <td className="px-3 py-1.5">{l.customer}{l.cancelled && <span className="block text-[10px] no-underline">Cancelled: {l.reason}</span>}</td>
                       <td className="px-3 py-1.5 font-mono">{l.gstin ?? <span className="text-slate-400">B2C</span>}</td>

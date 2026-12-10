@@ -6,11 +6,15 @@ import { Loader2, Receipt } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { inr, todayIso } from '@/lib/workflow'
 import { splitInclusive, GSTIN_RE, type ProjectInvoice } from '@/lib/invoice'
+import PastInvoiceForm, { type PickProject } from '@/components/staff/PastInvoiceForm'
 
 // Tax invoice for a finished project (project_invoice_v1.sql): CEO and admin manager, after commissioning.
+// A project without a job card can be invoiced once confirmed as commissioned, and an invoice already issued
+// outside the CRM can be recorded with its original number (project_invoice_old_v1.sql).
 interface Props {
   projectId: string; ready: boolean; customerName: string | null; siteAddress: string | null
   projectType: string | null; orderValue: number | null; region: string | null
+  hasJobCard: boolean; isCeo: boolean; pick: PickProject
 }
 const INPUT = 'border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm w-full bg-white'
 
@@ -23,6 +27,10 @@ export default function ProjectInvoiceCard(props: Props) {
   const [f, setF] = useState<{ date: string; name: string; address: string; gstin: string; category: string; total: string; description: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [past, setPast] = useState(false)
+  const [confirmDone, setConfirmDone] = useState(false)
+  const [note, setNote] = useState('')
+  const legacy = !props.hasJobCard && !props.ready   // no job card: invoiced once confirmed as commissioned
 
   const load = useCallback(async () => {
     const [{ data, error }, { data: s }] = await Promise.all([
@@ -52,7 +60,7 @@ export default function ProjectInvoiceCard(props: Props) {
     setBusy(true); setErr('')
     const { data, error } = await supabase.rpc('raise_project_invoice', {
       p_project: props.projectId, p_date: f.date, p_total: Number(f.total), p_name: f.name, p_address: f.address,
-      p_gstin: gstin || null, p_category: f.category, p_description: f.description || null })
+      p_gstin: gstin || null, p_category: f.category, p_description: f.description || null, ...(legacy ? { p_confirm_done: confirmDone } : {}) })
     setBusy(false)
     if (error) return setErr(error.message)
     setF(null); await load()
@@ -64,6 +72,14 @@ export default function ProjectInvoiceCard(props: Props) {
     const reason = window.prompt(`Cancel invoice ${i.invoice_number}?\nThe number stays used and shows as cancelled in the monthly register. Then raise a corrected invoice.\n\nReason:`)
     if (reason === null) return
     const { error } = await supabase.rpc('cancel_project_invoice', { p_id: i.id, p_reason: reason })
+    if (error) return window.alert(error.message)
+    load()
+  }
+
+  async function removeRecord(i: ProjectInvoice) {
+    const reason = window.prompt(`Delete the record of old invoice ${i.invoice_number}?\nUse this only if it was typed in wrongly; then record it again. The deletion is kept in the audit log.\n\nReason:`)
+    if (reason === null) return
+    const { error } = await supabase.rpc('delete_recorded_invoice', { p_id: i.id, p_reason: reason })
     if (error) return window.alert(error.message)
     load()
   }
@@ -80,9 +96,12 @@ export default function ProjectInvoiceCard(props: Props) {
         <Receipt size={16} className="text-green-700" />
         <div className="flex-1"><h2 className="font-semibold text-sm">Tax invoice</h2>
           <p className="text-xs text-slate-500">For your accounts and the monthly GST return. GST is worked back out of the total: {cfg.goods_share_pct ?? 70}% goods @ {cfg.goods_gst_pct ?? 5}%, {100 - (cfg.goods_share_pct ?? 70)}% services @ {cfg.service_gst_pct ?? 18}%.</p></div>
-        {!live && !f && props.ready && <button onClick={open} className="px-3 py-1.5 bg-green-600 text-white rounded-lg text-xs font-semibold">Raise invoice</button>}
+        {!f && !past && <button onClick={() => { setPast(true); setNote('') }} className="px-3 py-1.5 border border-amber-300 text-amber-800 rounded-lg text-xs font-semibold">Record an old invoice</button>}
+        {!live && !f && !past && (props.ready || legacy) && <button onClick={() => { setConfirmDone(false); open() }} className="px-3 py-1.5 bg-green-600 text-white rounded-lg text-xs font-semibold">Raise invoice</button>}
       </div>
-      {!live && !f && !props.ready && <p className="px-5 py-3 text-xs text-slate-500">The invoice can be raised once the milestone <b>Commissioning certificate issued</b> is Done.</p>}
+      {!live && !f && !past && !props.ready && !legacy && <p className="px-5 py-3 text-xs text-slate-500">The invoice can be raised once the milestone <b>Commissioning certificate issued</b> is Done. Already invoiced outside the CRM? Use <b>Record an old invoice</b>.</p>}
+      {note && <p className="px-5 py-2 text-xs text-green-800 bg-green-50">{note}</p>}
+      {past && <PastInvoiceForm project={props.pick} onClose={() => setPast(false)} onDone={m => { setPast(false); setNote(m); load() }} />}
       {list.length > 0 && (
         <ul className="divide-y divide-slate-50 text-sm">
           {list.map(i => (
@@ -90,10 +109,13 @@ export default function ProjectInvoiceCard(props: Props) {
               <span className="font-mono text-xs">{i.invoice_number}</span>
               <span className="text-xs">{new Date(i.invoice_date + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
               <span className="text-xs">{i.customer_gstin ? `B2B · ${i.customer_gstin}` : 'B2C'} · {i.category}</span>
+              {i.source === 'recorded' && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Old invoice (recorded)</span>}
               <b className={i.status === 'cancelled' ? 'line-through' : ''}>{inr(i.grand_total)}</b>
               {i.status === 'cancelled' ? <span className="text-xs">Cancelled: {i.cancel_reason}</span> : <>
                 <Link href={`/staff/invoices/${i.id}`} target="_blank" className="ml-auto text-xs font-semibold text-green-700 hover:underline">View / print</Link>
-                <button onClick={() => cancel(i)} className="text-xs text-red-600 hover:underline">Cancel</button></>}
+                {i.source === 'recorded'
+                  ? props.isCeo && <button onClick={() => removeRecord(i)} className="text-xs text-red-600 hover:underline">Delete record</button>
+                  : <button onClick={() => cancel(i)} className="text-xs text-red-600 hover:underline">Cancel</button>}</>}
             </li>))}
         </ul>)}
       {f && sp && (
@@ -120,7 +142,9 @@ export default function ProjectInvoiceCard(props: Props) {
           {err && <p className="text-xs text-red-600">{err}</p>}
           <div className="flex justify-end gap-2">
             <button onClick={() => setF(null)} className="px-3 py-1.5 text-xs text-slate-500">Close</button>
-            <button onClick={raise} disabled={busy || !gstinOk || !(Number(f.total) > 0) || !f.name.trim() || !f.address.trim()} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold disabled:opacity-50">
+            {legacy && <label className="mr-auto flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" className="accent-green-600" checked={confirmDone} onChange={e => setConfirmDone(e.target.checked)} />
+              This project has no job card: I confirm the system is already installed and commissioned</label>}
+            <button onClick={raise} disabled={busy || (legacy && !confirmDone) || !gstinOk || !(Number(f.total) > 0) || !f.name.trim() || !f.address.trim()} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold disabled:opacity-50">
               {busy && <Loader2 size={14} className="animate-spin inline mr-1" />}Raise tax invoice</button>
           </div>
         </div>)}

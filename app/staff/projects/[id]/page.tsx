@@ -27,7 +27,7 @@ const PROJECT_STATUS: Record<string, string> = { planning: 'Planning', in_progre
 
 export default function ProjectDetailPage({ params }: { params: { id: string } }) {
   const supabase = createClient()
-  const [me, setMe] = useState<{ id: string; role: Role } | null>(null)
+  const [me, setMe] = useState<{ id: string; role: Role; invoice_access?: boolean } | null>(null)
   const [p, setP] = useState<Project | null>(null)
   const [stages, setStages] = useState<Stage[]>([])
   const [payments, setPayments] = useState<Payment[]>([])
@@ -50,14 +50,14 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
     const [{ data: prof }, { data: proj }, { data: st }, { data: pay }, { data: jc }, { data: ppl }] = await Promise.all([
-      supabase.from('profiles').select('id, role').eq('id', user.id).single(),
+      supabase.from('profiles').select('*').eq('id', user.id).single(),
       supabase.from('projects').select('*').eq('id', params.id).maybeSingle(),
       supabase.from('project_stage_history').select('*').eq('project_id', params.id).order('sort_order'),
       supabase.from('project_payments').select('*').eq('project_id', params.id).order('created_at'),
       supabase.from('job_cards').select('id, job_card_number, current_stage, profiles:employee_id ( full_name )').eq('project_id', params.id),
       supabase.from('profiles').select('id, full_name, role').eq('status', 'active').order('full_name'),
     ])
-    setMe(prof as { id: string; role: Role }); setP(proj as Project | null); setStages((st ?? []) as Stage[])
+    setMe(prof as { id: string; role: Role; invoice_access?: boolean }); setP(proj as Project | null); setStages((st ?? []) as Stage[])
     setPayments((pay ?? []) as Payment[]); setTeam((jc ?? []) as unknown as typeof team); setStaff((ppl ?? []) as Person[])
     setChanged(new Set()); setFailed({}); setSavedStatus((proj as Project | null)?.status ?? ''); setLoading(false)
     supabase.rpc('project_closure_missing', { p_project: params.id }).then(({ data, error }) => setClosure(error ? null : (data as string[]) ?? []))
@@ -248,7 +248,7 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
         {p.job_number && <CommissioningChecklist projectId={p.id} canWork={canTrack || teamIds.includes(me.id)} isCeo={ceo} isMgr={isManager(me.role)}
           customerName={p.customer_name} customerMobile={p.customer_mobile} reportToken={p.report_token ?? null} referralCode={p.referral_code ?? null} />}
 
-        {isManager(me.role) && p.status !== 'cancelled' && <ProjectInvoiceCard projectId={p.id} ready={commissioned || savedStatus === 'completed'}
+        {(isManager(me.role) || me.invoice_access) && p.status !== 'cancelled' && <ProjectInvoiceCard projectId={p.id} ready={commissioned || savedStatus === 'completed'}
           customerName={p.customer_name} siteAddress={p.site_address} projectType={p.project_type} orderValue={p.order_value} region={p.region}
           hasJobCard={!!p.job_number} isCeo={ceo} pick={{ id: p.id, job_number: p.job_number, project_number: p.project_number, customer_name: p.customer_name,
             site_address: p.site_address, customer_mobile: p.customer_mobile, region: p.region, capacity_kwp: p.capacity_kwp, project_type: p.project_type, order_value: p.order_value }} />}

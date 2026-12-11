@@ -101,6 +101,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, allocation_level: lv })
     }
 
+    if (action === 'invoice_access') {
+      const on = value === true
+      const { error } = await admin.from('profiles').update({ invoice_access: on }).eq('id', user_id)
+      if (error) throw new Error(/invoice_access/.test(error.message)
+        ? 'The database needs the invoice access update first (supabase/invoice_access_v1.sql).' : error.message)
+      await audit('staff_invoice_access', `${target.full_name} ${on ? 'can now raise and see invoices' : 'no longer has invoice access'}.`)
+      return NextResponse.json({ ok: true, invoice_access: on })
+    }
+
     if (action === 'bdm_team') {
       const on = value === true
       const { error } = await admin.from('profiles').update({ bdm_team: on }).eq('id', user_id)

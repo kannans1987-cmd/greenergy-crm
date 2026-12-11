@@ -26,6 +26,7 @@ interface NavItem {
   priceEditors?: boolean   // CEO, or staff the CEO gave price-list access
   ceoOnly?: boolean        // the CEO, not a Super Admin (super_admin_v1.sql)
   chatViewers?: boolean    // CEO, admin manager, Sr Admin Manager (website_chat_v1.sql)
+  invoiceToo?: boolean     // also staff the CEO gave invoice access (invoice_access_v1.sql)
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -42,7 +43,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Website chats',    href: '/staff/website-chats',  icon: MessageCircle, chatViewers: true },
   { label: 'Sales insights',   href: '/staff/insights',       icon: TrendingUp,   managerOnly: true, bdmToo: true },
   { label: 'Money & subsidy',  href: '/staff/money',          icon: IndianRupee,  managerOnly: true },
-  { label: 'Invoices & GST',   href: '/staff/invoices',       icon: Receipt,      managerOnly: true },
+  { label: 'Invoices & GST',   href: '/staff/invoices',       icon: Receipt,      managerOnly: true, invoiceToo: true },
   { label: 'Referrals & groups', href: '/staff/growth',       icon: Gift,         managerOnly: true },
   // Manager/Admin extras
   { label: 'Admin Dashboard',  href: '/staff/admin',          icon: BarChart3,    adminOnly: true },
@@ -62,13 +63,13 @@ export default function Sidebar() {
 
   const [collapsed,  setCollapsed]  = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [profile,    setProfile]    = useState<{ full_name: string; role: Role; designation?: string; price_access?: string | null; avatar_url?: string | null; super_admin?: boolean; allocation_level?: string | null } | null>(null)
+  const [profile,    setProfile]    = useState<{ full_name: string; role: Role; designation?: string; price_access?: string | null; avatar_url?: string | null; super_admin?: boolean; allocation_level?: string | null; invoice_access?: boolean } | null>(null)
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (!user) return
       supabase.from('profiles').select('*').eq('id', user.id).single()
-        .then(({ data }) => { if (data) setProfile(data as { full_name: string; role: Role; designation?: string; price_access?: string | null; avatar_url?: string | null; super_admin?: boolean; allocation_level?: string | null }) })
+        .then(({ data }) => { if (data) setProfile(data as { full_name: string; role: Role; designation?: string; price_access?: string | null; avatar_url?: string | null; super_admin?: boolean; allocation_level?: string | null; invoice_access?: boolean }) })
     })
   }, [])
   useEffect(() => {
@@ -89,7 +90,7 @@ export default function Sidebar() {
     if (item.adminOnly   && role !== 'admin') return false
     if (item.ceoOnly     && (role !== 'admin' || profile?.super_admin)) return false
     if (item.chatViewers && role === 'employee' && profile?.allocation_level !== 'senior') return false
-    if (item.managerOnly && role === 'employee' && !(item.bdmToo && profile?.allocation_level === 'bdm')) return false
+    if (item.managerOnly && role === 'employee' && !(item.bdmToo && profile?.allocation_level === 'bdm') && !(item.invoiceToo && profile?.invoice_access)) return false
     if (item.priceEditors && role !== 'admin' && !profile?.price_access) return false
     return true
   })

@@ -19,6 +19,7 @@ interface Employee {
   price_access: string | null
   quotation_access?: boolean
   quotation_view?: boolean
+  invoice_access?: boolean
   bdm_team?: boolean
   allocation_level?: 'senior' | 'junior' | 'project' | 'bdm' | null
   avatar_url?: string | null
@@ -160,6 +161,15 @@ export default function UserManagementPage() {
       await manage({ user_id: emp.id, action: 'quotation_access', value: on })
       setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, quotation_access: on } : e))
       showToast(on ? `✅ ${emp.full_name} can now edit and delete quotations` : `${emp.full_name} can no longer delete quotations`)
+    } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
+  }
+
+  // "Invoices" — raise, record, cancel and see project invoices and the GST register (invoice_access_v1.sql)
+  const handleInvoiceAccess = async (emp: Employee, on: boolean) => {
+    try {
+      await manage({ user_id: emp.id, action: 'invoice_access', value: on })
+      setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, invoice_access: on } : e))
+      showToast(on ? `✅ ${emp.full_name} can now raise and see invoices (they sign out and in once)` : `${emp.full_name} no longer has invoice access`)
     } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
   }
 
@@ -513,6 +523,13 @@ ${a.link}`
                             <input type="checkbox" checked={!!emp.quotation_view} onChange={e => handleQuotationView(emp, e.target.checked)}
                               className="accent-green-600" aria-label={`Quotations view all for ${emp.full_name}`} />
                             View all · changes need you
+                          </label>
+                        )}
+                        {emp.role === 'employee' && !lockedRow(emp) && (
+                          <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer whitespace-nowrap" title="Raise, record and cancel project invoices and see the monthly GST register. The number series stays with you.">
+                            <input type="checkbox" checked={!!emp.invoice_access} onChange={e => handleInvoiceAccess(emp, e.target.checked)}
+                              className="accent-green-600" aria-label={`Invoices for ${emp.full_name}`} />
+                            Invoices
                           </label>
                         )}
                       </td>

@@ -47,8 +47,8 @@ export default function InvoiceRegister() {
     setLines(null)
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
-    const { data: me } = await supabase.from('profiles').select('role').eq('id', user.id).single()
-    setRole(me?.role ?? null)
+    const { data: me } = await supabase.from('profiles').select('*').eq('id', user.id).single()
+    setRole(me ? (isManager(me.role) || me.invoice_access ? 'ok' : 'no') : null)   // invoice_access_v1.sql: staff the CEO gave invoice access
     const [y, m] = month.split('-').map(Number)
     const from = `${month}-01`, to = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10)
     // service invoices carry a timestamp: take the month in Indian time
@@ -160,7 +160,7 @@ export default function InvoiceRegister() {
     downloadCsv(`invoice-register-${month}.csv`, rows)
   }
 
-  if (role && !isManager(role as 'admin')) return <div className="p-10 text-center text-slate-500">Only the CEO and admin manager see invoices.</div>
+  if (role === 'no') return <div className="p-10 text-center text-slate-500">Only the CEO, the admin manager and staff given invoice access see invoices.</div>
   const TH = 'text-left px-3 py-2 font-medium whitespace-nowrap'
   const Sum = ({ title, rows, head }: { title: string; head: string; rows: [string, { taxable: number; cgst: number; sgst: number; igst: number; value: number }][] }) => (
     <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-x-auto">

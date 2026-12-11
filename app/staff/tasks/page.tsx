@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import Header from '@/components/staff/Header'
 import { format } from 'date-fns'
-import { Plus, CheckCircle, Clock, AlertCircle, ChevronDown, Trash2 } from 'lucide-react'
+import { Plus, CheckCircle, Clock, AlertCircle, ChevronDown, Trash2, RotateCcw } from 'lucide-react'
 import { canAllocate, allocatable, personTitle, LEVEL_TITLE, ALLOCATION_RULE, type AllocationLevel } from '@/lib/allocation'
 import TaskBoard from '@/components/staff/TaskBoard'
 import TaskFlow from '@/components/staff/TaskFlow'
@@ -56,11 +56,14 @@ const PRIORITY_COLORS: Record<string, string> = {
 
 const STATUS_OPTIONS = ['pending', 'in_progress', 'completed', 'review', 'cancelled']
 
-function TaskCard({ task, onUpdate, canEdit, onDelete }: {
+function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick }: {
   task: Task
   onUpdate: (id: string, status: string, notes?: string) => void
   canEdit: boolean
   onDelete?: (task: Task) => void   // CEO only
+  picking?: boolean                 // CEO choosing several tasks to delete
+  picked?: boolean
+  onPick?: () => void
 }) {
   const [expanded, setExpanded] = useState(false)
   const [notes,    setNotes]    = useState(task.completion_notes ?? '')
@@ -74,14 +77,19 @@ function TaskCard({ task, onUpdate, canEdit, onDelete }: {
 
   return (
     <div className={`bg-white rounded-xl border shadow-sm transition-all ${
+      picked ? 'border-red-300 ring-1 ring-red-200' :
       task.status === 'completed' ? 'border-green-100 opacity-75' :
       task.status === 'in_progress' ? 'border-blue-100' : 'border-slate-100'
     }`}>
       <div
         className="p-4 cursor-pointer flex items-start justify-between gap-3"
-        onClick={() => setExpanded(!expanded)}
+        onClick={() => (picking ? onPick?.() : setExpanded(!expanded))}
       >
         <div className="flex items-start gap-3 min-w-0 flex-1">
+          {picking && (
+            <input type="checkbox" checked={!!picked} onChange={() => onPick?.()} onClick={e => e.stopPropagation()}
+              aria-label={`Choose "${task.title}" to delete`} className="mt-1 w-4 h-4 accent-red-600 shrink-0" />
+          )}
           <div className="mt-0.5">
             {task.status === 'completed'
               ? <CheckCircle size={18} className="text-green-500 shrink-0" />
@@ -109,13 +117,19 @@ function TaskCard({ task, onUpdate, canEdit, onDelete }: {
             </div>
           </div>
         </div>
-        <ChevronDown
-          size={16}
-          className={`text-slate-400 shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`}
-        />
+        <div className="flex items-center gap-1 shrink-0">
+          {onDelete && !picking && (
+            <button onClick={e => { e.stopPropagation(); onDelete(task) }} aria-label={`Delete "${task.title}"`} title="Delete task (CEO)"
+              className="p-1 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 transition"><Trash2 size={15} /></button>
+          )}
+          {!picking && <ChevronDown
+            size={16}
+            className={`text-slate-400 transition-transform ${expanded ? 'rotate-180' : ''}`}
+          />}
+        </div>
       </div>
 
-      {expanded && (
+      {expanded && !picking && (
         <div className="border-t border-slate-100 p-4 space-y-3">
           {task.description && (
             <p className="text-sm text-slate-600">{task.description}</p>
@@ -305,11 +319,12 @@ export default function TasksPage() {
   }
 
   // CEO only (the database refuses anyone else); a copy is kept in the audit log
+  const UNDO_NOTE = 'You can bring it back from "Recently deleted" for 30 days.'
   const handleDeleteTask = async (task: Task) => {
-    const who = task.assignee ? ` assigned to ${task.assignee.full_name}` : ''
+    const who = task.assignee ? ` given to ${task.assignee.full_name}` : ''
     if (!window.confirm(`Delete the task "${task.title}"${who}?
 
-This cannot be undone.${task.assignee && !['completed', 'cancelled'].includes(task.status) ? ' They will be told it was removed.' : ''}`)) return
+${task.assignee && !['completed', 'cancelled'].includes(task.status) ? 'They will be told it was removed. ' : ''}${UNDO_NOTE}`)) return
     const { data, error } = await supabase.from('tasks').delete().eq('id', task.id).select('id')
     if (error || !data?.length) {
       setNotice(error?.message ?? 'Could not delete. The database update for deleting tasks may not have been run yet (supabase/task_delete_v1.sql).')
@@ -317,6 +332,56 @@ This cannot be undone.${task.assignee && !['completed', 'cancelled'].includes(ta
     }
     setTasks(prev => prev.filter(t => t.id !== task.id))
     setNotice(`Task "${task.title}" deleted`)
+    if (showDeleted) loadDeleted()
+  }
+
+  // CEO: choose several wrong tasks and delete them together
+  const [picking, setPicking] = useState(false)
+  const [picked,  setPicked]  = useState<Set<string>>(new Set())
+  const togglePick = (id: string) => setPicked(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const stopPicking = () => { setPicking(false); setPicked(new Set()) }
+  const deletePicked = async () => {
+    const chosen = tasks.filter(t => picked.has(t.id))
+    if (!chosen.length) return
+    const open = chosen.filter(t => t.assigned_to && !['completed', 'cancelled'].includes(t.status)).length
+    if (!window.confirm(`Delete ${chosen.length} task${chosen.length > 1 ? 's' : ''}?
+
+${chosen.slice(0, 8).map(t => `• ${t.title}${t.assignee ? ` (${t.assignee.full_name})` : ''}`).join('\n')}${chosen.length > 8 ? `\n…and ${chosen.length - 8} more` : ''}
+
+${open ? `${open} person${open > 1 ? 's' : ''} will be told their task was removed. ` : ''}${UNDO_NOTE}`)) return
+    const { data, error } = await supabase.from('tasks').delete().in('id', chosen.map(t => t.id)).select('id')
+    if (error || !data?.length) { setNotice(error?.message ?? 'Could not delete. The database update for deleting tasks may not have been run yet (supabase/task_delete_v1.sql).'); return }
+    const gone = new Set((data as { id: string }[]).map(d => d.id))
+    setTasks(prev => prev.filter(t => !gone.has(t.id)))
+    setNotice(`${gone.size} task${gone.size > 1 ? 's' : ''} deleted`)
+    stopPicking()
+    if (showDeleted) loadDeleted()
+  }
+
+  // CEO: tasks deleted in the last 30 days, with Restore
+  type DeletedTask = { audit_id: string; task_id: string; title: string; status: string; priority: string; due_date: string | null
+    assigned_to_name: string | null; assigned_by_name: string | null; deleted_by_name: string | null; deleted_at: string }
+  const [showDeleted, setShowDeleted] = useState(false)
+  const [deleted,     setDeleted]     = useState<DeletedTask[] | null>(null)
+  const [deletedErr,  setDeletedErr]  = useState('')
+  const [restoring,   setRestoring]   = useState<string | null>(null)
+  const loadDeleted = async () => {
+    const { data, error } = await supabase.rpc('deleted_tasks', { p_days: 30 })
+    if (error) {
+      setDeletedErr(/deleted_tasks|function|schema cache/i.test(error.message)
+        ? 'Run the database update supabase/task_delete_v2.sql once to see and restore deleted tasks.' : error.message)
+      setDeleted([]); return
+    }
+    setDeletedErr(''); setDeleted((data ?? []) as DeletedTask[])
+  }
+  const restoreTask = async (d: DeletedTask) => {
+    setRestoring(d.audit_id)
+    const { error } = await supabase.rpc('restore_deleted_task', { p_audit_id: d.audit_id })
+    setRestoring(null)
+    if (error) { setNotice(error.message); return }
+    setNotice(`Task "${d.title}" is back${d.assigned_to_name && !['completed', 'cancelled'].includes(d.status) ? ` — ${d.assigned_to_name} has been told` : ''}`)
+    if (profile) await loadTasks(profile.id, profile.role)
+    loadDeleted()
   }
 
   const handleCreateTask = async (e: React.FormEvent) => {
@@ -359,6 +424,7 @@ This cannot be undone.${task.assignee && !['completed', 'cancelled'].includes(ta
   // CEO, admin manager, Sr / Jr Admin Manager give tasks
   const isManager = canAllocate(profile?.role, profile?.allocation_level)
   const fullManager = profile?.role === 'admin' || profile?.role === 'task_manager'
+  const isCeo = profile?.role === 'admin'   // the database also refuses deletes and restores from anyone else
   const countable = [...shownTasks.filter(byWhose), ...shownWork.filter(byWhose)]
   const counts = {
     pending:     countable.filter(t => t.status === 'pending').length,
@@ -420,7 +486,69 @@ This cannot be undone.${task.assignee && !['completed', 'cancelled'].includes(ta
               <Plus size={16} /> Assign Task
             </button>
           )}
+          {isCeo && (
+            <div className="flex gap-2">
+              {view === 'list' && (
+                <button onClick={() => (picking ? stopPicking() : setPicking(true))} aria-pressed={picking}
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition ${picking ? 'bg-red-50 border-red-200 text-red-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
+                  <Trash2 size={13} /> {picking ? 'Stop choosing' : 'Choose to delete'}
+                </button>
+              )}
+              <button onClick={() => { const v = !showDeleted; setShowDeleted(v); if (v) loadDeleted() }} aria-pressed={showDeleted}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition ${showDeleted ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
+                <RotateCcw size={13} /> Recently deleted
+              </button>
+            </div>
+          )}
         </div>
+
+        {isCeo && picking && view === 'list' && (
+          <div className="sticky top-2 z-10 flex items-center gap-3 flex-wrap bg-red-50 border border-red-200 rounded-xl px-4 py-2.5 text-sm">
+            <span className="text-red-800 font-semibold">{picked.size} chosen</span>
+            <span className="text-red-700/80 text-xs">Tick the wrong tasks below, then delete them together.</span>
+            <button onClick={() => setPicked(new Set(filteredTasks.map(t => t.id)))} className="text-xs font-semibold text-red-700 hover:underline">Choose all shown ({filteredTasks.length})</button>
+            {picked.size > 0 && <button onClick={() => setPicked(new Set())} className="text-xs font-semibold text-slate-600 hover:underline">Clear</button>}
+            <button onClick={deletePicked} disabled={!picked.size}
+              className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 disabled:opacity-40">
+              <Trash2 size={13} /> Delete {picked.size || ''} chosen
+            </button>
+          </div>
+        )}
+
+        {isCeo && showDeleted && (
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+              <div>
+                <p className="text-sm font-semibold text-slate-800">Recently deleted tasks</p>
+                <p className="text-xs text-slate-500">The last 30 days. Restore puts a task back exactly as it was and tells the person doing it.</p>
+              </div>
+              <button onClick={() => setShowDeleted(false)} className="text-xs text-slate-500 hover:text-slate-800">Close</button>
+            </div>
+            {deletedErr ? <p className="px-4 py-3 text-sm text-amber-700">{deletedErr}</p>
+              : deleted === null ? <p className="px-4 py-3 text-sm text-slate-400">Loading…</p>
+              : deleted.length === 0 ? <p className="px-4 py-3 text-sm text-slate-400">No tasks deleted in the last 30 days.</p>
+              : (
+                <ul className="divide-y divide-slate-100">
+                  {deleted.map(d => (
+                    <li key={d.audit_id} className="flex items-center gap-3 px-4 py-2.5">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-slate-800 truncate">{d.title}</p>
+                        <p className="text-xs text-slate-500">
+                          {d.assigned_to_name ? `For ${d.assigned_to_name}` : 'Not given to anyone'}
+                          {d.assigned_by_name ? ` · from ${d.assigned_by_name}` : ''} · was {d.status.replace('_', ' ')}
+                          {' · '}deleted {format(new Date(d.deleted_at), 'dd MMM, h:mm a')}{d.deleted_by_name ? ` by ${d.deleted_by_name}` : ''}
+                        </p>
+                      </div>
+                      <button onClick={() => restoreTask(d)} disabled={restoring === d.audit_id}
+                        className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg text-green-700 border border-green-200 hover:bg-green-50 disabled:opacity-50 shrink-0">
+                        <RotateCcw size={12} /> {restoring === d.audit_id ? 'Restoring…' : 'Restore'}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+          </div>
+        )}
 
         {/* Create Task Form */}
         {showCreate && isManager && (
@@ -487,7 +615,8 @@ This cannot be undone.${task.assignee && !['completed', 'cancelled'].includes(ta
         {view === 'board' && (
           <TaskBoard tasks={tasks.filter(t => whose === 'mine' ? t.assigned_to === profile?.id : whose === 'given' ? t.assigned_by === profile?.id : true)}
             meId={profile?.id} fullManager={fullManager} wip={kanban.wip} agingDays={kanban.aging}
-            onMove={(t, s) => moveCard(t as Task, s)} onBlock={(t, b, r) => blockCard(t as Task, b, r)} />
+            onMove={(t, s) => moveCard(t as Task, s)} onBlock={(t, b, r) => blockCard(t as Task, b, r)}
+            onDelete={isCeo ? t => handleDeleteTask(t as Task) : undefined} />
         )}
 
         {view === 'flow' && isManager && (
@@ -507,7 +636,10 @@ This cannot be undone.${task.assignee && !['completed', 'cancelled'].includes(ta
               task={task}
               onUpdate={handleUpdateTask}
               canEdit={fullManager || task.assigned_to === profile?.id || task.assigned_by === profile?.id}
-              onDelete={profile?.role === 'admin' ? handleDeleteTask : undefined}
+              onDelete={isCeo ? handleDeleteTask : undefined}
+              picking={isCeo && picking}
+              picked={picked.has(task.id)}
+              onPick={() => togglePick(task.id)}
             />
           ))}
         </div>

@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { AlertTriangle, ChevronLeft, ChevronRight, Ban, Clock, Info } from 'lucide-react'
+import { AlertTriangle, ChevronLeft, ChevronRight, Ban, Clock, Info, Trash2 } from 'lucide-react'
 
 // Kanban board for tasks (supabase/kanban_v1.sql). The database enforces the WIP limit and who may move a card.
 export interface BoardTask {
@@ -36,7 +36,7 @@ const days = (from?: string | null) => (from ? Math.max(0, Math.floor((Date.now(
 const median = (a: number[]) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2 }
 const today = () => new Date().toISOString().slice(0, 10)
 
-export default function TaskBoard({ tasks, meId, fullManager, wip, agingDays, onMove, onBlock }: {
+export default function TaskBoard({ tasks, meId, fullManager, wip, agingDays, onMove, onBlock, onDelete }: {
   tasks: BoardTask[]
   meId: string | undefined
   fullManager: boolean
@@ -44,6 +44,7 @@ export default function TaskBoard({ tasks, meId, fullManager, wip, agingDays, on
   agingDays: number
   onMove: (t: BoardTask, status: string) => Promise<boolean>
   onBlock: (t: BoardTask, blocked: boolean, reason?: string) => Promise<boolean>
+  onDelete?: (t: BoardTask) => void   // CEO only
 }) {
   const [lanes, setLanes] = useState(false)
   const [drag, setDrag] = useState<string | null>(null)
@@ -111,7 +112,11 @@ export default function TaskBoard({ tasks, meId, fullManager, wip, agingDays, on
       <div key={t.id} draggable={movable} onDragStart={() => setDrag(t.id)} onDragEnd={() => { setDrag(null); setOver(null) }}
         className={`relative bg-white rounded-lg border shadow-sm pl-3 pr-2 py-2 text-xs space-y-1 ${t.blocked ? 'border-red-300 bg-red-50/40' : 'border-slate-200'} ${movable ? 'cursor-grab active:cursor-grabbing' : ''} ${drag === t.id ? 'opacity-40' : ''}`}>
         <span className={`absolute left-0 top-0 bottom-0 w-1 rounded-l-lg ${PRIORITY_BAR[t.priority] ?? 'bg-slate-300'}`} aria-hidden />
-        <p className="font-semibold text-slate-800 text-[13px] leading-snug">{t.title}</p>
+        <div className="flex items-start gap-1">
+          <p className="font-semibold text-slate-800 text-[13px] leading-snug flex-1">{t.title}</p>
+          {onDelete && <button onClick={() => onDelete(t)} aria-label={`Delete "${t.title}"`} title="Delete task (CEO)"
+            className="p-0.5 -mt-0.5 rounded text-slate-300 hover:text-red-600 hover:bg-red-50 shrink-0"><Trash2 size={13} /></button>}
+        </div>
         {t.blocked && <p className="text-red-700 flex gap-1"><Ban size={12} className="shrink-0 mt-0.5" />Blocked: {t.blocked_reason}</p>}
         <p className="text-slate-500">
           {!lanes && <>{t.assignee?.full_name ?? 'Not given to anyone'}</>}

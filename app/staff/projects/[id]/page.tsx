@@ -27,7 +27,7 @@ const PROJECT_STATUS: Record<string, string> = { planning: 'Planning', in_progre
 
 export default function ProjectDetailPage({ params }: { params: { id: string } }) {
   const supabase = createClient()
-  const [me, setMe] = useState<{ id: string; role: Role; invoice_access?: boolean } | null>(null)
+  const [me, setMe] = useState<{ id: string; role: Role; invoice_access?: boolean; allocation_level?: string | null } | null>(null)
   const [p, setP] = useState<Project | null>(null)
   const [stages, setStages] = useState<Stage[]>([])
   const [payments, setPayments] = useState<Payment[]>([])
@@ -45,6 +45,20 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
   const [closure, setClosure] = useState<string[] | null>(null)
   const [savedStatus, setSavedStatus] = useState<string>('')
   const [failed, setFailed] = useState<Record<string, string>>({})
+  // Add a person to the team (creates their job card); the database checks who may give work to whom
+  const [addWho, setAddWho] = useState('')
+  const [addRole, setAddRole] = useState('')
+  const [adding, setAdding] = useState(false)
+  const [addMsg, setAddMsg] = useState<{ t: string; ok: boolean } | null>(null)
+  const addToTeam = async () => {
+    if (!addWho) return
+    setAdding(true); setAddMsg(null)
+    const { data, error } = await supabase.rpc('assign_to_project', { p_project: params.id, p_employee: addWho, p_role: addRole.trim() || null, p_start: null })
+    setAdding(false)
+    if (error) { setAddMsg({ t: /assign_to_project|schema cache|Could not find the function/i.test(error.message) ? 'This needs the latest database update (supabase/project_team_v1.sql).' : error.message, ok: false }); return }
+    setAddMsg({ t: `Job card ${data ?? ''} created for ${staff.find(x => x.id === addWho)?.full_name ?? 'them'} — they have been told.`, ok: true })
+    setAddWho(''); setAddRole(''); load()
+  }
 
   const load = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser()
@@ -57,7 +71,7 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
       supabase.from('job_cards').select('id, job_card_number, current_stage, profiles:employee_id ( full_name )').eq('project_id', params.id),
       supabase.from('profiles').select('id, full_name, role').eq('status', 'active').order('full_name'),
     ])
-    setMe(prof as { id: string; role: Role; invoice_access?: boolean }); setP(proj as Project | null); setStages((st ?? []) as Stage[])
+    setMe(prof as { id: string; role: Role; invoice_access?: boolean; allocation_level?: string | null }); setP(proj as Project | null); setStages((st ?? []) as Stage[])
     setPayments((pay ?? []) as Payment[]); setTeam((jc ?? []) as unknown as typeof team); setStaff((ppl ?? []) as Person[])
     setChanged(new Set()); setFailed({}); setSavedStatus((proj as Project | null)?.status ?? ''); setLoading(false)
     supabase.rpc('project_closure_missing', { p_project: params.id }).then(({ data, error }) => setClosure(error ? null : (data as string[]) ?? []))
@@ -76,7 +90,8 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
   if (!p || !me) return <div className="p-10 text-center text-slate-500">Project not found, or you do not have access to it. <Link href="/staff/projects" className="text-green-700 underline">Back</Link></div>
 
   const ceo = me.role === 'admin'
-  const canTrack = isManager(me.role) || p.admin_officer_id === me.id
+  // The Project Manager works on every project like its officer (project_manager_access_v1.sql)
+  const canTrack = isManager(me.role) || p.admin_officer_id === me.id || me.allocation_level === 'project'
   const prog = milestoneProgress(stages)
   const today = todayIso()
   const say = (t: string, ok = true) => { setMsg({ t, ok }); setTimeout(() => setMsg(null), 4500) }
@@ -299,11 +314,27 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
             <div className="px-5 py-4 border-b border-slate-100"><h2 className="font-semibold text-sm">Field job cards (team)</h2>
               <p className="text-xs text-slate-500">Created when a team member is assigned to the project. Materials, manpower, expenses and tests are recorded there.</p></div>
             <ul className="divide-y divide-slate-50 text-sm">
-              {team.length === 0 ? <li className="px-5 py-4 text-slate-400">No team assigned yet (All Projects → assign employees).</li> : team.map(t => (
+              {team.length === 0 ? <li className="px-5 py-4 text-slate-400">No team assigned yet{canTrack ? ' — add someone below.' : ' (All Projects → assign employees).'}</li> : team.map(t => (
                 <li key={t.id} className="px-5 py-3 flex justify-between"><Link href={`/staff/job-cards/${t.id}`} className="text-green-700 hover:underline font-mono text-xs">{t.job_card_number}</Link>
                   <span>{t.profiles?.full_name ?? '—'}</span></li>
               ))}
             </ul>
+            {canTrack && !['completed', 'cancelled'].includes(savedStatus) && (
+              <div className="px-5 py-4 border-t border-slate-100 space-y-2 print:hidden">
+                <p className="text-xs font-semibold text-slate-600">Add to the team</p>
+                <div className="flex gap-2 flex-wrap">
+                  <select className={`${INPUT} sm:w-56`} value={addWho} onChange={e => { setAddWho(e.target.value); setAddMsg(null) }} aria-label="Person">
+                    <option value="">Choose a person…</option>
+                    {staff.filter(x => x.role !== 'admin' && !teamIds.includes(x.id)).map(x => <option key={x.id} value={x.id}>{x.full_name}</option>)}
+                  </select>
+                  <input className={`${INPUT} sm:w-48`} value={addRole} maxLength={60} onChange={e => setAddRole(e.target.value)} placeholder="Role, e.g. Panel installer" aria-label="Role in project" />
+                  <button onClick={addToTeam} disabled={!addWho || adding}
+                    className="px-3 py-1.5 rounded-lg bg-green-600 text-white text-sm font-semibold hover:bg-green-700 disabled:opacity-50">{adding ? 'Adding…' : 'Add + job card'}</button>
+                </div>
+                {me.allocation_level === 'project' && <p className="text-[11px] text-slate-400">As Project Manager you can add Solar Technicians, Helpers, Jr Admin Managers and yourself.</p>}
+                {addMsg && <p role="status" className={`text-xs ${addMsg.ok ? 'text-green-700' : 'text-red-700'}`}>{addMsg.t}</p>}
+              </div>
+            )}
           </div>
         </div>
       </div>

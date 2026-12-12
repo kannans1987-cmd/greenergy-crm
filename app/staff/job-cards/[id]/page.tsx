@@ -84,7 +84,7 @@ export default function JobCardDetailPage() {
   const id       = params.id as string
 
   const [card,      setCard]      = useState<JobCard | null>(null)
-  const [profile,   setProfile]   = useState<{ id: string; role: string; full_name: string } | null>(null)
+  const [profile,   setProfile]   = useState<{ id: string; role: string; full_name: string; allocation_level?: string | null } | null>(null)
   const [logs,      setLogs]      = useState<Log[]>([])
   const [materials, setMaterials] = useState<Material[]>([])
   const [manpower,  setManpower]  = useState<Manpower[]>([])
@@ -116,7 +116,7 @@ export default function JobCardDetailPage() {
       supabase.from('job_card_manpower').select('id,work_date,check_in,check_out,hours_worked,role,work_summary,worker:employee_id(full_name)').eq('job_card_id', id).order('work_date', { ascending: false }),
       supabase.from('job_card_expenses').select('id,category,description,amount,expense_date,vendor,receipt_url,approved,recorder:recorded_by(full_name)').eq('job_card_id', id).order('expense_date', { ascending: false }),
       supabase.from('job_card_tests').select('id,test_type,result,measured_value,expected_value,notes,photos,test_date,tester:tested_by(full_name)').eq('job_card_id', id).order('test_date', { ascending: false }),
-      supabase.from('profiles').select('id,role,full_name').eq('id', user.id).single(),
+      supabase.from('profiles').select('*').eq('id', user.id).single(),   // '*': allocation_level may not exist yet
     ])
 
     if (cardRes.data) setCard(cardRes.data as unknown as JobCard)
@@ -125,13 +125,15 @@ export default function JobCardDetailPage() {
     if (manRes.data)  setManpower((manRes.data as unknown as { worker: { full_name: string } | null }[]).map((r: any) => ({ ...r, employee_name: r.worker?.full_name })))
     if (expRes.data)  setExpenses((expRes.data as unknown as { recorder: { full_name: string } | null }[]).map((r: any) => ({ ...r, recorded_by_name: r.recorder?.full_name })))
     if (testRes.data) setTests((testRes.data as unknown as { tester: { full_name: string } | null }[]).map((r: any) => ({ ...r, tested_by_name: r.tester?.full_name })))
-    if (profRes.data) setProfile(profRes.data as { id: string; role: string; full_name: string })
+    if (profRes.data) setProfile(profRes.data as { id: string; role: string; full_name: string; allocation_level?: string | null })
     setLoading(false)
   }, [id])
 
   useEffect(() => { loadAll() }, [loadAll])
 
-  const isManager = profile?.role !== 'employee'
+  // The Project Manager moves stages and signs off like a manager; approving expenses stays with managers
+  const realManager = profile?.role !== 'employee'
+  const isManager = realManager || profile?.allocation_level === 'project'
   const isActive  = card?.status === 'active'
 
   // ── ADVANCE STAGE ──────────────────────────────────────────
@@ -391,7 +393,7 @@ export default function JobCardDetailPage() {
                   {exp.receipt_url && (
                     <a href={exp.receipt_url} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-500 hover:underline mt-1 block">📎 View Receipt</a>
                   )}
-                  {isManager && !exp.approved && (
+                  {realManager && !exp.approved && (
                     <button onClick={async () => {
                       await supabase.from('job_card_expenses').update({ approved: true }).eq('id', exp.id)
                       showToast('Expense approved!'); loadAll()

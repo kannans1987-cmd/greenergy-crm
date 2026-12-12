@@ -28,13 +28,13 @@ export default function JobCardsPage() {
   const [expanded,setExpanded]= useState<string | null>(null)
   const [notes,   setNotes]   = useState<Record<string, string>>({})
   const [saving,  setSaving]  = useState<string | null>(null)
-  const [profile, setProfile] = useState<{ id: string; role: string } | null>(null)
+  const [profile, setProfile] = useState<{ id: string; role: string; allocation_level?: string | null } | null>(null)
 
-  const loadCards = useCallback(async (uid: string, role: string) => {
+  const loadCards = useCallback(async (uid: string, role: string, pm = false) => {
     let q = supabase.from('job_cards').select(
       'id,job_card_number,role_in_project,start_date,end_date,total_manhours,daily_notes,status,signoff_by,signoff_at,projects(name,project_number,site_address),employee:employee_id(full_name)'
     ).order('created_at', { ascending: false })
-    if (role === 'employee') q = q.eq('employee_id', uid)
+    if (role === 'employee' && !pm) q = q.eq('employee_id', uid)   // the Project Manager sees every job card
     const { data } = await q
     if (data) {
       setCards(data as unknown as JobCard[])
@@ -49,9 +49,11 @@ export default function JobCardsPage() {
     const init = async () => {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
-      const { data: prof } = await supabase.from('profiles').select('id,role').eq('id', user.id).single()
-      if (prof) setProfile(prof as { id: string; role: string })
-      await loadCards(user.id, (prof as { id: string; role: string })?.role ?? 'employee')
+      // '*' so this works before allocation_level exists
+      const { data: prof } = await supabase.from('profiles').select('*').eq('id', user.id).single()
+      const me = prof as { id: string; role: string; allocation_level?: string | null } | null
+      if (me) setProfile(me)
+      await loadCards(user.id, me?.role ?? 'employee', me?.allocation_level === 'project')
     }
     init()
   }, [loadCards])
@@ -73,7 +75,8 @@ export default function JobCardsPage() {
     if (data) setCards(prev => prev.map(c => c.id === cardId ? { ...c, ...(data as JobCard) } : c))
   }
 
-  const isManager = profile?.role !== 'employee'
+  // Managers and the Project Manager see every card and sign them off
+  const isManager = !!profile && (profile.role !== 'employee' || profile.allocation_level === 'project')
 
   if (loading) return (
     <div className="flex items-center justify-center h-screen">

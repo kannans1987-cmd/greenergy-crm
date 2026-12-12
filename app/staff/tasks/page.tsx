@@ -34,6 +34,7 @@ interface Task {
   status_changed_at?: string | null
   blocked?: boolean | null
   blocked_reason?: string | null
+  group_id?: string | null   // copies of one task given to several people (task_group_v1.sql)
 }
 
 interface Profile {
@@ -56,7 +57,7 @@ const PRIORITY_COLORS: Record<string, string> = {
 
 const STATUS_OPTIONS = ['pending', 'in_progress', 'completed', 'review', 'cancelled']
 
-function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick }: {
+function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, others }: {
   task: Task
   onUpdate: (id: string, status: string, notes?: string) => void
   canEdit: boolean
@@ -64,6 +65,7 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick }
   picking?: boolean                 // CEO choosing several tasks to delete
   picked?: boolean
   onPick?: () => void
+  others?: string[]                 // the other people who got a copy of this task
 }) {
   const [expanded, setExpanded] = useState(false)
   const [notes,    setNotes]    = useState(task.completion_notes ?? '')
@@ -106,6 +108,9 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick }
               <span className={`inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-full border ${PRIORITY_COLORS[task.priority] ?? 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                 {task.priority.toUpperCase()}
               </span>
+              {others && others.length > 0 && (
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-100" title={`Also given to: ${others.join(', ')}`}>+{others.length} other{others.length > 1 ? 's' : ''}</span>
+              )}
               {task.projects && (
                 <span className="text-xs text-slate-400 truncate">{task.projects.name}</span>
               )}
@@ -133,6 +138,9 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick }
         <div className="border-t border-slate-100 p-4 space-y-3">
           {task.description && (
             <p className="text-sm text-slate-600">{task.description}</p>
+          )}
+          {others && others.length > 0 && (
+            <p className="text-xs text-slate-500">Also given to: {others.join(', ')}</p>
           )}
           {(task.assigner || task.assignee) && (
             <p className="text-xs text-slate-400">{task.assignee ? `Assigned to: ${task.assignee.full_name}` : ''}{task.assignee && task.assigner ? ' · ' : ''}{task.assigner ? `Assigned by: ${task.assigner.full_name}` : ''}</p>
@@ -224,6 +232,10 @@ export default function TasksPage() {
     project_id: '', priority: 'medium', due_date: '', due_time: '',
   })
   const [creating, setCreating] = useState(false)
+  // Assign to several people at once
+  const [assignees,  setAssignees]  = useState<string[]>([])
+  const [pickSearch, setPickSearch] = useState('')
+  const pickable = employees.filter(e => !pickSearch.trim() || e.full_name.toLowerCase().includes(pickSearch.trim().toLowerCase()))
   const [notice,   setNotice]   = useState('')
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 4500); return () => clearTimeout(t) }, [notice])
 
@@ -390,23 +402,34 @@ ${open ? `${open} person${open > 1 ? 's' : ''} will be told their task was remov
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
 
-    const { data, error } = await supabase.from('tasks').insert({
+    // One copy per person, all in one insert (all or nothing); copies share group_id (task_group_v1.sql)
+    const people: (string | null)[] = assignees.length ? assignees : [null]
+    const groupId = people.length > 1 ? crypto.randomUUID() : null
+    const rows = (withGroup: boolean) => people.map(who => ({
       title:        newTask.title,
       description:  newTask.description || null,
-      assigned_to:  newTask.assigned_to || null,
+      assigned_to:  who,
       project_id:   newTask.project_id  || null,
       priority:     newTask.priority,
       due_date:     newTask.due_date    || null,
       due_time:     newTask.due_time    || null,
       assigned_by:  user.id,
       status:       'pending',
-    }).select('id,title,description,priority,status,due_date,due_time,completion_notes,completed_at,assigned_to,assigned_by,projects(name),assignee:assigned_to(full_name),assigner:assigned_by(full_name)').single()
+      ...(withGroup && groupId ? { group_id: groupId } : {}),
+    }))
+    const cols = '*,projects(name),assignee:assigned_to(full_name),assigner:assigned_by(full_name)'
+    let { data, error } = await supabase.from('tasks').insert(rows(true)).select(cols)
+    if (error && /group_id/.test(error.message)) ({ data, error } = await supabase.from('tasks').insert(rows(false)).select(cols))   // before task_group_v1.sql
 
-    if (error) setNotice(error.message)
+    if (error) setNotice(people.length > 1 ? `No tasks were created: ${error.message}` : error.message)
     if (!error && data) {
-      setNotice(`Task given${newTask.assigned_to ? ' to ' + (employees.find(x => x.id === newTask.assigned_to)?.full_name ?? '') + ' — they have been notified' : ''}`)
-      setTasks(prev => [data as unknown as Task, ...prev])
+      const names = assignees.map(id => employees.find(x => x.id === id)?.full_name ?? '').filter(Boolean)
+      setNotice(names.length === 0 ? 'Task created (not given to anyone yet)'
+        : names.length === 1 ? `Task given to ${names[0]} — they have been notified`
+        : `Task given to ${names.length} people (${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''}) — each has their own copy and has been notified`)
+      setTasks(prev => [...(data as unknown as Task[]), ...prev])
       setNewTask({ title: '', description: '', assigned_to: '', project_id: '', priority: 'medium', due_date: '', due_time: '' })
+      setAssignees([]); setPickSearch('')
       setShowCreate(false)
     }
     setCreating(false)
@@ -572,13 +595,30 @@ ${open ? `${open} person${open > 1 ? 's' : ''} will be told their task was remov
                     className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 resize-none"
                   />
                 </div>
-                <select value={newTask.assigned_to} onChange={e => setNewTask(p => ({ ...p, assigned_to: e.target.value }))}
-                  className="px-4 py-2.5 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500">
-                  <option value="">Assign to…</option>
-                  {employees.map(e => <option key={e.id} value={e.id}>{e.full_name} · {personTitle(e, ROLE_LABELS)}</option>)}
+                {/* Assign to: one or several people; one copy of the task is made for each */}
+                <div className="sm:col-span-2 border border-slate-200 rounded-lg">
+                  <div className="flex items-center gap-2 px-3 py-2 border-b border-slate-100 flex-wrap">
+                    <span className="text-xs font-semibold text-slate-600">Assign to</span>
+                    <span className="text-xs text-slate-400">{assignees.length === 0 ? 'nobody yet — tick one or more' : `${assignees.length} chosen${assignees.length > 1 ? ' · each gets their own copy' : ''}`}</span>
+                    <input value={pickSearch} onChange={e => setPickSearch(e.target.value)} placeholder="Search…" aria-label="Search people"
+                      className="ml-auto w-36 px-2 py-1 border border-slate-200 rounded-md text-xs focus:outline-none focus:ring-2 focus:ring-green-500" />
+                    <button type="button" onClick={() => setAssignees(a => Array.from(new Set([...a, ...pickable.map(e => e.id)])))}
+                      className="text-xs font-semibold text-green-700 hover:underline">Choose all shown</button>
+                    {assignees.length > 0 && <button type="button" onClick={() => setAssignees([])} className="text-xs text-slate-500 hover:underline">Clear</button>}
+                  </div>
+                  <div className="max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-x-3 px-3 py-2">
+                    {pickable.map(e => (
+                      <label key={e.id} className="flex items-center gap-2 py-1 text-sm cursor-pointer">
+                        <input type="checkbox" className="w-4 h-4 accent-green-600" checked={assignees.includes(e.id)}
+                          onChange={ev => setAssignees(a => ev.target.checked ? [...a, e.id] : a.filter(x => x !== e.id))} />
+                        <span className="truncate">{e.full_name}{e.id === profile?.id ? ' (you)' : ''} <span className="text-xs text-slate-400">· {personTitle(e, ROLE_LABELS)}</span></span>
+                      </label>
+                    ))}
+                    {pickable.length === 0 && <p className="text-xs text-slate-400 py-1">No one matches.</p>}
+                  </div>
                   {profile?.role === 'employee' && (profile.allocation_level === 'project' || profile.allocation_level === 'bdm') && (
-                    <option disabled>— Someone missing? Ask the CEO to tick &quot;{profile.allocation_level === 'project' ? 'PM' : 'BDM'}&apos;s team&quot; for them —</option>)}
-                </select>
+                    <p className="px-3 pb-2 text-[11px] text-slate-400">Someone missing? Ask the CEO to tick &quot;{profile.allocation_level === 'project' ? 'PM' : 'BDM'}&apos;s team&quot; for them.</p>)}
+                </div>
                 <select value={newTask.project_id} onChange={e => setNewTask(p => ({ ...p, project_id: e.target.value }))}
                   className="px-4 py-2.5 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500">
                   <option value="">Link to project…</option>
@@ -642,6 +682,7 @@ ${open ? `${open} person${open > 1 ? 's' : ''} will be told their task was remov
               picking={isCeo && picking}
               picked={picked.has(task.id)}
               onPick={() => togglePick(task.id)}
+              others={task.group_id ? tasks.filter(t => t.group_id === task.group_id && t.id !== task.id).map(t => t.assignee?.full_name ?? 'not given') : undefined}
             />
           ))}
         </div>

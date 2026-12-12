@@ -38,5 +38,8 @@ export async function GET(req: NextRequest) {
   // BDM's team (bdm_team_v1.sql); also read separately, so the list works before that update
   const { data: team } = await supabase.from('profiles').select('id').eq('bdm_team', true)
   const inTeam = new Set((team ?? []).map((x: { id: string }) => x.id))
-  return NextResponse.json({ profiles: (data ?? []).map(p => ({ ...p, allocation_level: lv.get(p.id) ?? null, bdm_team: inTeam.has(p.id) })) })
+  // PM's team (pm_team_v1.sql); also read separately
+  const { data: pmt } = await supabase.from('profiles').select('id').eq('pm_team', true)
+  const inPm = new Set((pmt ?? []).map((x: { id: string }) => x.id))
+  return NextResponse.json({ profiles: (data ?? []).map(p => ({ ...p, allocation_level: lv.get(p.id) ?? null, bdm_team: inTeam.has(p.id), pm_team: inPm.has(p.id) })) })
 }

@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import Header from '@/components/staff/Header'
 import Avatar from '@/components/staff/Avatar'
 import { setStaffPhoto, removeStaffPhoto, announceMyPhoto } from '@/lib/staff-photo'
-import { isSalesStaff } from '@/lib/allocation'
+import { isSalesStaff, isFieldCrew } from '@/lib/allocation'
 import { UserCheck, UserX, Shield, Users, Clock, KeyRound, Trash2 } from 'lucide-react'
 
 interface Registration {
@@ -21,6 +21,7 @@ interface Employee {
   quotation_view?: boolean
   invoice_access?: boolean
   bdm_team?: boolean
+  pm_team?: boolean
   allocation_level?: 'senior' | 'junior' | 'project' | 'bdm' | null
   avatar_url?: string | null
   super_admin?: boolean
@@ -33,7 +34,7 @@ const ROLE_LABEL: Record<string, string> = {
 // What each role means, shown before the change is confirmed
 const ROLE_MEANS: Record<string, string> = {
   employee: 'Works on the tasks, quotations and jobs given to them.',
-  project_mgr: 'Allocates work (tasks, site visits, service jobs) to Solar Technicians, Helpers and Jr Admin Managers, and keeps work for themselves. Cannot give work to a Sr Admin Manager or to other staff. Sees all quotations (not supplier cost or margin) and team attendance (view only). Technicians and helpers are found by their designation, so check those in the Designation column.',
+  project_mgr: 'Allocates work (tasks, site visits, service jobs) to site crew (Solar Technician, Helper, Electrician, Wireman, Installer, Site Engineer …), Jr Admin Managers and anyone you tick "PM\'s team" in the Gives work to column, and keeps work for themselves. Cannot give work to a Sr Admin Manager or to other staff. Sees all quotations (not supplier cost or margin) and team attendance (view only). Technicians and helpers are found by their designation, so check those in the Designation column.',
   bdm: 'Runs sales: sees every lead and quotation (not supplier cost or margin), logs enquiries, marks leads hot / cold, and allocates site visits, quotation work, follow-ups and tasks to the sales team (designation such as Sales Executive, BDE, Marketing or Telecaller), to anyone you tick "BDM\'s team" in the Gives work to column, and to themselves. Opens Sales insights and team attendance (view only). Changes to a quotation go to you for approval. Does not approve leave.',
   jr_admin: 'Allocates work (tasks, quotation people, service jobs) to anyone except a Sr Admin Manager. Sees all quotations but not supplier cost or margin; changes to a quotation go to you for approval.',
   sr_admin: 'Allocates work to anyone, and gives the first-level approval of leave (you give the final approval). Sees all quotations but not supplier cost or margin; changes to a quotation go to you for approval.',
@@ -187,6 +188,14 @@ export default function UserManagementPage() {
       await manage({ user_id: emp.id, action: 'bdm_team', value: on })
       setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, bdm_team: on } : e))
       showToast(on ? `✅ The BDM can now give work to ${emp.full_name}` : `${emp.full_name} removed from the BDM's team`)
+    } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
+  }
+
+  const handlePmTeam = async (emp: Employee, on: boolean) => {
+    try {
+      await manage({ user_id: emp.id, action: 'pm_team', value: on })
+      setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, pm_team: on } : e))
+      showToast(on ? `✅ The Project Manager can now give work to ${emp.full_name}` : `${emp.full_name} removed from the PM's team`)
     } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
   }
 
@@ -487,9 +496,9 @@ ${a.link}`
                         <span className="text-xs text-slate-600">{
                           emp.role === 'admin' || emp.role === 'task_manager' || emp.allocation_level === 'senior' ? 'Anyone'
                           : emp.allocation_level === 'junior' ? 'Anyone except Sr Admin Manager'
-                          : emp.allocation_level === 'project' ? 'Technicians, helpers, Jr Admin Managers'
+                          : emp.allocation_level === 'project' ? 'Site crew, Jr Admin Managers, PM\'s team'
                           : emp.allocation_level === 'bdm' ? 'Sales team and self' : '—'}</span>
-                        {emp.role === 'employee' && !emp.allocation_level && /technician|helper/i.test(emp.designation ?? '') && (
+                        {emp.role === 'employee' && !emp.allocation_level && isFieldCrew(emp.designation) && (
                           <span className="block text-[10px] text-slate-400">Site crew · Project Manager can give work</span>)}
                         {emp.role === 'employee' && !emp.allocation_level && isSalesStaff(emp.designation) && (
                           <span className="block text-[10px] text-slate-400">Sales team · BDM can give work</span>)}
@@ -498,6 +507,12 @@ ${a.link}`
                             <input type="checkbox" checked={!!emp.bdm_team} onChange={e => handleBdmTeam(emp, e.target.checked)}
                               className="accent-green-600" aria-label={`BDM's team: ${emp.full_name}`} />
                             BDM&apos;s team
+                          </label>)}
+                        {emp.role === 'employee' && emp.allocation_level !== 'senior' && emp.allocation_level !== 'project' && !lockedRow(emp) && (
+                          <label className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer whitespace-nowrap" title="The Project Manager can give this person work (tasks, site visits, service jobs)">
+                            <input type="checkbox" checked={!!emp.pm_team} onChange={e => handlePmTeam(emp, e.target.checked)}
+                              className="accent-green-600" aria-label={`PM's team: ${emp.full_name}`} />
+                            PM&apos;s team
                           </label>)}
                       </td>
                       <td className="px-4 py-4">

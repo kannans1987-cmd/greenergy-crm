@@ -576,6 +576,8 @@ ${open ? `${open} person${open > 1 ? 's' : ''} will be told their task was remov
                   className="px-4 py-2.5 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500">
                   <option value="">Assign to…</option>
                   {employees.map(e => <option key={e.id} value={e.id}>{e.full_name} · {personTitle(e, ROLE_LABELS)}</option>)}
+                  {profile?.role === 'employee' && (profile.allocation_level === 'project' || profile.allocation_level === 'bdm') && (
+                    <option disabled>— Someone missing? Ask the CEO to tick &quot;{profile.allocation_level === 'project' ? 'PM' : 'BDM'}&apos;s team&quot; for them —</option>)}
                 </select>
                 <select value={newTask.project_id} onChange={e => setNewTask(p => ({ ...p, project_id: e.target.value }))}
                   className="px-4 py-2.5 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500">

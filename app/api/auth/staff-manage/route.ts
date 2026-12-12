@@ -110,6 +110,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, invoice_access: on })
     }
 
+    if (action === 'pm_team') {
+      const on = value === true
+      const { error } = await admin.from('profiles').update({ pm_team: on }).eq('id', user_id)
+      if (error) throw new Error(/pm_team/.test(error.message)
+        ? 'The database needs the PM team update first (supabase/pm_team_v1.sql).' : error.message)
+      await audit('staff_pm_team', `${target.full_name} ${on ? 'added to' : 'removed from'} the Project Manager's team.`)
+      return NextResponse.json({ ok: true, pm_team: on })
+    }
+
     if (action === 'bdm_team') {
       const on = value === true
       const { error } = await admin.from('profiles').update({ bdm_team: on }).eq('id', user_id)

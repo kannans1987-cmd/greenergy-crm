@@ -36,7 +36,7 @@ const days = (from?: string | null) => (from ? Math.max(0, Math.floor((Date.now(
 const median = (a: number[]) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2 }
 const today = () => new Date().toISOString().slice(0, 10)
 
-export default function TaskBoard({ tasks, meId, fullManager, wip, agingDays, onMove, onBlock, onDelete }: {
+export default function TaskBoard({ tasks, meId, fullManager, wip, agingDays, onMove, onBlock, onDelete, teamOf }: {
   tasks: BoardTask[]
   meId: string | undefined
   fullManager: boolean
@@ -45,6 +45,7 @@ export default function TaskBoard({ tasks, meId, fullManager, wip, agingDays, on
   onMove: (t: BoardTask, status: string) => Promise<boolean>
   onBlock: (t: BoardTask, blocked: boolean, reason?: string) => Promise<boolean>
   onDelete?: (t: BoardTask) => void   // CEO only
+  teamOf?: (t: BoardTask) => string[] | undefined   // other people on the same group task (task_team_v1.sql)
 }) {
   const [lanes, setLanes] = useState(false)
   const [drag, setDrag] = useState<string | null>(null)
@@ -118,6 +119,7 @@ export default function TaskBoard({ tasks, meId, fullManager, wip, agingDays, on
             className="p-0.5 -mt-0.5 rounded text-slate-300 hover:text-red-600 hover:bg-red-50 shrink-0"><Trash2 size={13} /></button>}
         </div>
         {t.blocked && <p className="text-red-700 flex gap-1"><Ban size={12} className="shrink-0 mt-0.5" />Blocked: {t.blocked_reason}</p>}
+        {(() => { const w = teamOf?.(t); return w && w.length ? <p className="text-violet-700">👥 with {w.join(', ')}</p> : null })()}
         <p className="text-slate-500">
           {!lanes && <>{t.assignee?.full_name ?? 'Not given to anyone'}</>}
           {t.projects?.name && <>{!lanes && ' · '}{t.projects.name}</>}

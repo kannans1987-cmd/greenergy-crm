@@ -105,6 +105,7 @@ Only the CEO can give or remove this access, and every change on the Price List 
 - **Project Manager sees every project (project_manager_access_v1.sql)**: the Project Manager sees every project and job card (logs, materials, manpower, tests, expenses, payments, documents, commissioning), tracks stages, signs job cards off, adds technicians/helpers to the team from the project page, and closes projects. Creating job cards, appointing the officer, recording payments, approving expenses and deleting stay with the CEO / admin manager.
 - **PM's team (pm_team_v1.sql)**: the Project Manager gives tasks, site visits and service jobs to site crew (designation Solar Technician, Helper, Electrician, Wireman, Installer, Fitter, Site Engineer / Supervisor …), Jr Admin Managers, and anyone the CEO ticks **PM's team** in User Management (never a Sr Admin Manager).
 - **One task for several people (task_group_v1.sql)**: in Tasks → Assign Task, tick one or more people under **Assign to**. Each gets their own copy (own progress, alert and WIP count); the copies are linked so cards show "Also given to …". If anyone chosen is not allowed, no copies are made.
+- **Task teams (task_team_v1.sql)**: everyone on a task given to several people sees the whole team (name, designation, phone, progress) on their card and under **Your team today** on the task's date; the alert says the day and the team.
 - Prices come from the **Price List** page (supplier rates, all excluding GST; see step 1b). New quotations are priced from it automatically.
 
 ## 5. How the flow works

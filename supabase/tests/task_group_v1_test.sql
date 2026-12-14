@@ -40,7 +40,7 @@ commit;
 select pg_temp.ok((select count(*) = 2 and count(distinct assigned_to) = 2 and bool_and(assigned_by = '00000000-0000-0000-0000-0000000f7a02')
   from tasks where group_id = '7a000000-0000-0000-0000-0000000000a1'), 'two copies, one each, given by the PM');
 select pg_temp.ok(not exists (select 1 from tasks where title = 'TG mixed'), 'all or nothing');
-select pg_temp.ok((select count(*) = 2 from notifications where title = 'New task for you' and user_id in ('00000000-0000-0000-0000-0000000f7a03', '00000000-0000-0000-0000-0000000f7a04')), 'each told');
+select pg_temp.ok((select count(*) = 2 from notifications where title like 'New%task for you' and user_id in ('00000000-0000-0000-0000-0000000f7a03', '00000000-0000-0000-0000-0000000f7a04')), 'each told');
 
 -- Each moves their own copy; cannot touch the group link or the other copy
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000f7a03');

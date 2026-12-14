@@ -55,9 +55,34 @@ const PRIORITY_COLORS: Record<string, string> = {
   low:    'bg-green-100 text-green-700 border-green-200',
 }
 
+// One row per person on a group task (task_team_v1.sql): staff see the whole team even though they see only their own copy
+interface TeamMember { group_id: string; task_id: string; title: string; due_date: string | null; assigned_to: string | null
+  full_name: string | null; designation: string | null; phone: string | null; status: string; blocked: boolean }
+const TEAM_STATUS: Record<string, [string, string]> = {
+  pending: ['To do', 'bg-slate-100 text-slate-600'], in_progress: ['Doing', 'bg-blue-50 text-blue-700'], review: ['Review', 'bg-violet-50 text-violet-700'],
+  completed: ['Done', 'bg-green-50 text-green-700'], cancelled: ['Cancelled', 'bg-slate-50 text-slate-400'],
+}
+function TeamList({ team, meId }: { team: TeamMember[]; meId?: string }) {
+  return (
+    <ul className="space-y-1">
+      {team.map(m => {
+        const [label, cls] = TEAM_STATUS[m.status] ?? [m.status, 'bg-slate-100 text-slate-600']
+        return (
+          <li key={m.task_id} className="flex items-center gap-2 text-xs flex-wrap">
+            <span className="font-medium text-slate-800">{m.full_name ?? 'Not given to anyone'}{m.assigned_to === meId ? ' (you)' : ''}</span>
+            {m.designation && <span className="text-slate-400">· {m.designation}</span>}
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${cls}`}>{label}{m.blocked ? ' · blocked' : ''}</span>
+            {m.phone && m.assigned_to !== meId && <a href={`tel:${m.phone.replace(/\s+/g, '')}`} onClick={e => e.stopPropagation()} className="text-green-700 hover:underline">📞 {m.phone}</a>}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 const STATUS_OPTIONS = ['pending', 'in_progress', 'completed', 'review', 'cancelled']
 
-function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, others }: {
+function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, team, meId }: {
   task: Task
   onUpdate: (id: string, status: string, notes?: string) => void
   canEdit: boolean
@@ -65,7 +90,8 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
   picking?: boolean                 // CEO choosing several tasks to delete
   picked?: boolean
   onPick?: () => void
-  others?: string[]                 // the other people who got a copy of this task
+  team?: TeamMember[]               // everyone who got a copy of this task (task_team_v1.sql)
+  meId?: string
 }) {
   const [expanded, setExpanded] = useState(false)
   const [notes,    setNotes]    = useState(task.completion_notes ?? '')
@@ -108,11 +134,14 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
               <span className={`inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-full border ${PRIORITY_COLORS[task.priority] ?? 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                 {task.priority.toUpperCase()}
               </span>
-              {others && others.length > 0 && (
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-100" title={`Also given to: ${others.join(', ')}`}>+{others.length} other{others.length > 1 ? 's' : ''}</span>
+              {team && team.length > 1 && (
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-100" title={`Team: ${team.map(m => m.full_name ?? '—').join(', ')}`}>👥 Team of {team.length}</span>
               )}
               {task.projects && (
                 <span className="text-xs text-slate-400 truncate">{task.projects.name}</span>
+              )}
+              {team && team.length > 1 && (
+                <span className="text-xs text-violet-700 truncate">with {team.filter(m => m.task_id !== task.id).map(m => (m.full_name ?? '—').split(' ')[0]).join(', ')}</span>
               )}
               {task.due_date && (
                 <span className="text-xs text-slate-400">
@@ -139,8 +168,11 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
           {task.description && (
             <p className="text-sm text-slate-600">{task.description}</p>
           )}
-          {others && others.length > 0 && (
-            <p className="text-xs text-slate-500">Also given to: {others.join(', ')}</p>
+          {team && team.length > 1 && (
+            <div className="bg-violet-50/50 border border-violet-100 rounded-lg px-3 py-2">
+              <p className="text-xs font-semibold text-violet-800 mb-1">👥 Your team for this task{task.due_date ? ` on ${format(new Date(task.due_date + 'T00:00:00'), 'dd MMM')}` : ''}</p>
+              <TeamList team={team} meId={meId} />
+            </div>
           )}
           {(task.assigner || task.assignee) && (
             <p className="text-xs text-slate-400">{task.assignee ? `Assigned to: ${task.assignee.full_name}` : ''}{task.assignee && task.assigner ? ' · ' : ''}{task.assigner ? `Assigned by: ${task.assigner.full_name}` : ''}</p>
@@ -238,6 +270,19 @@ export default function TasksPage() {
   const pickable = employees.filter(e => !pickSearch.trim() || e.full_name.toLowerCase().includes(pickSearch.trim().toLowerCase()))
   const [notice,   setNotice]   = useState('')
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 4500); return () => clearTimeout(t) }, [notice])
+
+  // Teams on group tasks; reloaded whenever the task list changes
+  const [teams, setTeams] = useState<Map<string, TeamMember[]>>(new Map())
+  useEffect(() => {
+    if (!tasks.some(t => t.group_id)) { setTeams(new Map()); return }
+    supabase.rpc('task_team').then(({ data, error }) => {
+      if (error) return   // before task_team_v1.sql
+      const m = new Map<string, TeamMember[]>()
+      for (const r of (data ?? []) as TeamMember[]) m.set(r.group_id, [...(m.get(r.group_id) ?? []), r])
+      setTeams(m)
+    })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tasks])
 
   const loadTasks = useCallback(async (uid: string, role: string) => {
     let q = supabase.from('tasks').select(
@@ -618,6 +663,12 @@ ${open ? `${open} person${open > 1 ? 's' : ''} will be told their task was remov
                   </div>
                   {profile?.role === 'employee' && (profile.allocation_level === 'project' || profile.allocation_level === 'bdm') && (
                     <p className="px-3 pb-2 text-[11px] text-slate-400">Someone missing? Ask the CEO to tick &quot;{profile.allocation_level === 'project' ? 'PM' : 'BDM'}&apos;s team&quot; for them.</p>)}
+                  {assignees.length > 1 && (
+                    <p className={`px-3 pb-2 text-[11px] ${newTask.due_date ? 'text-violet-700' : 'text-amber-700'}`}>
+                      {newTask.due_date
+                        ? `👥 They will work as a team on ${format(new Date(newTask.due_date + 'T00:00:00'), 'dd MMM')}: each is told who the others are and sees them under "Your team today".`
+                        : '👥 Pick the day (date box below) so the team sees each other under "Your team today" on that day.'}
+                    </p>)}
                 </div>
                 <select value={newTask.project_id} onChange={e => setNewTask(p => ({ ...p, project_id: e.target.value }))}
                   className="px-4 py-2.5 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500">
@@ -649,6 +700,25 @@ ${open ? `${open} person${open > 1 ? 's' : ''} will be told their task was remov
           </div>
         )}
 
+        {/* Your team today: group tasks of mine that fall on today (task_team_v1.sql) */}
+        {(() => {
+          const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)
+          const mine = tasks.filter(t => t.group_id && t.assigned_to === profile?.id && t.due_date === today && !['completed', 'cancelled'].includes(t.status))
+          if (!mine.length) return null
+          return (
+            <div className="bg-violet-50 border border-violet-200 rounded-xl p-4 space-y-3">
+              <p className="text-sm font-semibold text-violet-900">👥 Your team today · {format(new Date(today + 'T00:00:00'), 'EEE dd MMM')}</p>
+              {mine.map(t => (
+                <div key={t.id} className="bg-white rounded-lg border border-violet-100 px-3 py-2">
+                  <p className="text-sm font-semibold text-slate-800">{t.title}{t.projects?.name ? <span className="font-normal text-slate-500"> · {t.projects.name}</span> : null}</p>
+                  {t.assigner && <p className="text-[11px] text-slate-400 mb-1">Given by {t.assigner.full_name}</p>}
+                  <TeamList team={teams.get(t.group_id!) ?? []} meId={profile?.id} />
+                </div>
+              ))}
+            </div>
+          )
+        })()}
+
         {notice && <p role="status" className="text-sm bg-slate-800 text-white rounded-lg px-4 py-2">{notice}</p>}
 
         {view === 'board' && qwork.length > 0 && kind !== 'tasks' && (
@@ -658,7 +728,8 @@ ${open ? `${open} person${open > 1 ? 's' : ''} will be told their task was remov
           <TaskBoard tasks={tasks.filter(t => whose === 'mine' ? t.assigned_to === profile?.id : whose === 'given' ? t.assigned_by === profile?.id : true)}
             meId={profile?.id} fullManager={fullManager} wip={kanban.wip} agingDays={kanban.aging}
             onMove={(t, s) => moveCard(t as Task, s)} onBlock={(t, b, r) => blockCard(t as Task, b, r)}
-            onDelete={isCeo ? t => handleDeleteTask(t as Task) : undefined} />
+            onDelete={isCeo ? t => handleDeleteTask(t as Task) : undefined}
+            teamOf={t => { const g = (t as Task).group_id; return g ? (teams.get(g) ?? []).filter(m => m.task_id !== t.id).map(m => m.full_name ?? '—') : undefined }} />
         )}
 
         {view === 'flow' && isManager && (
@@ -682,7 +753,8 @@ ${open ? `${open} person${open > 1 ? 's' : ''} will be told their task was remov
               picking={isCeo && picking}
               picked={picked.has(task.id)}
               onPick={() => togglePick(task.id)}
-              others={task.group_id ? tasks.filter(t => t.group_id === task.group_id && t.id !== task.id).map(t => t.assignee?.full_name ?? 'not given') : undefined}
+              team={task.group_id ? (teams.get(task.group_id) ?? tasks.filter(t => t.group_id === task.group_id).map(t => ({ group_id: t.group_id!, task_id: t.id, title: t.title, due_date: t.due_date, assigned_to: t.assigned_to ?? null, full_name: t.assignee?.full_name ?? null, designation: null, phone: null, status: t.status, blocked: !!t.blocked }))) : undefined}
+              meId={profile?.id}
             />
           ))}
         </div>

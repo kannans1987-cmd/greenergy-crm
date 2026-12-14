@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import Header from '@/components/staff/Header'
 import { format } from 'date-fns'
-import { User, Phone, Briefcase, Calendar, Shield, CheckCircle, AlertTriangle, Camera } from 'lucide-react'
+import { User, Phone, Briefcase, Calendar, Shield, CheckCircle, AlertTriangle, Camera, Cake } from 'lucide-react'
 import Avatar from '@/components/staff/Avatar'
 import { setStaffPhoto, removeStaffPhoto, announceMyPhoto } from '@/lib/staff-photo'
 
@@ -41,6 +41,13 @@ export default function ProfilePage() {
   const [saveMsg,    setSaveMsg]    = useState('')
   const [saveLoading,setSaveLoading]= useState(false)
 
+  // Date of birth (birthday_v1.sql): co-workers see only the day and month
+  const [dob,      setDob]      = useState<string | null>(null)
+  const [dobEdit,  setDobEdit]  = useState('')
+  const [dobOpen,  setDobOpen]  = useState(false)
+  const [dobMsg,   setDobMsg]   = useState('')
+  const [dobBusy,  setDobBusy]  = useState(false)
+
   useEffect(() => {
     const load = async () => {
       const { data: { user } } = await supabase.auth.getUser()
@@ -53,6 +60,9 @@ export default function ProfilePage() {
         setProfile(data as Profile)
         setEditPhone((data as Profile).phone ?? '')
       }
+      const { data: b } = await supabase.from('staff_birthdays').select('date_of_birth').eq('employee_id', user.id).maybeSingle()
+      const d = (b as { date_of_birth: string } | null)?.date_of_birth ?? null
+      setDob(d); setDobEdit(d ?? '')
       setLoading(false)
     }
     load()
@@ -92,6 +102,15 @@ export default function ProfilePage() {
       setEditing(false)
     }
     setSaveLoading(false)
+  }
+
+  const handleSaveDob = async () => {
+    if (!profile) return
+    setDobBusy(true); setDobMsg('')
+    const { error } = await supabase.rpc('set_birthday', { p_employee: profile.id, p_dob: dobEdit || null })
+    if (error) setDobMsg('❌ ' + (error.message.includes('set_birthday') ? 'Birthdays are not switched on yet. Please ask the CEO.' : error.message))
+    else { setDob(dobEdit || null); setDobOpen(false); setDobMsg(dobEdit ? '✅ Saved. Your team will be reminded on your birthday.' : 'Removed') }
+    setDobBusy(false)
   }
 
   const handleChangePassword = async (e: React.FormEvent) => {
@@ -234,6 +253,31 @@ export default function ProfilePage() {
                   <CheckCircle size={12} /> {saveMsg}
                 </p>
               )}
+            </div>
+            <div>
+              <div className="flex items-center justify-between">
+                <label className="text-xs text-slate-500 flex items-center gap-1"><Cake size={12} /> Date of Birth</label>
+                {!dobOpen && (
+                  <button onClick={() => { setDobOpen(true); setDobEdit(dob ?? '') }} className="text-xs text-green-600 hover:text-green-700 font-semibold">
+                    {dob ? 'Change' : 'Add'}
+                  </button>)}
+              </div>
+              {dobOpen ? (
+                <div className="mt-1 flex flex-wrap gap-2">
+                  <input type="date" value={dobEdit} onChange={e => setDobEdit(e.target.value)} max={format(new Date(), 'yyyy-MM-dd')}
+                    aria-label="Date of birth"
+                    className="flex-1 min-w-[10rem] px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                  <button onClick={handleSaveDob} disabled={dobBusy}
+                    className="px-4 py-2 bg-green-600 text-white text-xs rounded-lg hover:bg-green-700 transition disabled:opacity-50">
+                    {dobBusy ? 'Saving…' : 'Save'}
+                  </button>
+                  <button onClick={() => setDobOpen(false)} className="px-3 py-2 text-xs text-slate-500 hover:bg-slate-100 rounded-lg transition">Cancel</button>
+                </div>
+              ) : (
+                <p className="text-sm text-slate-800 mt-0.5">{dob ? format(new Date(dob + 'T00:00:00'), 'dd MMMM yyyy') : '—'}</p>
+              )}
+              <p className="text-xs text-slate-400">Your co-workers see only the day and month, never the year.</p>
+              {dobMsg && <p className="text-xs text-slate-700 mt-1">{dobMsg}</p>}
             </div>
           </div>
         </div>

@@ -46,6 +46,9 @@ const leaveWhat = (l: LeaveRow) => {
   return `${kind}${l.duration === 'half' ? ` (half day, ${l.half_session === 'first' ? 'morning' : 'afternoon'})` : ''} ${d}`
 }
 
+// Birthdays (birthday_v1.sql): turning is only filled in for the CEO and the person themselves
+interface Birthday { employee_id: string; full_name: string; designation: string | null; avatar_url: string | null; birthday: string; days_away: number; turning: number | null }
+
 interface JobCard {
   id: string
   job_card_number: string
@@ -117,6 +120,8 @@ export default function EmployeeDashboard() {
   const [leaveRole,   setLeaveRole]   = useState<'ceo' | 'sr' | null>(null)
   const [leaveRows,   setLeaveRows]   = useState<LeaveRow[]>([])
   const [loading,     setLoading]     = useState(true)
+  const [birthdays,   setBirthdays]   = useState<Birthday[]>([])
+  const [noDob,       setNoDob]       = useState(false)   // ask me to add my date of birth
 
   const today = format(new Date(), 'yyyy-MM-dd')
 
@@ -145,6 +150,14 @@ export default function EmployeeDashboard() {
           .gte('date', format(new Date(), 'yyyy-MM-01')),
       ])
 
+      if (prof) {
+        // Birthdays: send today's alerts (each goes once), then list them. CEO looks 30 days ahead, staff 7.
+        const ceo = (prof as { role?: string }).role === 'admin'
+        supabase.rpc('birthday_alerts').then(() => {}, () => {})
+        supabase.rpc('upcoming_birthdays', { p_days: ceo ? 30 : 7 }).then(({ data, error }) => { if (!error) setBirthdays((data as Birthday[] | null) ?? []) })
+        supabase.from('staff_birthdays').select('employee_id').eq('employee_id', user.id).maybeSingle()
+          .then(({ data, error }) => setNoDob(!error && !data))
+      }
       if (prof)        { setProfile(prof as unknown as { full_name: string }); setIsCeo((prof as { role?: string }).role === 'admin')
         const mgr = ['admin', 'task_manager'].includes((prof as { role?: string }).role ?? '')
         setIsMgr(mgr)
@@ -236,6 +249,8 @@ export default function EmployeeDashboard() {
             )}
           </div>
         </div>
+
+        <BirthdayPanel rows={birthdays} meId={userId} isCeo={isCeo} noDob={noDob} />
 
         {saOpen > 0 && (
           <Link href="/staff/admin/super-activity" className="block rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900 hover:bg-indigo-100">
@@ -456,6 +471,62 @@ function LeaveTracker({ role, rows, today }: { role: 'ceo' | 'sr'; rows: LeaveRo
       )}
       {todayOff.length > 0 && (
         <p className="text-xs text-slate-600"><b>Today:</b> {todayOff.map(l => `${l.employee?.full_name} (${l.type === 'permission' ? `permission ${t12(l.perm_from)}–${t12(l.perm_to)}` : l.duration === 'half' ? 'half day' : 'leave'})`).join(', ')}</p>
+      )}
+    </div>
+  )
+}
+
+// Birthdays today (everyone), coming up (CEO: 30 days with age, staff: 7 days), and my own
+function BirthdayPanel({ rows, meId, isCeo, noDob }: { rows: Birthday[]; meId: string | null; isCeo: boolean; noDob: boolean }) {
+  const mine = rows.find(r => r.employee_id === meId && r.days_away === 0)
+  const today = rows.filter(r => r.days_away === 0 && r.employee_id !== meId)
+  const soon = rows.filter(r => r.days_away > 0)
+  const first = (n: string) => n.split(' ')[0]
+  if (!mine && !today.length && !soon.length && !noDob) return null
+  const when = (r: Birthday) => r.days_away === 1 ? 'Tomorrow' : `${format(new Date(r.birthday + 'T00:00:00'), 'EEE dd MMM')} · in ${r.days_away} days`
+  return (
+    <div className="space-y-3">
+      {mine && (
+        <div className="rounded-2xl p-5 bg-gradient-to-r from-pink-500 to-amber-400 text-white shadow-sm">
+          <p className="text-xl font-bold">🎉 Happy birthday, {first(mine.full_name)}! 🎂</p>
+          <p className="text-sm text-white/90 mt-1">Wishing you a wonderful year ahead, from all of us at Greenergy.</p>
+        </div>
+      )}
+      {today.length > 0 && (
+        <div className="rounded-xl border border-pink-200 bg-pink-50 p-4">
+          <p className="text-sm font-semibold text-pink-900 mb-3">🎂 Birthday today. Wish them!</p>
+          <div className="flex flex-wrap gap-4">
+            {today.map(r => (
+              <div key={r.employee_id} className="flex items-center gap-3">
+                <Avatar name={r.full_name} url={r.avatar_url} size={48} />
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">{r.full_name}</p>
+                  <p className="text-xs text-slate-500">{r.designation ?? 'Greenergy team'}{isCeo && r.turning ? ` · turns ${r.turning}` : ''}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {soon.length > 0 && (
+        <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-4">
+          <p className="text-sm font-semibold text-slate-900 mb-2">🎈 Coming up {isCeo ? '(next 30 days)' : 'this week'}</p>
+          <ul className="divide-y divide-slate-50">
+            {soon.map(r => (
+              <li key={r.employee_id} className="py-2 flex items-center gap-3">
+                <Avatar name={r.full_name} url={r.avatar_url} size={32} />
+                <span className="text-sm text-slate-800 min-w-0 flex-1 truncate">
+                  <b>{r.full_name}</b>{r.designation ? <span className="text-slate-500"> · {r.designation}</span> : null}
+                  {isCeo && r.turning ? <span className="text-slate-500"> · turns {r.turning}</span> : null}
+                </span>
+                <span className={`text-xs font-semibold whitespace-nowrap ${r.days_away <= 3 ? 'text-pink-700' : 'text-slate-500'}`}>{when(r)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {noDob && !isCeo && (
+        <Link href="/staff/profile" className="block text-xs text-slate-500 hover:text-green-700">🎂 Add your date of birth in My Profile so the team can wish you →</Link>
       )}
     </div>
   )

@@ -63,6 +63,7 @@ export default function UserManagementPage() {
   const [access,    setAccess]   = useState<{ emp: Employee; email: string; busy: boolean; link?: string; emailed?: boolean; sentTo?: string; error?: string } | null>(null)
 
   const [meId,      setMeId]     = useState<string | null>(null)
+  const [dobs,      setDobs]     = useState<Map<string, string>>(new Map())
   const [toDelete,  setToDelete] = useState<Employee | null>(null)
   const [deleting,  setDeleting] = useState(false)
 
@@ -108,6 +109,9 @@ export default function UserManagementPage() {
     ])
     if (regs) setPending(regs as Registration[])
     if (emps) setEmployees(emps as Employee[])
+    // Dates of birth (birthday_v1.sql); the CEO sees everyone's
+    supabase.from('staff_birthdays').select('employee_id,date_of_birth').then(({ data }) =>
+      setDobs(new Map(((data as { employee_id: string; date_of_birth: string }[] | null) ?? []).map(b => [b.employee_id, b.date_of_birth]))))
     setLoading(false)
   }, [])
 
@@ -200,6 +204,14 @@ export default function UserManagementPage() {
   }
 
   // Super Admin signed in: the CEO's (and other Super Admins') rows are read only, and CEO / Super Admin cannot be given
+  // CEO: set or clear anyone's date of birth
+  const handleDob = async (emp: Employee, value: string) => {
+    const { error } = await supabase.rpc('set_birthday', { p_employee: emp.id, p_dob: value || null })
+    if (error) { showToast('❌ ' + (error.message.includes('set_birthday') ? 'Run the birthday SQL in Supabase first.' : error.message)); return }
+    setDobs(prev => { const m = new Map(prev); if (value) m.set(emp.id, value); else m.delete(emp.id); return m })
+    showToast(value ? `🎂 Date of birth saved for ${emp.full_name}` : `Date of birth removed for ${emp.full_name}`)
+  }
+
   const meSuper = !!employees.find(e => e.id === meId)?.super_admin
   const lockedRow = (emp: Employee) => meSuper && emp.role === 'admin' && emp.id !== meId
 
@@ -464,6 +476,12 @@ ${a.link}`
                           <div>
                             <p className="font-semibold text-slate-900 whitespace-nowrap">{emp.full_name}</p>
                             {emp.role === 'admin' && <p className={`text-[10px] font-semibold ${emp.super_admin ? 'text-indigo-600' : 'text-purple-600'}`}>{emp.super_admin ? 'SUPER ADMIN' : 'CEO'}</p>}
+                            <label className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500" title="Date of birth: everyone is reminded on the day, you get an advance alert. Co-workers never see the year.">
+                              🎂
+                              <input type="date" key={dobs.get(emp.id) ?? 'none'} defaultValue={dobs.get(emp.id) ?? ''} disabled={lockedRow(emp)}
+                                onBlur={e => { if (e.target.value !== (dobs.get(emp.id) ?? '')) handleDob(emp, e.target.value) }} aria-label={`Date of birth of ${emp.full_name}`}
+                                className="text-[11px] bg-transparent border border-slate-200 rounded px-1 py-0.5 text-slate-700 disabled:border-transparent" />
+                            </label>
                             {emp.avatar_url && !lockedRow(emp) && <button onClick={() => handleRemovePhoto(emp)} className="text-[11px] text-slate-400 hover:text-red-600">Remove photo</button>}
                           </div>
                         </div>

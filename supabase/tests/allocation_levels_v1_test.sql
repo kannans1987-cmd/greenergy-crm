@@ -15,7 +15,7 @@ create or replace function pg_temp.act(u text) returns void language sql as $$
 $$;
 grant execute on all functions in schema pg_temp to authenticated, anon;
 
--- e01 CEO · e02 Sr (Kalyana) · e03 Jr (Deviga) · e04 staff · e05 technician
+-- e01 CEO · e02 Sr (Kumar) · e03 Jr (Asha) · e04 staff · e05 technician
 insert into auth.users (id, email, invited_at, raw_user_meta_data) values
  ('00000000-0000-0000-0000-0000000a1e01', 'al-ceo@gss.test',  now(), '{"full_name":"AL CEO"}'),
  ('00000000-0000-0000-0000-0000000a1e02', 'al-sr@gss.test',   now(), '{"full_name":"AL Senior"}'),

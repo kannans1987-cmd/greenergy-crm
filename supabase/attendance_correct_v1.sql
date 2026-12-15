@@ -1,7 +1,7 @@
 -- ═══════════════════════════════════════════════════════════════
 -- attendance_correct_v1.sql
 -- The CEO corrects a clock-in / clock-out time (4 Dec 2026), also one that was already set by hand
--- ("Set time") or by the phone. Example: Deviga's clock-out was entered wrongly.
+-- ("Set time") or by the phone. Example: Asha's clock-out was entered wrongly.
 --   · correct_attendance(session, clock-in, clock-out, reason): CEO only (role admin).
 --   · Changing a time that was already there needs a reason. Filling a missing clock-out does not.
 --   · Checks: clock-out after clock-in, not in the future, a session of at most 20 hours, the clock-in

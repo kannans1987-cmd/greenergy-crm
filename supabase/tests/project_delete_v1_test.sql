@@ -25,7 +25,7 @@ update profiles set role = 'task_manager' where email = 'pd-mgr@gss.test';
 
 -- A test project with a team member (→ field job card), a task and an attendance day
 insert into projects (id, name, customer_name, status) values
- ('60000000-0000-0000-0000-0000000000e1', 'selvam', 'fdshfo', 'planning'),
+ ('60000000-0000-0000-0000-0000000000e1', 'ravi', 'fdshfo', 'planning'),
  ('60000000-0000-0000-0000-0000000000e2', 'real job', 'Real customer', 'in_progress');
 insert into project_employees (project_id, employee_id) values ('60000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000d0c03');
 insert into tasks (title, project_id, assigned_to) values ('Check roof', '60000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000d0c03');
@@ -56,7 +56,7 @@ select pg_temp.ok(not exists (select 1 from job_cards where project_id = '600000
   and not exists (select 1 from project_employees where project_id = '60000000-0000-0000-0000-0000000000e1'), 'team and field job cards removed');
 select pg_temp.ok((select project_id is null from tasks where title = 'Check roof'), 'task kept, link cleared');
 select pg_temp.ok((select count(*) = 1 from attendance where employee_id = '00000000-0000-0000-0000-0000000d0c03' and project_id is null), 'attendance kept, link cleared');
-select pg_temp.ok((select metadata->'project'->>'name' = 'selvam' and metadata->>'reason' = 'Test entry from March'
+select pg_temp.ok((select metadata->'project'->>'name' = 'ravi' and metadata->>'reason' = 'Test entry from March'
   and jsonb_array_length(metadata->'field_job_cards') = 1 from audit_log where action_type = 'project_deleted'), 'snapshot and reason in the audit log');
 select pg_temp.ok(exists (select 1 from projects where id = '60000000-0000-0000-0000-0000000000e2'), 'job card project untouched');
 

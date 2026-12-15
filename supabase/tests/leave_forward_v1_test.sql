@@ -20,12 +20,12 @@ create or replace function pg_temp.n(u text, t text) returns int language sql as
 
 update business_settings set data = data || '{"week_off": [], "permissions_per_month": 0}' where key = 'leave';
 
--- f01 CEO · f02 Sr Admin Manager (Kalyanaraman) · f03 staff · f04 staff
+-- f01 CEO · f02 Sr Admin Manager (Kumar) · f03 staff · f04 staff
 insert into auth.users (id, email, invited_at, raw_user_meta_data) values
  ('00000000-0000-0000-0000-0000000f0e01', 'lf-ceo@gss.test', now(), '{"full_name":"LF CEO"}'),
- ('00000000-0000-0000-0000-0000000f0e02', 'lf-sr@gss.test',  now(), '{"full_name":"LF Kalyanaraman"}'),
- ('00000000-0000-0000-0000-0000000f0e03', 'lf-a@gss.test',   now(), '{"full_name":"LF Deviga"}'),
- ('00000000-0000-0000-0000-0000000f0e04', 'lf-b@gss.test',   now(), '{"full_name":"LF Selvam"}');
+ ('00000000-0000-0000-0000-0000000f0e02', 'lf-sr@gss.test',  now(), '{"full_name":"LF Kumar"}'),
+ ('00000000-0000-0000-0000-0000000f0e03', 'lf-a@gss.test',   now(), '{"full_name":"LF Asha"}'),
+ ('00000000-0000-0000-0000-0000000f0e04', 'lf-b@gss.test',   now(), '{"full_name":"LF Ravi"}');
 update profiles set status = 'active', created_at = now() - interval '60 days' where email like 'lf-%@gss.test';
 update profiles set role = 'admin' where email = 'lf-ceo@gss.test';
 update profiles set allocation_level = 'senior' where email = 'lf-sr@gss.test';
@@ -48,7 +48,7 @@ commit;
 select pg_temp.ok((select count(*) = 2 from leaves where employee_id = '00000000-0000-0000-0000-0000000f0e03' and status = 'sr_approved' and sr_by = '00000000-0000-0000-0000-0000000f0e02'), 'both forwarded');
 select pg_temp.ok(pg_temp.n('00000000-0000-0000-0000-0000000f0e01', 'Permission for your final approval') = 1
               and pg_temp.n('00000000-0000-0000-0000-0000000f0e01', 'Leave for your final approval') = 1, 'CEO asked for the final approval');
-select pg_temp.ok((select message like '%forwarded by LF Kalyanaraman (OK, work covered)%' from notifications
+select pg_temp.ok((select message like '%forwarded by LF Kumar (OK, work covered)%' from notifications
                     where user_id = '00000000-0000-0000-0000-0000000f0e01' and title = 'Permission for your final approval'), 'CEO sees who forwarded it');
 select pg_temp.ok(pg_temp.n('00000000-0000-0000-0000-0000000f0e03', '% forwarded to the CEO') = 2, 'staff told it is with the CEO');
 
@@ -57,9 +57,9 @@ begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000
 update leaves set status = 'approved' where type = 'permission' and employee_id = '00000000-0000-0000-0000-0000000f0e03';
 update leaves set status = 'rejected', ceo_note = 'Site commissioning that week' where type = 'casual' and employee_id = '00000000-0000-0000-0000-0000000f0e03';
 commit;
-select pg_temp.ok(pg_temp.n('00000000-0000-0000-0000-0000000f0e02', 'CEO approved: LF Deviga''s permission') = 1, 'Sr told: approved');
+select pg_temp.ok(pg_temp.n('00000000-0000-0000-0000-0000000f0e02', 'CEO approved: LF Asha''s permission') = 1, 'Sr told: approved');
 select pg_temp.ok((select message like '%CEO: Site commissioning that week' from notifications
-                    where user_id = '00000000-0000-0000-0000-0000000f0e02' and title = 'CEO rejected: LF Deviga''s leave'), 'Sr told: rejected, with the reason');
+                    where user_id = '00000000-0000-0000-0000-0000000f0e02' and title = 'CEO rejected: LF Asha''s leave'), 'Sr told: rejected, with the reason');
 select pg_temp.ok(pg_temp.n('00000000-0000-0000-0000-0000000f0e03', 'Leave rejected by the CEO') = 1, 'staff told');
 
 -- CEO approves a permission straight away (same-day) → Sr still told
@@ -71,7 +71,7 @@ begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000
 update leaves set status = 'approved' where type = 'permission' and employee_id = '00000000-0000-0000-0000-0000000f0e04';
 select pg_temp.fails($$update leaves set status = 'approved' where type = 'casual' and employee_id = '00000000-0000-0000-0000-0000000f0e04'$$, 'CEO approves a leave before the Sr');
 commit;
-select pg_temp.ok(pg_temp.n('00000000-0000-0000-0000-0000000f0e02', 'CEO approved: LF Selvam''s permission') = 1, 'Sr told about a direct CEO approval');
+select pg_temp.ok(pg_temp.n('00000000-0000-0000-0000-0000000f0e02', 'CEO approved: LF Ravi''s permission') = 1, 'Sr told about a direct CEO approval');
 
 -- Withdrawn while with the Sr → Sr told
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000f0e04');
@@ -89,7 +89,7 @@ begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000
 update leaves set status = 'approved' where employee_id = '00000000-0000-0000-0000-0000000f0e02';
 commit;
 select pg_temp.ok(pg_temp.n('00000000-0000-0000-0000-0000000f0e02', 'Permission approved by the CEO') = 1
-              and pg_temp.n('00000000-0000-0000-0000-0000000f0e02', 'CEO approved: LF Kalyanaraman%') = 0, 'told once, as the applicant');
+              and pg_temp.n('00000000-0000-0000-0000-0000000f0e02', 'CEO approved: LF Kumar%') = 0, 'told once, as the applicant');
 
 -- He can follow team leave and attendance
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000f0e02');

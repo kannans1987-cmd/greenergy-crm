@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
       throw error
     }
 
-    // TODO: Send notification email to admin (kannan.s1987@gmail.com) via SMTP/Resend
+    // TODO: Send notification email to admin (<the CEO's email>) via SMTP/Resend
 
     return NextResponse.json({ message: 'Registration submitted. You will receive an email once approved.' })
   } catch (err: unknown) {

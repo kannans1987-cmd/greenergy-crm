@@ -14,7 +14,7 @@ grant execute on all functions in schema pg_temp to authenticated, anon;
 
 -- People
 insert into auth.users (id, email, invited_at, raw_user_meta_data) values
- ('00000000-0000-0000-0000-0000000000c1', 'ceo@gss.test',     now(), '{"full_name":"Kannan CEO"}'),
+ ('00000000-0000-0000-0000-0000000000c1', 'ceo@gss.test',     now(), '{"full_name":"Test CEO"}'),
  ('00000000-0000-0000-0000-0000000000a1', 'manager@gss.test', now(), '{"full_name":"Priya Manager"}'),
  ('00000000-0000-0000-0000-0000000000b1', 'sales@gss.test',   now(), '{"full_name":"Ravi Sales"}'),
  ('00000000-0000-0000-0000-0000000000b2', 'sales2@gss.test',  now(), '{"full_name":"Other Sales"}'),
@@ -36,7 +36,7 @@ grant execute on function pg_temp.act(text) to authenticated;
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000000b1');
 insert into quotation_requests (id, customer_name, mobile, consumer_type, solar_type, region, status, assigned_sales_id,
                                 follow_up_manager_id, admin_capacity_kw, admin_total_cost, central_subsidy, state_subsidy)
-values ('10000000-0000-0000-0000-000000000001', 'Selvam', '9876543210', 'domestic', 'ongrid', 'puducherry', 'drafted',
+values ('10000000-0000-0000-0000-000000000001', 'Ravi', '9876543210', 'domestic', 'ongrid', 'puducherry', 'drafted',
         '00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000a1', 3, 210000, 78000, 30000);
 select pg_temp.ok((select assigned_sales_id = '00000000-0000-0000-0000-0000000000b1' and created_by = '00000000-0000-0000-0000-0000000000b1'
                      from quotation_requests where id = '10000000-0000-0000-0000-000000000001'), 'sales quotation is assigned to its author');
@@ -60,7 +60,7 @@ select pg_temp.ok((select count(*) = 1 from notifications n join profiles p on p
 -- ── CEO approves ──
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000000c1');
 update quotation_requests set status = 'approved', approved_by = '00000000-0000-0000-0000-0000000000b1' where id = '10000000-0000-0000-0000-000000000001';
-select pg_temp.ok((select approved_by = '00000000-0000-0000-0000-0000000000c1' and approved_by_name = 'Kannan CEO' and approved_at is not null
+select pg_temp.ok((select approved_by = '00000000-0000-0000-0000-0000000000c1' and approved_by_name = 'Test CEO' and approved_at is not null
                      from quotation_requests where id = '10000000-0000-0000-0000-000000000001'), 'approval stamped with the CEO, not the client value');
 commit;
 
@@ -85,7 +85,7 @@ select pg_temp.fails($$select convert_quotation_to_project('10000000-0000-0000-0
 commit;
 
 -- ── Customer accepts on the portal (server, no user) ──
-update quotation_requests set status = 'customer_accepted', accepted_via = 'portal', accepted_by_name = 'Selvam'
+update quotation_requests set status = 'customer_accepted', accepted_via = 'portal', accepted_by_name = 'Ravi'
  where portal_token = (select portal_token from quotation_requests where id = '10000000-0000-0000-0000-000000000001') and status = 'sent_to_customer';
 select pg_temp.ok((select customer_response_at is not null from quotation_requests where id = '10000000-0000-0000-0000-000000000001'), 'portal acceptance time recorded');
 

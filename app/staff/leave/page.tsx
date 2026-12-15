@@ -1,4 +1,5 @@
 'use client'
+import { appliedAt, shortNotice } from '@/lib/leave-notice'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
@@ -383,7 +384,12 @@ function LeaveCard({ l, me, rules, showName, decider, onAttach, onWithdraw, onCe
           <p className="text-sm font-semibold text-slate-900">{showName && l.employee ? `${l.employee.full_name} · ` : ''}{leaveTitle(l)}
             <span className={`ml-2 align-middle text-[10px] font-semibold px-2 py-0.5 rounded-full ${l.type === 'absence' ? 'bg-red-100 text-red-700' : cls}`}>{l.type === 'absence' ? 'Recorded' : s}</span></p>
           <p className="text-xs text-slate-500">{dmy(l.from_date)}{l.to_date !== l.from_date ? ` – ${dmy(l.to_date)}` : ''} · {perm ? `${t12(l.perm_from)} – ${t12(l.perm_to)}` : days === 0.5 ? '½ day' : `${days} day${days === 1 ? '' : 's'}`}
-            {l.notice_days != null && l.type !== 'absence' && <> · applied {l.notice_days} day{Math.abs(l.notice_days) === 1 ? '' : 's'} {l.notice_days >= 0 ? 'before' : 'after it started'}</>}</p>
+            {l.notice_days != null && l.type !== 'absence' && !perm && <> · applied {l.notice_days} day{Math.abs(l.notice_days) === 1 ? '' : 's'} {l.notice_days >= 0 ? 'before' : 'after it started'}</>}</p>
+          {l.type !== 'absence' && (
+            <p className="text-xs text-slate-600 mt-0.5 flex items-center gap-2 flex-wrap">
+              <span>🕒 Applied <b>{appliedAt(l.created_at)}</b></span>
+              {shortNotice(l) && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-100 text-red-700">⚡ Short notice: {shortNotice(l)}</span>}
+            </p>)}
         </div>
         {l.paid_days != null && !perm && <p className="text-xs text-right"><span className="text-green-700 font-semibold">{l.paid_days} paid</span>{' · '}<span className={Number(l.lop_days) > 0 ? 'text-red-600 font-semibold' : 'text-slate-500'}>{l.lop_days} loss of pay</span>
           {l.abrupt && <span className="block text-[10px] text-red-600">less than {rules.notice_days} days’ notice</span>}

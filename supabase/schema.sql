@@ -387,8 +387,8 @@ create policy "Manager approve"  on leaves for update using (is_manager());
 
 -- ═══════════════════════════════════════════════════════════════
 -- SEED: Insert admin profile placeholder (run AFTER creating
--- auth user via Supabase dashboard for kannan.s1987@gmail.com)
+-- auth user via Supabase dashboard for <the CEO's email>)
 -- ═══════════════════════════════════════════════════════════════
 -- NOTE: After creating the admin user in Supabase Auth dashboard,
 -- update their role to 'admin':
--- UPDATE profiles SET role = 'admin' WHERE email = 'kannan.s1987@gmail.com';
+-- UPDATE profiles SET role = 'admin' WHERE email = '<the CEO's email>';

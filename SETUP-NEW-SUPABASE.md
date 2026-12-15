@@ -107,6 +107,7 @@ Only the CEO can give or remove this access, and every change on the Price List 
 - **One task for several people (task_group_v1.sql)**: in Tasks → Assign Task, tick one or more people under **Assign to**. Each gets their own copy (own progress, alert and WIP count); the copies are linked so cards show "Also given to …". If anyone chosen is not allowed, no copies are made.
 - **Task teams (task_team_v1.sql)**: everyone on a task given to several people sees the whole team (name, designation, phone, progress) on their card and under **Your team today** on the task's date; the alert says the day and the team.
 - **Project Manager gives work to everyone (pm_everyone_v1.sql)**: same rule as a Jr Admin Manager, anyone active except a Sr Admin Manager (technicians, Jr Admin Managers, office assistants, other staff). The PM's team tick is no longer needed.
+- **Leave applied time (leave_applied_time_v1.sql)**: the request alert says when it was applied; a permission applied less than 2 hours before it starts is titled "⚡ Short notice". The Leave page and the dashboard show the applied time too.
 - **Birthdays (birthday_v1.sql)**: date of birth per staff member (My Profile, or the CEO in User Management). On the day everyone gets a bell alert and sees the birthday on the dashboard; the CEO gets an advance alert up to 3 days before and sees the next 30 days. Co-workers never see the year.
 - Prices come from the **Price List** page (supplier rates, all excluding GST; see step 1b). New quotations are priced from it automatically.
 

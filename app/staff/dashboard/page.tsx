@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import Header from '@/components/staff/Header'
 import Link from 'next/link'
 import Avatar from '@/components/staff/Avatar'
+import { appliedAt, shortNotice } from '@/lib/leave-notice'
 import { format } from 'date-fns'
 import {
   CheckSquare, MapPin, FileText, Clock,
@@ -455,7 +456,8 @@ function LeaveTracker({ role, rows, today }: { role: 'ceo' | 'sr'; rows: LeaveRo
         <div>
           <p className="text-xs font-semibold text-amber-700 mb-1.5">{role === 'ceo' ? 'Waiting for your approval' : 'Waiting for you to forward to the CEO'}</p>
           <ul className="space-y-1">{mine.slice(0, 5).map(l => (
-            <li key={l.id} className="text-sm text-slate-700"><b>{l.employee?.full_name}</b> · {leaveWhat(l)}{role === 'ceo' && l.status === 'pending' && <span className="text-xs text-slate-400"> (not forwarded yet)</span>}</li>))}</ul>
+            <li key={l.id} className="text-sm text-slate-700"><b>{l.employee?.full_name}</b> · {leaveWhat(l)}{role === 'ceo' && l.status === 'pending' && <span className="text-xs text-slate-400"> (not forwarded yet)</span>}
+              <span className="block text-xs text-slate-500">🕒 Applied {appliedAt(l.created_at)}{shortNotice(l) && <span className="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-red-100 text-red-700">⚡ Short notice: {shortNotice(l)}</span>}</span></li>))}</ul>
         </div>
       )}
       {decided.length > 0 && (

@@ -10,12 +10,12 @@ create or replace function pg_temp.act(u text) returns void language sql as $f$
 $f$;
 grant execute on all functions in schema pg_temp to authenticated, anon;
 
--- w01 CEO · w02 Sr Admin Manager · w03 Selvam · w04 Deviga
+-- w01 CEO · w02 Sr Admin Manager · w03 Ravi · w04 Asha
 insert into auth.users (id, email, invited_at, raw_user_meta_data) values
  ('00000000-0000-0000-0000-00000000aa01', 'qw-ceo@gss.test', now(), '{"full_name":"QW CEO"}'),
  ('00000000-0000-0000-0000-00000000aa02', 'qw-sr@gss.test',  now(), '{"full_name":"QW Senior"}'),
- ('00000000-0000-0000-0000-00000000aa03', 'qw-a@gss.test',   now(), '{"full_name":"QW Selvam"}'),
- ('00000000-0000-0000-0000-00000000aa04', 'qw-b@gss.test',   now(), '{"full_name":"QW Deviga"}');
+ ('00000000-0000-0000-0000-00000000aa03', 'qw-a@gss.test',   now(), '{"full_name":"QW Ravi"}'),
+ ('00000000-0000-0000-0000-00000000aa04', 'qw-b@gss.test',   now(), '{"full_name":"QW Asha"}');
 update profiles set status = 'active' where email like 'qw-%@gss.test';
 update profiles set role = 'admin' where email = 'qw-ceo@gss.test';
 update profiles set allocation_level = 'senior' where email = 'qw-sr@gss.test';
@@ -24,7 +24,7 @@ insert into quotation_requests (id, customer_name, mobile, status, source) value
  ('aa000000-0000-0000-0000-0000000000a1', 'Chandru', '9751112498', 'new', 'phone'),
  ('aa000000-0000-0000-0000-0000000000b1', 'Old job', '9000000001', 'project_created', 'phone');
 
--- The CEO gives the site visit to Selvam and the quotation to Deviga
+-- The CEO gives the site visit to Ravi and the quotation to Asha
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-00000000aa01');
 update quotation_requests set assigned_engineer_id = '00000000-0000-0000-0000-00000000aa03', assigned_sales_id = '00000000-0000-0000-0000-00000000aa04'
  where id = 'aa000000-0000-0000-0000-0000000000a1';
@@ -33,10 +33,10 @@ select pg_temp.ok((select engineer_given_by = '00000000-0000-0000-0000-00000000a
                       and sales_given_by = '00000000-0000-0000-0000-00000000aa01' and follow_up_given_by is null
                    from quotation_requests where id = 'aa000000-0000-0000-0000-0000000000a1'), 'CEO recorded as giver');
 
--- Selvam records the visit: who gave it does not change
+-- Ravi records the visit: who gave it does not change
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-00000000aa03');
 update quotation_requests set site_visit_notes = 'RCC roof, south facing' where id = 'aa000000-0000-0000-0000-0000000000a1';
-select pg_temp.ok((select count(*) = 1 from quotation_requests where id = 'aa000000-0000-0000-0000-0000000000a1'), 'Selvam sees his quotation work');
+select pg_temp.ok((select count(*) = 1 from quotation_requests where id = 'aa000000-0000-0000-0000-0000000000a1'), 'Ravi sees his quotation work');
 commit;
 select pg_temp.ok((select engineer_given_by = '00000000-0000-0000-0000-00000000aa01' and site_visit_notes like 'RCC%'
                    from quotation_requests where id = 'aa000000-0000-0000-0000-0000000000a1'), 'giver kept');

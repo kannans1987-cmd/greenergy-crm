@@ -24,10 +24,10 @@ grant execute on all functions in schema pg_temp to authenticated, anon;
 
 update business_settings set data = data || '{"week_off": []}' where key = 'leave';
 
--- a01 CEO · a02 Deviga · a03 field staff · a04 forgot to clock out · a05 Sr Admin Manager
+-- a01 CEO · a02 Asha · a03 field staff · a04 forgot to clock out · a05 Sr Admin Manager
 insert into auth.users (id, email, invited_at, raw_user_meta_data) values
  ('00000000-0000-0000-0000-0000000ac001', 'ac-ceo@gss.test', now(), '{"full_name":"AC CEO"}'),
- ('00000000-0000-0000-0000-0000000ac002', 'ac-a@gss.test',   now(), '{"full_name":"AC Deviga"}'),
+ ('00000000-0000-0000-0000-0000000ac002', 'ac-a@gss.test',   now(), '{"full_name":"AC Asha"}'),
  ('00000000-0000-0000-0000-0000000ac003', 'ac-b@gss.test',   now(), '{"full_name":"AC Field"}'),
  ('00000000-0000-0000-0000-0000000ac004', 'ac-c@gss.test',   now(), '{"full_name":"AC Forgot"}'),
  ('00000000-0000-0000-0000-0000000ac005', 'ac-sr@gss.test',  now(), '{"full_name":"AC Senior"}');
@@ -36,9 +36,9 @@ update profiles set role = 'admin' where email = 'ac-ceo@gss.test';
 update profiles set allocation_level = 'senior' where email = 'ac-sr@gss.test';
 
 insert into attendance (id, employee_id, work_type, date, clock_in_time, clock_out_time) values
- -- Deviga: the CEO typed 21:45 instead of 18:30 two days ago
+ -- Asha: the CEO typed 21:45 instead of 18:30 two days ago
  ('ac000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000ac002', 'site', pg_temp.d(-2), pg_temp.t(-2, '09:30'), pg_temp.t(-2, '21:45')),
- -- Deviga: clocked in late four days ago (11:00)
+ -- Asha: clocked in late four days ago (11:00)
  ('ac000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000ac002', 'site', pg_temp.d(-4), pg_temp.t(-4, '11:00'), pg_temp.t(-4, '18:00')),
  -- field staff: two sessions
  ('ac000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000ac003', 'site', pg_temp.d(-2), pg_temp.t(-2, '09:00'), pg_temp.t(-2, '12:00')),
@@ -73,11 +73,11 @@ commit;
 
 select pg_temp.ok((select total_hours = 9.00 and corrected_by = '00000000-0000-0000-0000-0000000ac001' and corrected_at is not null
                           and correction_note = 'Typed 21:45 by mistake, she left at 18:30'
-                   from attendance where id = 'ac000000-0000-0000-0000-000000000001'), 'Deviga: 9 h, with who and why');
+                   from attendance where id = 'ac000000-0000-0000-0000-000000000001'), 'Asha: 9 h, with who and why');
 select pg_temp.ok((select clock_in_time = pg_temp.t(-2, '09:30') from attendance where id = 'ac000000-0000-0000-0000-000000000001'), 'clock-in untouched');
 select pg_temp.ok((select message like 'Clock-out 09:45 PM → 06:30 PM · 9.00 h · Reason: Typed 21:45%' from notifications
                    where user_id = '00000000-0000-0000-0000-0000000ac002' and title = 'Your attendance on ' || to_char(pg_temp.d(-2), 'DD Mon') || ' was corrected by the CEO'),
-                  'Deviga told what changed');
+                  'Asha told what changed');
 select pg_temp.ok(exists (select 1 from audit_log where action_type = 'attendance_corrected' and target_id = 'ac000000-0000-0000-0000-000000000001'
                           and metadata ->> 'reason' like 'Typed 21:45%' and (metadata ->> 'old_out')::timestamptz = pg_temp.t(-2, '21:45')), 'audit keeps the old time');
 select pg_temp.ok((select total_hours = 8.75 and correction_note is null from attendance where id = 'ac000000-0000-0000-0000-000000000005'), 'forgotten clock-out filled');

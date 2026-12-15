@@ -23,7 +23,7 @@ update profiles set role = 'admin' where email = 'qp-ceo@gss.test';
 insert into quotation_requests (id, customer_name, mobile, status, source, assigned_sales_id) values
  ('d1000000-0000-0000-0000-0000000000a1', 'Mixed Home', '+91 90000 30001', 'drafted', 'phone', '00000000-0000-0000-0000-0000000d1e02');
 
--- The preparer (e.g. Deviga on her own quotation) sets a mixed system and a phase
+-- The preparer (e.g. Asha on her own quotation) sets a mixed system and a phase
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000d1e02');
 update quotation_requests set panel_type = 'Mixed', dcr_kw = 3, panel_brand_nondcr = 'ImportCo', inverter_phase = '3', system_phase = 3,
   panel_mix = '[{"type":"DCR","brand":"IndoSun","wp":540,"count":6,"kwp":3.24},{"type":"NonDCR","brand":"ImportCo","wp":580,"count":6,"kwp":3.48}]'

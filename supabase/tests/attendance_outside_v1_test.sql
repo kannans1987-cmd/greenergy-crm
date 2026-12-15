@@ -18,11 +18,11 @@ grant execute on all functions in schema pg_temp to authenticated, anon;
 
 insert into auth.users (id, email, invited_at, raw_user_meta_data) values
  ('00000000-0000-0000-0000-0000000a0d01', 'ao-ceo@gss.test',   now(), '{"full_name":"AO CEO"}'),
- ('00000000-0000-0000-0000-0000000a0d02', 'ao-selvam@gss.test', now(), '{"full_name":"AO Selvam"}'),
+ ('00000000-0000-0000-0000-0000000a0d02', 'ao-ravi@gss.test', now(), '{"full_name":"AO Ravi"}'),
  ('00000000-0000-0000-0000-0000000a0d03', 'ao-other@gss.test',  now(), '{"full_name":"AO Other"}');
 update profiles set status = 'active' where email like 'ao-%@gss.test';
 update profiles set role = 'admin' where email = 'ao-ceo@gss.test';
-update profiles set attendance_mode = 'field' where email = 'ao-selvam@gss.test';
+update profiles set attendance_mode = 'field' where email = 'ao-ravi@gss.test';
 insert into office_locations (name, lat, lng, radius_m) values ('Office', 11.9600, 79.8100, 150);
 insert into trusted_devices (id, employee_id, secret_hash, status) values
  ('a1000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000a0d02', _sha256_hex(repeat('4', 64)), 'approved'),

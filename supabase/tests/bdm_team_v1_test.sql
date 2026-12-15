@@ -15,12 +15,12 @@ create or replace function pg_temp.act(u text) returns void language sql as $f$
 $f$;
 grant execute on all functions in schema pg_temp to authenticated, anon;
 
--- t01 CEO · t02 BDM · t03 Office Assistant (Deviga) · t04 Jr Admin Manager (Selvam) · t05 Sr · t06 Accountant (not ticked) · t07 Sales Executive
+-- t01 CEO · t02 BDM · t03 Office Assistant (Asha) · t04 Jr Admin Manager (Ravi) · t05 Sr · t06 Accountant (not ticked) · t07 Sales Executive
 insert into auth.users (id, email, invited_at, raw_user_meta_data) values
  ('00000000-0000-0000-0000-0000000b7001', 'bt-ceo@gss.test',  now(), '{"full_name":"BT CEO"}'),
  ('00000000-0000-0000-0000-0000000b7002', 'bt-bdm@gss.test',  now(), '{"full_name":"BT BDM"}'),
- ('00000000-0000-0000-0000-0000000b7003', 'bt-a@gss.test',    now(), '{"full_name":"BT Deviga"}'),
- ('00000000-0000-0000-0000-0000000b7004', 'bt-b@gss.test',    now(), '{"full_name":"BT Selvam"}'),
+ ('00000000-0000-0000-0000-0000000b7003', 'bt-a@gss.test',    now(), '{"full_name":"BT Asha"}'),
+ ('00000000-0000-0000-0000-0000000b7004', 'bt-b@gss.test',    now(), '{"full_name":"BT Ravi"}'),
  ('00000000-0000-0000-0000-0000000b7005', 'bt-sr@gss.test',   now(), '{"full_name":"BT Senior"}'),
  ('00000000-0000-0000-0000-0000000b7006', 'bt-acc@gss.test',  now(), '{"full_name":"BT Accounts"}'),
  ('00000000-0000-0000-0000-0000000b7007', 'bt-sal@gss.test',  now(), '{"full_name":"BT Sales"}');
@@ -35,7 +35,7 @@ update profiles set designation = 'Sales Executive' where email = 'bt-sal@gss.te
 
 -- Before the tick: refused
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000b7002');
-select pg_temp.fails($f$insert into tasks (title, assigned_to) values ('x', '00000000-0000-0000-0000-0000000b7003')$f$, 'BDM gives Deviga work before the tick');
+select pg_temp.fails($f$insert into tasks (title, assigned_to) values ('x', '00000000-0000-0000-0000-0000000b7003')$f$, 'BDM gives Asha work before the tick');
 -- the BDM cannot tick people themselves
 select pg_temp.fails($f$update profiles set bdm_team = true where id = auth.uid()$f$, 'BDM ticks self');
 commit;
@@ -43,14 +43,14 @@ begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000
 select pg_temp.fails($f$update profiles set bdm_team = true where id = auth.uid()$f$, 'staff ticks self');
 commit;
 
--- The CEO ticks Deviga, Selvam (a Jr) and the Sr
+-- The CEO ticks Asha, Ravi (a Jr) and the Sr
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000b7001');
 update profiles set bdm_team = true where email in ('bt-a@gss.test', 'bt-b@gss.test', 'bt-sr@gss.test');
 commit;
 
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000b7002');
-insert into tasks (title, assigned_to) values ('BT to Deviga', '00000000-0000-0000-0000-0000000b7003');
-insert into tasks (title, assigned_to) values ('BT to Selvam', '00000000-0000-0000-0000-0000000b7004');
+insert into tasks (title, assigned_to) values ('BT to Asha', '00000000-0000-0000-0000-0000000b7003');
+insert into tasks (title, assigned_to) values ('BT to Ravi', '00000000-0000-0000-0000-0000000b7004');
 insert into tasks (title, assigned_to) values ('BT to Sales', '00000000-0000-0000-0000-0000000b7007');
 select pg_temp.fails($f$insert into tasks (title, assigned_to) values ('x', '00000000-0000-0000-0000-0000000b7005')$f$, 'BDM gives a ticked Sr work');
 select pg_temp.fails($f$insert into tasks (title, assigned_to) values ('x', '00000000-0000-0000-0000-0000000b7006')$f$, 'BDM gives an unticked accountant work');
@@ -63,7 +63,7 @@ begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000
 update profiles set bdm_team = false where email = 'bt-a@gss.test';
 commit;
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000b7002');
-select pg_temp.fails($f$insert into tasks (title, assigned_to) values ('x', '00000000-0000-0000-0000-0000000b7003')$f$, 'BDM gives Deviga work after the untick');
+select pg_temp.fails($f$insert into tasks (title, assigned_to) values ('x', '00000000-0000-0000-0000-0000000b7003')$f$, 'BDM gives Asha work after the untick');
 commit;
 
 select 'ALL BDM TEAM CHECKS PASSED';

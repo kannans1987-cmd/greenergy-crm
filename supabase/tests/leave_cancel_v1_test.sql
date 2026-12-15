@@ -23,17 +23,17 @@ create or replace function pg_temp.n(u text, t text) returns int language sql as
 
 update business_settings set data = data || '{"week_off": [], "permissions_per_month": 1}' where key = 'leave';
 
--- c01 CEO · c02 Sr Admin Manager · c03 Selvam · c04 other staff
+-- c01 CEO · c02 Sr Admin Manager · c03 Ravi · c04 other staff
 insert into auth.users (id, email, invited_at, raw_user_meta_data) values
  ('00000000-0000-0000-0000-00000000cc01', 'lc-ceo@gss.test', now(), '{"full_name":"LC CEO"}'),
  ('00000000-0000-0000-0000-00000000cc02', 'lc-sr@gss.test',  now(), '{"full_name":"LC Senior"}'),
- ('00000000-0000-0000-0000-00000000cc03', 'lc-a@gss.test',   now(), '{"full_name":"LC Selvam"}'),
+ ('00000000-0000-0000-0000-00000000cc03', 'lc-a@gss.test',   now(), '{"full_name":"LC Ravi"}'),
  ('00000000-0000-0000-0000-00000000cc04', 'lc-b@gss.test',   now(), '{"full_name":"LC Other"}');
 update profiles set status = 'active', created_at = now() - interval '60 days' where email like 'lc-%@gss.test';
 update profiles set role = 'admin' where email = 'lc-ceo@gss.test';
 update profiles set allocation_level = 'senior' where email = 'lc-sr@gss.test';
 
--- Selvam: leave tomorrow, a permission in 3 days, and an old leave that already started (all approved)
+-- Ravi: leave tomorrow, a permission in 3 days, and an old leave that already started (all approved)
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-00000000cc03');
 insert into leaves (employee_id, type, from_date, to_date, reason) values (auth.uid(), 'sick', pg_temp.d(1), pg_temp.d(1), 'Fever, doctor visit');
 insert into leaves (employee_id, type, from_date, to_date, perm_from, perm_to, reason) values (auth.uid(), 'permission', pg_temp.d(3), pg_temp.d(3), '10:00', '11:00', 'Bank work');
@@ -59,10 +59,10 @@ update leaves set status = 'cancelled', cancel_reason = 'Bank work done online' 
 commit;
 select pg_temp.ok((select status = 'cancelled' and cancelled_by = '00000000-0000-0000-0000-00000000cc03' and cancelled_at is not null and cancel_reason = 'Going on another date'
                    from leaves where employee_id = '00000000-0000-0000-0000-00000000cc03' and from_date = pg_temp.d(1)), 'cancelled, with who / when / why');
-select pg_temp.ok(pg_temp.n('00000000-0000-0000-0000-00000000cc01', 'Approved leave cancelled by LC Selvam') = 1
-              and pg_temp.n('00000000-0000-0000-0000-00000000cc02', 'Approved leave cancelled by LC Selvam') = 1, 'CEO and Sr told');
+select pg_temp.ok(pg_temp.n('00000000-0000-0000-0000-00000000cc01', 'Approved leave cancelled by LC Ravi') = 1
+              and pg_temp.n('00000000-0000-0000-0000-00000000cc02', 'Approved leave cancelled by LC Ravi') = 1, 'CEO and Sr told');
 select pg_temp.ok((select message like '%Reason: Going on another date' from notifications
-                   where user_id = '00000000-0000-0000-0000-00000000cc01' and title = 'Approved leave cancelled by LC Selvam'), 'with the reason');
+                   where user_id = '00000000-0000-0000-0000-00000000cc01' and title = 'Approved leave cancelled by LC Ravi'), 'with the reason');
 select pg_temp.ok(pg_temp.n('00000000-0000-0000-0000-00000000cc04', '%') = 0, 'other staff not told');
 
 -- Cannot be edited or reopened afterwards; another person cannot cancel his leave
@@ -88,6 +88,6 @@ update leaves set status = 'cancelled', ceo_note = 'Came back early' where emplo
 commit;
 select pg_temp.ok((select status = 'cancelled' and cancelled_by = '00000000-0000-0000-0000-00000000cc01' from leaves
                    where employee_id = '00000000-0000-0000-0000-00000000cc03' and from_date = pg_temp.d(-1)), 'CEO cancels a started leave');
-select pg_temp.ok(pg_temp.n('00000000-0000-0000-0000-00000000cc03', 'Leave cancelled by the CEO') = 1, 'Selvam told');
+select pg_temp.ok(pg_temp.n('00000000-0000-0000-0000-00000000cc03', 'Leave cancelled by the CEO') = 1, 'Ravi told');
 
 select 'ALL LEAVE CANCEL CHECKS PASSED';

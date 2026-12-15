@@ -2,7 +2,7 @@
 -- bdm_team_v1.sql
 -- BDM's team by name, 9 Dec 2026: the CEO ticks "BDM's team" for a person in User Management
 -- (profiles.bdm_team). The BDM can then give work to that person, whatever their designation
--- (e.g. Deviga, Selvam, Mohana). Staff with a sales designation stay in the team as before.
+-- (e.g. Asha, Ravi, Meena). Staff with a sales designation stay in the team as before.
 -- A Sr Admin Manager is never in the BDM's team. Only the CEO can change the tick.
 -- Needs bdm_v1.sql. Safe to run more than once.
 -- ═══════════════════════════════════════════════════════════════

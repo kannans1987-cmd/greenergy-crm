@@ -105,7 +105,7 @@ function StatusDot({ status }: { status: string }) {
 export default function EmployeeDashboard() {
   const supabase = createClient()
   const [userId,      setUserId]      = useState<string | null>(null)
-  const [profile,     setProfile]     = useState<{ full_name: string; designation?: string | null; avatar_url?: string | null } | null>(null)
+  const [profile,     setProfile]     = useState<{ full_name: string; designation?: string | null; avatar_url?: string | null; intern?: boolean } | null>(null)
   // CEO, admin manager, Sr / Jr Admin Manager: everyone's face with today's status
   const [team,        setTeam]        = useState<{ id: string; full_name: string; designation: string | null; avatar_url: string | null; state: 'in' | 'done' | 'leave' | 'perm' | 'out' }[]>([])
   const [tasks,       setTasks]       = useState<Task[]>([])
@@ -244,7 +244,7 @@ export default function EmployeeDashboard() {
           </Link>
           <div className="min-w-0">
             <p className="text-lg font-bold truncate">{profile?.full_name}</p>
-            <p className="text-sm text-white/80 truncate">{isSuper ? 'Super Admin' : isCeo ? 'CEO' : profile?.designation || 'Greenergy team'}</p>
+            <p className="text-sm text-white/80 truncate">{isSuper ? 'Super Admin' : isCeo ? 'CEO' : (profile?.designation || 'Greenergy team') + (profile?.intern ? ' · Intern' : '')}</p>
             {!profile?.avatar_url && (
               <Link href="/staff/profile" className="inline-block mt-2 text-xs font-semibold bg-white/20 hover:bg-white/30 rounded-full px-3 py-1">📷 Add your photo</Link>
             )}

@@ -53,6 +53,16 @@ export async function POST(req: NextRequest) {
   try {
     if (action === 'role') {
       const lvl = LEVEL_ROLES[role as string]
+      // Intern (intern_v1.sql): staff with no manager level and no special access
+      if (role === 'intern') {
+        if (!('intern' in target)) return NextResponse.json({ error: 'The database needs the intern update first (supabase/intern_v1.sql, in RUN-IN-SUPABASE.sql).' }, { status: 400 })
+        if (target.role === 'admin') return NextResponse.json({ error: 'The CEO cannot be an intern.' }, { status: 400 })
+        const wasTitle = ['Sr Admin Manager', 'Jr Admin Manager', 'Business Development Manager', 'Project Manager', 'Admin Manager'].includes(target.designation ?? '')
+        const { error } = await admin.from('profiles').update({ role: 'employee', allocation_level: null, intern: true, ...(wasTitle ? { designation: null } : {}) }).eq('id', user_id)
+        if (error) throw new Error(error.message)
+        await audit('staff_role_changed', `${target.full_name} enrolled as an intern.`)
+        return NextResponse.json({ ok: true, role: 'employee', allocation_level: null, intern: true })
+      }
       if (!lvl && !ROLES.includes(role)) return NextResponse.json({ error: 'Unknown role.' }, { status: 400 })
       const before = target.role === 'employee' && target.allocation_level ? (LEVEL_NAME[target.allocation_level] ?? target.allocation_level)
         : target.role === 'admin' && target.super_admin ? 'Super Admin' : target.role
@@ -60,7 +70,7 @@ export async function POST(req: NextRequest) {
       const oldTitle = ['Sr Admin Manager', 'Jr Admin Manager', 'Business Development Manager'].includes(target.designation ?? '')
       // Super Admin is stored as role 'admin' + super_admin (super_admin_v1.sql)
       if (role === 'super_admin' && !('super_admin' in target)) return NextResponse.json({ error: 'The database needs the Super Admin update first (supabase/super_admin_v1.sql).' }, { status: 400 })
-      const sa = 'super_admin' in target ? { super_admin: role === 'super_admin' } : {}
+      const sa = { ...('super_admin' in target ? { super_admin: role === 'super_admin' } : {}), ...('intern' in target ? { intern: false } : {}) }
       const updates = lvl
         ? { role: 'employee', allocation_level: lvl.level, designation: lvl.title, ...sa }
         : { role: role === 'super_admin' ? 'admin' : role, ...sa, ...('allocation_level' in target ? { allocation_level: null } : {}), ...(oldTitle ? { designation: role === 'task_manager' ? 'Admin Manager' : null } : {}) }

@@ -34,7 +34,8 @@ export function allocatable<T extends Person>(people: T[], role?: string | null,
 }
 
 // "Sr Admin Manager", "Project Manager", "Admin manager", "Staff" … for lists
-export function personTitle(p: { role?: string | null; allocation_level?: AllocationLevel; designation?: string | null }, roleLabels: Record<string, string>) {
+export function personTitle(p: { role?: string | null; allocation_level?: AllocationLevel; designation?: string | null; intern?: boolean | null }, roleLabels: Record<string, string>) {
+  if (p.role === 'employee' && p.intern) return p.designation ? `${p.designation} (Intern)` : 'Intern'
   if (p.role === 'employee' && isLevel(p.allocation_level)) return LEVEL_TITLE[p.allocation_level]
   if (p.role === 'employee' && p.designation) return p.designation
   return roleLabels[p.role ?? ''] ?? p.role ?? ''

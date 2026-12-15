@@ -22,18 +22,26 @@ interface Employee {
   invoice_access?: boolean
   bdm_team?: boolean
   pm_team?: boolean
+  intern?: boolean   // intern_v1.sql
   allocation_level?: 'senior' | 'junior' | 'project' | 'bdm' | null
   avatar_url?: string | null
   super_admin?: boolean
 }
 type Tab = 'pending' | 'employees'
+// Age today from a date of birth (yyyy-mm-dd)
+const ageOf = (dob?: string) => {
+  if (!dob) return null
+  const [y, m, d] = dob.split('-').map(Number); const t = new Date()
+  return t.getFullYear() - y - ((t.getMonth() + 1 < m || (t.getMonth() + 1 === m && t.getDate() < d)) ? 1 : 0)
+}
 const ROLE_LABEL: Record<string, string> = {
-  employee: 'Staff (sales / field)', bdm: 'Business Development Manager (BDM)', project_mgr: 'Project Manager', jr_admin: 'Jr Admin Manager', sr_admin: 'Sr Admin Manager',
+  employee: 'Staff (sales / field)', intern: 'Intern (under 18 / trainee)', bdm: 'Business Development Manager (BDM)', project_mgr: 'Project Manager', jr_admin: 'Jr Admin Manager', sr_admin: 'Sr Admin Manager',
   task_manager: 'Admin manager (full access)', super_admin: 'Super Admin (all CEO powers)', admin: 'CEO (admin)',
 }
 // What each role means, shown before the change is confirmed
 const ROLE_MEANS: Record<string, string> = {
   employee: 'Works on the tasks, quotations and jobs given to them.',
+  intern: 'An intern works on the tasks and jobs given to them, like staff, but cannot give work to others and gets no supplier-price, quotation or invoice access. Anyone under 18 becomes an intern automatically when their date of birth is saved. Change the role when they are taken on as staff.',
   project_mgr: 'Allocates work (tasks, site visits, service jobs) to anyone except a Sr Admin Manager: technicians and site crew, Jr Admin Managers, office assistants and other staff, and keeps work for themselves. Sees and runs every project from enquiry to closing, all quotations (not supplier cost or margin) and team attendance (view only).',
   bdm: 'Runs sales: sees every lead and quotation (not supplier cost or margin), logs enquiries, marks leads hot / cold, and allocates site visits, quotation work, follow-ups and tasks to the sales team (designation such as Sales Executive, BDE, Marketing or Telecaller), to anyone you tick "BDM\'s team" in the Gives work to column, and to themselves. Opens Sales insights and team attendance (view only). Changes to a quotation go to you for approval. Does not approve leave.',
   jr_admin: 'Allocates work (tasks, quotation people, service jobs) to anyone except a Sr Admin Manager. Sees all quotations but not supplier cost or margin; changes to a quotation go to you for approval.',
@@ -43,8 +51,9 @@ const ROLE_MEANS: Record<string, string> = {
   admin: 'A CEO (admin) can see everything, approve quotations, change prices and manage all users, including the Super Admin.',
 }
 // The role as picked in the dropdown (Sr / Jr are staff with an allocation level)
-const roleKey = (e: { role: string; allocation_level?: string | null; super_admin?: boolean }) =>
-  e.role === 'employee' && e.allocation_level === 'senior' ? 'sr_admin' : e.role === 'employee' && e.allocation_level === 'junior' ? 'jr_admin'
+const roleKey = (e: { role: string; allocation_level?: string | null; super_admin?: boolean; intern?: boolean }) =>
+  e.role === 'employee' && e.intern ? 'intern'
+    : e.role === 'employee' && e.allocation_level === 'senior' ? 'sr_admin' : e.role === 'employee' && e.allocation_level === 'junior' ? 'jr_admin'
     : e.role === 'employee' && e.allocation_level === 'project' ? 'project_mgr'
     : e.role === 'employee' && e.allocation_level === 'bdm' ? 'bdm'
     : e.role === 'admin' && e.super_admin ? 'super_admin' : e.role
@@ -201,6 +210,9 @@ export default function UserManagementPage() {
     const { error } = await supabase.rpc('set_birthday', { p_employee: emp.id, p_dob: value || null })
     if (error) { showToast('❌ ' + (error.message.includes('set_birthday') ? 'Run the birthday SQL in Supabase first.' : error.message)); return }
     setDobs(prev => { const m = new Map(prev); if (value) m.set(emp.id, value); else m.delete(emp.id); return m })
+    const a = ageOf(value)
+    if (a != null && a < 18 && emp.role === 'employee' && !emp.allocation_level && !emp.intern)
+      setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, intern: true, price_access: null, quotation_access: false, quotation_view: false, invoice_access: false } : e))
     showToast(value ? `🎂 Date of birth saved for ${emp.full_name}` : `Date of birth removed for ${emp.full_name}`)
   }
 
@@ -230,7 +242,8 @@ export default function UserManagementPage() {
       const lv = role === 'sr_admin' ? 'senior' as const : role === 'jr_admin' ? 'junior' as const : role === 'project_mgr' ? 'project' as const : role === 'bdm' ? 'bdm' as const : null
       const title = lv === 'senior' ? 'Sr Admin Manager' : lv === 'junior' ? 'Jr Admin Manager' : lv === 'project' ? 'Project Manager' : lv === 'bdm' ? 'Business Development Manager' : null
       setEmployees(prev => prev.map(e => e.id === emp.id ? {
-        ...e, role: lv ? 'employee' : role === 'super_admin' ? 'admin' : role, allocation_level: lv, super_admin: role === 'super_admin',
+        ...e, role: lv || role === 'intern' ? 'employee' : role === 'super_admin' ? 'admin' : role, allocation_level: lv, super_admin: role === 'super_admin', intern: role === 'intern',
+        ...(role === 'intern' ? { price_access: null, quotation_access: false, quotation_view: false, invoice_access: false } : {}),
         designation: title ?? (['Sr Admin Manager', 'Jr Admin Manager', 'Business Development Manager'].includes(e.designation ?? '') ? (role === 'task_manager' ? 'Admin Manager' : null) : e.designation),
       } : e))
       showToast(`✅ ${emp.full_name} is now ${ROLE_LABEL[role]}`)
@@ -468,6 +481,9 @@ ${a.link}`
                           <div>
                             <p className="font-semibold text-slate-900 whitespace-nowrap">{emp.full_name}</p>
                             {emp.role === 'admin' && <p className={`text-[10px] font-semibold ${emp.super_admin ? 'text-indigo-600' : 'text-purple-600'}`}>{emp.super_admin ? 'SUPER ADMIN' : 'CEO'}</p>}
+                            {emp.role === 'employee' && emp.intern && <p className="text-[10px] font-semibold text-sky-700">INTERN</p>}
+                            {(() => { const a = ageOf(dobs.get(emp.id)); return a != null && a < 18 && !emp.intern
+                              ? <p className="text-[10px] font-semibold text-red-600" title="Under 18: set the Role to Intern">⚠ Under 18 ({a}): make Intern</p> : null })()}
                             <label className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500" title="Date of birth: everyone is reminded on the day, you get an advance alert. Co-workers never see the year.">
                               🎂
                               <input type="date" key={dobs.get(emp.id) ?? 'none'} defaultValue={dobs.get(emp.id) ?? ''} disabled={lockedRow(emp)}
@@ -492,6 +508,7 @@ ${a.link}`
                             aria-label={`Role of ${emp.full_name}`}
                             className="text-xs bg-transparent text-slate-700 border border-slate-200 rounded px-1 py-0.5 focus:outline-none cursor-pointer disabled:cursor-default disabled:border-transparent">
                             <option value="employee">Staff (sales / field)</option>
+                            <option value="intern">Intern (under 18 / trainee)</option>
                             <option value="bdm">Business Development Manager (BDM)</option>
                             <option value="project_mgr">Project Manager</option>
                             <option value="jr_admin">Jr Admin Manager</option>
@@ -518,7 +535,7 @@ ${a.link}`
                           </label>)}
                       </td>
                       <td className="px-4 py-4">
-                        {emp.role === 'admin' ? <span className="text-xs text-slate-500">Full (CEO)</span> : (
+                        {emp.role === 'admin' ? <span className="text-xs text-slate-500">Full (CEO)</span> : emp.intern ? <span className="text-xs text-slate-400">None (intern)</span> : (
                           <select value={emp.price_access ?? ''} onChange={e => handlePriceAccess(emp.id, e.target.value)} aria-label={`Price list access for ${emp.full_name}`}
                             className="text-xs bg-transparent text-slate-700 border border-slate-200 rounded px-1 py-0.5 cursor-pointer">
                             <option value="">None</option>
@@ -528,21 +545,21 @@ ${a.link}`
                         )}
                       </td>
                       <td className="px-4 py-4">
-                        {emp.role === 'admin' ? <span className="text-xs text-slate-500">Full (CEO)</span> : (
+                        {emp.role === 'admin' ? <span className="text-xs text-slate-500">Full (CEO)</span> : emp.intern ? <span className="text-xs text-slate-400">Own work only (intern)</span> : (
                           <label className="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer whitespace-nowrap" title="See and edit every quotation, and delete wrong ones">
                             <input type="checkbox" checked={!!emp.quotation_access} onChange={e => handleQuotationAccess(emp, e.target.checked)}
                               className="accent-green-600" aria-label={`Quotations edit and delete for ${emp.full_name}`} />
                             Edit &amp; delete
                           </label>
                         )}
-                        {emp.role === 'employee' && !emp.quotation_access && (
+                        {emp.role === 'employee' && !emp.intern && !emp.quotation_access && (
                           <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer whitespace-nowrap" title="See every quotation and log phone enquiries. Changes are sent to you for approval.">
                             <input type="checkbox" checked={!!emp.quotation_view} onChange={e => handleQuotationView(emp, e.target.checked)}
                               className="accent-green-600" aria-label={`Quotations view all for ${emp.full_name}`} />
                             View all · changes need you
                           </label>
                         )}
-                        {emp.role === 'employee' && !lockedRow(emp) && (
+                        {emp.role === 'employee' && !emp.intern && !lockedRow(emp) && (
                           <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer whitespace-nowrap" title="Raise, record and cancel project invoices and see the monthly GST register. The number series stays with you.">
                             <input type="checkbox" checked={!!emp.invoice_access} onChange={e => handleInvoiceAccess(emp, e.target.checked)}
                               className="accent-green-600" aria-label={`Invoices for ${emp.full_name}`} />

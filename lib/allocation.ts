@@ -1,7 +1,7 @@
 // Work allocation levels (supabase/allocation_levels_v1.sql, project_manager_v1.sql). The database enforces the same rules.
 //   senior  — "Sr Admin Manager": allocates work to anyone in the organisation
 //   junior  — "Jr Admin Manager": allocates work to anyone except a Sr Admin Manager
-//   project — "Project Manager": allocates work to site crew, Jr Admin Managers and people ticked "PM's team" (never a Sr) (pm_team_v1.sql)
+//   project — "Project Manager": allocates work to anyone except a Sr Admin Manager, like a Jr (pm_everyone_v1.sql)
 //   bdm     — "Business Development Manager": allocates work to the sales team (by designation) and themselves (bdm_v1.sql)
 export type AllocationLevel = 'senior' | 'junior' | 'project' | 'bdm' | null | undefined
 export const LEVEL_TITLE: Record<'senior' | 'junior' | 'project' | 'bdm', string> = {
@@ -27,9 +27,6 @@ export function allocatable<T extends Person>(people: T[], role?: string | null,
     if ((p.status ?? 'active') !== 'active') return false
     if (isMgr(role) || level === 'senior') return true
     const pSenior = p.role === 'employee' && p.allocation_level === 'senior'
-    if (level === 'project') {
-      return p.id === selfId || (p.role === 'employee' && !pSenior && (p.allocation_level === 'junior' || !!p.pm_team || isFieldCrew(p.designation)))
-    }
     // bdm_team_v1.sql: anyone the CEO ticked "BDM's team" (never a Sr)
     if (level === 'bdm') return p.id === selfId || (p.role === 'employee' && ((!!p.bdm_team && !pSenior) || (!p.allocation_level && isSalesStaff(p.designation))))
     return !pSenior
@@ -46,6 +43,6 @@ export function personTitle(p: { role?: string | null; allocation_level?: Alloca
 export const ALLOCATION_RULE = {
   senior: 'Can allocate work to anyone in the organisation.',
   junior: 'Can allocate work to anyone except a Sr Admin Manager.',
-  project: 'Can allocate work to Solar Technicians, Helpers, Electricians and other site crew, Jr Admin Managers, and people the CEO ticked "PM\'s team" (not a Sr Admin Manager).',
+  project: 'Can allocate work to anyone except a Sr Admin Manager: technicians and site crew, Jr Admin Managers, office staff and the rest of the team.',
   bdm: 'Can allocate work to the sales team (Sales Executive, BDE, Marketing, Telecaller …), to people the CEO ticked "BDM\'s team", and to themselves.',
 }

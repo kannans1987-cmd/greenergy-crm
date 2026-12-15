@@ -331,7 +331,7 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
                   <button onClick={addToTeam} disabled={!addWho || adding}
                     className="px-3 py-1.5 rounded-lg bg-green-600 text-white text-sm font-semibold hover:bg-green-700 disabled:opacity-50">{adding ? 'Adding…' : 'Add + job card'}</button>
                 </div>
-                {me.allocation_level === 'project' && <p className="text-[11px] text-slate-400">As Project Manager you can add Solar Technicians, Helpers, Jr Admin Managers and yourself.</p>}
+                {me.allocation_level === 'project' && <p className="text-[11px] text-slate-400">As Project Manager you can add anyone except the Sr Admin Manager, and yourself.</p>}
                 {addMsg && <p role="status" className={`text-xs ${addMsg.ok ? 'text-green-700' : 'text-red-700'}`}>{addMsg.t}</p>}
               </div>
             )}

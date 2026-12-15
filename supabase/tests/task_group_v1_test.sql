@@ -25,7 +25,7 @@ update profiles set status = 'active' where email like 'tg-%@gss.test';
 update profiles set role = 'admin' where email = 'tg-ceo@gss.test';
 update profiles set allocation_level = 'project' where email = 'tg-pm@gss.test';
 update profiles set designation = 'Solar Technician' where email in ('tg-t1@gss.test', 'tg-t2@gss.test');
-update profiles set designation = 'Accountant' where email = 'tg-acc@gss.test';
+update profiles set designation = 'Accountant', allocation_level = 'senior' where email = 'tg-acc@gss.test';   -- a Sr: never the PM's to give work (pm_everyone_v1.sql)
 
 -- The PM gives one task to two technicians in one go
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000f7a02');
@@ -35,7 +35,7 @@ insert into tasks (title, assigned_to, group_id) values
 -- Including someone not allowed: nothing is created
 select pg_temp.fails($f$insert into tasks (title, assigned_to, group_id) values
  ('TG mixed', '00000000-0000-0000-0000-0000000f7a03', '7a000000-0000-0000-0000-0000000000a2'),
- ('TG mixed', '00000000-0000-0000-0000-0000000f7a05', '7a000000-0000-0000-0000-0000000000a2')$f$, 'group with an accountant');
+ ('TG mixed', '00000000-0000-0000-0000-0000000f7a05', '7a000000-0000-0000-0000-0000000000a2')$f$, 'group with the Sr Admin Manager');
 commit;
 select pg_temp.ok((select count(*) = 2 and count(distinct assigned_to) = 2 and bool_and(assigned_by = '00000000-0000-0000-0000-0000000f7a02')
   from tasks where group_id = '7a000000-0000-0000-0000-0000000000a1'), 'two copies, one each, given by the PM');

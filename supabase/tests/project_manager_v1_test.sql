@@ -52,12 +52,12 @@ insert into tasks (title, assigned_to) values ('PM to helper', '00000000-0000-00
 insert into tasks (title, assigned_to) values ('PM to Jr', '00000000-0000-0000-0000-0000000b0e03');
 insert into tasks (title, assigned_to) values ('PM to self', '00000000-0000-0000-0000-0000000b0e04');
 select pg_temp.fails($f$insert into tasks (title, assigned_to) values ('PM to Sr', '00000000-0000-0000-0000-0000000b0e02')$f$, 'PM gives a task to the Sr');
-select pg_temp.fails($f$insert into tasks (title, assigned_to) values ('PM to sales', '00000000-0000-0000-0000-0000000b0e07')$f$, 'PM gives a task to sales staff');
-select pg_temp.fails($f$insert into tasks (title, assigned_to) values ('PM to CEO', '00000000-0000-0000-0000-0000000b0e01')$f$, 'PM gives a task to the CEO');
+insert into tasks (title, assigned_to) values ('PM to sales', '00000000-0000-0000-0000-0000000b0e07');   -- allowed since pm_everyone_v1.sql
+insert into tasks (title, assigned_to) values ('PM to CEO', '00000000-0000-0000-0000-0000000b0e01');       -- allowed since pm_everyone_v1.sql
 select pg_temp.fails($f$update tasks set assigned_to = '00000000-0000-0000-0000-0000000b0e02' where title = 'PM to tech'$f$, 'PM moves a task to the Sr');
 update tasks set assigned_to = '00000000-0000-0000-0000-0000000b0e06' where title = 'PM to tech';   -- tech → helper: fine
 commit;
-select pg_temp.ok((select count(*) = 4 from tasks where title like 'PM to %'), 'PM gave four tasks');
+select pg_temp.ok((select count(*) = 6 from tasks where title like 'PM to %'), 'PM gave six tasks');
 select pg_temp.ok((select assigned_to = '00000000-0000-0000-0000-0000000b0e06' from tasks where title = 'PM to tech'), 'PM moved a task within the crew');
 
 -- The Jr (and Sr) can still give work to the PM
@@ -68,7 +68,7 @@ commit;
 -- ═══ Service jobs ═══
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000b0e04');
 select pg_temp.fails($f$update service_tickets set assigned_to = '00000000-0000-0000-0000-0000000b0e02' where id = 'b2000000-0000-0000-0000-0000000000c1'$f$, 'PM gives a job to the Sr');
-select pg_temp.fails($f$update service_tickets set assigned_to = '00000000-0000-0000-0000-0000000b0e07' where id = 'b2000000-0000-0000-0000-0000000000c1'$f$, 'PM gives a job to sales');
+update service_tickets set assigned_to = '00000000-0000-0000-0000-0000000b0e07' where id = 'b2000000-0000-0000-0000-0000000000c1';   -- sales: allowed since pm_everyone_v1.sql
 update service_tickets set assigned_to = '00000000-0000-0000-0000-0000000b0e05' where id = 'b2000000-0000-0000-0000-0000000000c1';
 commit;
 select pg_temp.ok((select assigned_to = '00000000-0000-0000-0000-0000000b0e05' from service_tickets where id = 'b2000000-0000-0000-0000-0000000000c1'), 'PM gave the service job to the technician');

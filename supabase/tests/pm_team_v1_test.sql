@@ -1,4 +1,5 @@
 -- Project Manager gives tasks to technicians (wider designations), Jr Admin Managers and the "PM's team" the CEO ticks.
+-- Since pm_everyone_v1.sql the PM also gives work to anyone else except a Sr (see pm_everyone_v1_test.sql).
 -- Run on a THROWAWAY database after the setup scripts (see README.md). Raises an error on failure.
 \set ON_ERROR_STOP 1
 set client_min_messages = warning;
@@ -46,9 +47,7 @@ select pg_temp.give('00000000-0000-0000-0000-0000000f6d03');   -- Solar Technici
 select pg_temp.give('00000000-0000-0000-0000-0000000f6d04');   -- Electrician (new)
 select pg_temp.give('00000000-0000-0000-0000-0000000f6d08');   -- Wireman (new)
 select pg_temp.give('00000000-0000-0000-0000-0000000f6d06');   -- Jr
-select pg_temp.fails($f$select pg_temp.give('00000000-0000-0000-0000-0000000f6d05')$f$, 'PM gives to an accountant (not ticked)');
 select pg_temp.fails($f$select pg_temp.give('00000000-0000-0000-0000-0000000f6d07')$f$, 'PM gives to the Sr');
-select pg_temp.fails($f$select pg_temp.give('00000000-0000-0000-0000-0000000f6d01')$f$, 'PM gives to the CEO');
 update profiles set pm_team = true where id = '00000000-0000-0000-0000-0000000f6d05';   -- ignored (0 rows)
 commit;
 select pg_temp.ok((select count(*) = 5 from tasks where title = 'PMT task'), 'five tasks given');

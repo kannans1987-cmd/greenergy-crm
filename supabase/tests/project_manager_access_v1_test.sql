@@ -55,9 +55,9 @@ update job_cards set current_stage = 3 where id = 'f5000000-0000-0000-0000-00000
 update projects set name = 'PMA Home (checked)' where id = 'f5000000-0000-0000-0000-0000000000a1';
 select pg_temp.fails($f$update projects set admin_officer_id = auth.uid() where id = 'f5000000-0000-0000-0000-0000000000a1'$f$, 'PM appoints the officer');
 update job_card_expenses set approved = true where job_card_id = 'f5000000-0000-0000-0000-0000000000b1';   -- refused quietly (0 rows)
--- Adding people keeps the PM rule
+-- Adding people follows the PM rule (anyone except a Sr since pm_everyone_v1.sql)
 select assign_to_project('f5000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000f5c02', 'Site lead', null);
-select pg_temp.fails($f$select assign_to_project('f5000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000f5c04', null, null)$f$, 'PM adds sales staff');
+select pg_temp.ok(can_allocate_to('00000000-0000-0000-0000-0000000f5c04'), 'PM may add sales staff too');
 commit;
 select pg_temp.ok((select status = 'in_progress' from project_stage_history where id = 'f5000000-0000-0000-0000-0000000000c1'), 'PM moved the stage');
 select pg_temp.ok((select current_stage = 3 from job_cards where id = 'f5000000-0000-0000-0000-0000000000b1'), 'PM moved the job card stage');

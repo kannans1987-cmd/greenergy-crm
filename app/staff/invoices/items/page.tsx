@@ -1,32 +1,19 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Loader2, Plus, Trash2, Upload } from 'lucide-react'
 import Header from '@/components/staff/Header'
 import { createClient } from '@/lib/supabase/client'
-import { GST_RATES, GST_RATE_OK, type MasterItem } from '@/lib/invoice'
+import { GST_RATES, type MasterItem } from '@/lib/invoice'
+import { planImport, gstOf, numOf } from '@/lib/material-import'
+import { readXlsx, type SheetText } from '@/lib/xlsx-lite'
 
 // Materials list for the invoice maker (item_invoice_v1.sql): picking an item on an invoice fills HSN, unit, rate and GST.
-// Import: paste rows copied from Excel (Item name | HSN/SAC | Unit | Rate | GST %), or choose a CSV file.
+// Import: paste rows copied from Excel, or choose an .xlsx / CSV file. Columns are found by their headings
+// (Item name, HSN/SAC, Unit, Rate excl. GST, GST %); other columns, blank rows and totals are ignored.
 const INPUT = 'w-full border border-slate-200 rounded px-2 py-1 text-sm bg-white'
 const EMPTY = { name: '', hsn: '', unit: 'Nos', rate: '', gst_pct: '18' }
-
-// "5%", "0.05", "18" → 5 / 5 / 18
-const gstOf = (v: string) => { const n = Number(String(v).replace(/[%\s]/g, '')); return n > 0 && n < 1 ? Math.round(n * 1000) / 10 : n }
-const numOf = (v: string) => Number(String(v).replace(/[₹,\s]/g, ''))
-
-// One row of text → cells (tab from Excel, else CSV with quotes)
-function cells(line: string): string[] {
-  if (line.includes('\t')) return line.split('\t').map(x => x.trim())
-  const out: string[] = []; let cur = '', q = false
-  for (let k = 0; k < line.length; k++) {
-    const ch = line[k]
-    if (q) { if (ch === '"' && line[k + 1] === '"') { cur += '"'; k++ } else if (ch === '"') q = false; else cur += ch }
-    else if (ch === '"') q = true; else if (ch === ',') { out.push(cur.trim()); cur = '' } else cur += ch
-  }
-  out.push(cur.trim()); return out
-}
 
 export default function MaterialsPage() {
   const supabase = createClient()
@@ -37,6 +24,9 @@ export default function MaterialsPage() {
   const [q, setQ] = useState('')
   const [paste, setPaste] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<{ ok: boolean; text: string; skipped: string[] } | null>(null)
+  const [book, setBook] = useState<{ file: string; sheets: SheetText[]; pick: number } | null>(null)
+  const plan = useMemo(() => (paste && paste.trim() ? planImport(paste) : null), [paste])
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('invoice_items').select('*').order('name')
@@ -71,29 +61,40 @@ export default function MaterialsPage() {
     setRows(p => (p ?? []).filter(x => x.id !== it.id))
   }
 
-  // Import: header row is skipped if it has no number in the rate column; existing names are updated
-  async function importText(text: string) {
-    const lines = text.split(/\r?\n/).map(l => l.replace(/^﻿/, '')).filter(l => l.trim())
-    const parsed = lines.map(cells).filter(c => c[0])
-    const data = parsed.filter((c, k) => !(k === 0 && /name|item|description/i.test(c[0]) && isNaN(numOf(c[3] ?? ''))))
-    if (!data.length) return say('Nothing to import. Copy the rows from Excel: Item name, HSN/SAC, Unit, Rate, GST %.')
-    const bad: string[] = []
-    const good = data.map(c => ({ name: c[0].trim(), hsn: (c[1] ?? '').replace(/\s|\.0+$/g, '') || null, unit: (c[2] ?? '').trim() || 'Nos',
-        rate: (c[3] ?? '').trim() === '' ? null : numOf(c[3]), gst_pct: (c[4] ?? '').trim() === '' ? 18 : gstOf(c[4]) }))
-      .filter(r => {
-        const why = r.hsn && !/^\d{4,8}$/.test(r.hsn) ? 'HSN' : r.rate !== null && (isNaN(r.rate) || r.rate < 0) ? 'rate' : !GST_RATE_OK.includes(r.gst_pct) ? 'GST %' : ''
-        if (why) bad.push(`${r.name} (${why})`); return !why
-      })
-    setBusy(true)
+  // Choosing a file: .xlsx is read here (the sheet with the most items is picked), CSV / text is read as is
+  async function chooseFile(f: File) {
+    setResult(null); setBook(null)
+    if (/\.xls$/i.test(f.name)) return setResult({ ok: false, skipped: [], text: `"${f.name}" is an old Excel 97-2003 file. Open it in Excel, choose File → Save As → Excel Workbook (.xlsx) or CSV, and choose that file.` })
+    if (/\.(xlsx|xlsm)$/i.test(f.name)) {
+      try {
+        const sheets = (await readXlsx(await f.arrayBuffer())).filter(x => x.text.trim())
+        if (!sheets.length) return setResult({ ok: false, skipped: [], text: 'That workbook has no filled sheets.' })
+        const score = (x: SheetText) => planImport(x.text).items.length + (/material|item|rate/i.test(x.name) ? 0.5 : 0)
+        const pick = sheets.reduce((best, x, k) => score(x) > score(sheets[best]) ? k : best, 0)
+        setBook({ file: f.name, sheets, pick }); setPaste(sheets[pick].text)
+      } catch { setResult({ ok: false, skipped: [], text: `Could not read "${f.name}". Open it in Excel and save it again as .xlsx or CSV, or copy the rows and paste them in the box.` }) }
+      return
+    }
+    setPaste(await f.text())
+  }
+
+  // Import: existing names are updated, new names added; rows with a problem are listed and left out
+  async function importNow() {
+    if (!plan) return
+    if (!plan.items.length) return setResult({ ok: false, skipped: plan.bad, text: 'No items found. The sheet needs a heading row with Item name and HSN/SAC (or GST %) columns, or the columns in this order: Item name, HSN/SAC, Unit, Rate excl. GST, GST %.' })
+    setBusy(true); setResult(null)
     const have = new Map((rows ?? []).map(x => [x.name.trim().toLowerCase(), x]))
-    const seen = new Set<string>()
-    const fresh = good.filter(r => { const k = r.name.toLowerCase(); if (have.has(k) || seen.has(k)) return false; seen.add(k); return true })
-    const upd = good.filter(r => have.has(r.name.toLowerCase()))
+    const fresh = plan.items.filter(r => !have.has(r.name.toLowerCase()))
+    const upd = plan.items.filter(r => have.has(r.name.toLowerCase()))
     let fail = ''
-    if (fresh.length) { const { error } = await supabase.from('invoice_items').insert(fresh); if (error) fail = error.message }
-    for (const r of upd) { const { error } = await supabase.from('invoice_items').update(r).eq('id', have.get(r.name.toLowerCase())!.id); if (error) fail = error.message }
-    setBusy(false); setPaste(null); load()
-    say(fail ? '❌ ' + fail : `✅ ${fresh.length} added, ${upd.length} updated${bad.length ? `. Skipped (check): ${bad.slice(0, 6).join(', ')}${bad.length > 6 ? '…' : ''}` : ''}`)
+    for (let k = 0; k < fresh.length && !fail; k += 200) {
+      const { error } = await supabase.from('invoice_items').insert(fresh.slice(k, k + 200)); if (error) fail = error.message
+    }
+    for (const r of upd) { if (fail) break; const { error } = await supabase.from('invoice_items').update(r).eq('id', have.get(r.name.toLowerCase())!.id); if (error) fail = error.message }
+    setBusy(false); load()
+    if (fail) return setResult({ ok: false, skipped: plan.bad, text: '❌ Not saved: ' + fail })
+    setPaste(null); setBook(null)
+    setResult({ ok: true, skipped: plan.bad, text: `✅ ${fresh.length} added, ${upd.length} updated.` })
   }
 
   if (err) return <div className="p-10 text-center text-slate-500">{err} <Link href="/staff/invoices" className="text-green-700 underline">Back</Link></div>
@@ -107,22 +108,42 @@ export default function MaterialsPage() {
           <Link href="/staff/invoices" className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm flex items-center gap-1"><ArrowLeft size={14} /> Invoices</Link>
           <Link href="/staff/invoices/new" className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm">New invoice</Link>
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search name or HSN" className="ml-auto border border-slate-200 rounded-lg px-3 py-2 text-sm w-56" />
-          <button onClick={() => setPaste('')} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"><Upload size={14} /> Import from Excel</button>
+          <button onClick={() => { setPaste(''); setBook(null); setResult(null) }} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"><Upload size={14} /> Import from Excel</button>
         </div>
         {msg && <p className="text-sm bg-slate-800 text-white rounded-lg px-3 py-2">{msg}</p>}
+        {result && (
+          <div className={`text-sm rounded-lg px-3 py-2 border ${result.ok ? 'bg-green-50 border-green-200 text-green-900' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
+            <div className="flex items-start gap-2"><p className="flex-1">{result.text}</p><button onClick={() => setResult(null)} className="text-xs underline">Close</button></div>
+            {result.skipped.length > 0 && <>
+              <p className="mt-1 font-semibold text-xs">Skipped {result.skipped.length} row{result.skipped.length > 1 ? 's' : ''}; fix them in the sheet and import again (or add them below):</p>
+              <ul className="text-xs list-disc pl-5 max-h-40 overflow-auto">{result.skipped.map((t, k) => <li key={k}>{t}</li>)}</ul></>}
+          </div>)}
 
         {paste !== null && (
           <div className="bg-white rounded-xl border border-green-200 shadow-sm p-4 space-y-2 text-sm">
             <p className="font-semibold">Import from Excel</p>
-            <p className="text-xs text-slate-600">In Excel, open the <b>Materials</b> sheet, select the rows (columns: <b>Item name, HSN/SAC, Unit, Rate excl. GST, GST %</b>), press <b>Ctrl+C</b>, then click in the box below and press <b>Ctrl+V</b>. Or choose the sheet saved as a CSV file. A header row is skipped; an item already in the list is updated.</p>
+            <p className="text-xs text-slate-600"><b>Choose your Excel file</b> (.xlsx or .csv), or copy the rows in Excel (<b>Ctrl+C</b>) and paste them in the box (<b>Ctrl+V</b>). Keep the heading row: the columns are found by their headings <b>Item Name, HSN/SAC, Unit, Rate excl. GST, GST %</b>; other columns (Si.no, Qty, Amount…), blank rows and totals are ignored. An item already in the list is updated.</p>
             <textarea rows={8} value={paste} onChange={e => setPaste(e.target.value)} className={`${INPUT} font-mono text-xs`} placeholder={'Growatt 3.3 kW On-Grid Inverter\t85044090\tNos\t17500\t5%'} aria-label="Rows copied from Excel" />
             <div className="flex flex-wrap items-center gap-2">
-              <label className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs cursor-pointer">Choose a CSV file
-                <input type="file" accept=".csv,text/csv" className="hidden" onChange={async e => { const f = e.target.files?.[0]; if (f) setPaste(await f.text()); e.target.value = '' }} /></label>
-              <span className="text-xs text-slate-400">{paste.trim() ? `${paste.split(/\r?\n/).filter(l => l.trim()).length} rows` : ''}</span>
+              <label className="px-3 py-1.5 border border-green-300 bg-green-50 text-green-800 rounded-lg text-xs font-semibold cursor-pointer">Choose Excel / CSV file
+                <input type="file" accept=".xlsx,.xlsm,.xls,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) await chooseFile(f) }} /></label>
+              {book && book.sheets.length > 1 && (
+                <select value={book.pick} onChange={e => { const k = Number(e.target.value); setBook({ ...book, pick: k }); setPaste(book.sheets[k].text) }} className="border border-slate-200 rounded px-2 py-1 text-xs" aria-label="Sheet">
+                  {book.sheets.map((x, k) => <option key={k} value={k}>Sheet: {x.name}</option>)}</select>)}
+              {plan && <span className={`text-xs ${plan.items.length ? 'text-green-700' : 'text-amber-700'}`}>{plan.items.length} item{plan.items.length === 1 ? '' : 's'} found{plan.bad.length ? `, ${plan.bad.length} with a problem` : ''}</span>}
               <button onClick={() => setPaste(null)} className="ml-auto px-3 py-1.5 text-xs text-slate-500">Close</button>
-              <button onClick={() => importText(paste)} disabled={busy || !paste.trim()} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold disabled:opacity-50">{busy && <Loader2 size={13} className="inline animate-spin mr-1" />}Import</button>
+              <button onClick={importNow} disabled={busy || !plan} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold disabled:opacity-50">{busy && <Loader2 size={13} className="inline animate-spin mr-1" />}Import{plan && plan.items.length ? ` ${plan.items.length} items` : ''}</button>
             </div>
+            {plan && plan.items.length > 0 && (
+              <div className="max-h-56 overflow-auto border border-slate-100 rounded">
+                <table className="w-full text-xs"><thead className="bg-slate-50 text-slate-500 sticky top-0"><tr>
+                  <th className="text-left px-2 py-1">Item name</th><th className="text-left px-2 py-1">HSN/SAC</th><th className="text-left px-2 py-1">Unit</th><th className="text-right px-2 py-1">Rate excl. GST</th><th className="text-right px-2 py-1">GST %</th></tr></thead>
+                  <tbody>{plan.items.map((r, k) => <tr key={k} className="border-t border-slate-100">
+                    <td className="px-2 py-1">{r.name}{(rows ?? []).some(x => x.name.trim().toLowerCase() === r.name.toLowerCase()) && <span className="ml-1 text-[10px] text-blue-600">(update)</span>}</td>
+                    <td className="px-2 py-1 font-mono">{r.hsn ?? ''}</td><td className="px-2 py-1">{r.unit}</td>
+                    <td className="px-2 py-1 text-right">{r.rate ?? ''}</td><td className="px-2 py-1 text-right">{r.gst_pct}%</td></tr>)}</tbody></table>
+              </div>)}
+            {plan && plan.bad.length > 0 && <ul className="text-xs text-amber-800 list-disc pl-5 max-h-24 overflow-auto">{plan.bad.map((t, k) => <li key={k}>Will skip: {t}</li>)}</ul>}
           </div>)}
 
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-x-auto">

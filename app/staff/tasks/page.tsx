@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import Header from '@/components/staff/Header'
 import { format } from 'date-fns'
@@ -82,7 +82,16 @@ function TeamList({ team, meId }: { team: TeamMember[]; meId?: string }) {
 
 const STATUS_OPTIONS = ['pending', 'in_progress', 'completed', 'review', 'cancelled']
 
-function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, team, meId }: {
+// One status for a team card: done when everyone is done, doing once anyone has started
+const teamStatus = (copies: { status: string }[]) => {
+  const open = copies.filter(c => c.status !== 'cancelled')
+  if (!open.length) return 'cancelled'
+  if (open.every(c => c.status === 'completed')) return 'completed'
+  if (open.some(c => ['in_progress', 'review', 'completed'].includes(c.status))) return 'in_progress'
+  return 'pending'
+}
+
+function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, team, meId, copies }: {
   task: Task
   onUpdate: (id: string, status: string, notes?: string) => void
   canEdit: boolean
@@ -92,22 +101,28 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
   onPick?: () => void
   team?: TeamMember[]               // everyone who got a copy of this task (task_team_v1.sql)
   meId?: string
+  copies?: Task[]                   // giver / manager: every copy of a team task, shown as one card
 }) {
+  const isGroup = !!copies && copies.length > 1
+  const status = isGroup ? teamStatus(copies!) : task.status
   const [expanded, setExpanded] = useState(false)
   const [notes,    setNotes]    = useState(task.completion_notes ?? '')
   const [updating, setUpdating] = useState(false)
 
   const handleStatusChange = async (newStatus: string) => {
     setUpdating(true)
-    await onUpdate(task.id, newStatus, notes || undefined)
+    if (isGroup) {
+      if (!window.confirm(`Set "${newStatus.replace('_', ' ')}" for the whole team (${copies!.length} people)?`)) { setUpdating(false); return }
+      for (const c of copies!) await onUpdate(c.id, newStatus, notes || undefined)
+    } else await onUpdate(task.id, newStatus, notes || undefined)
     setUpdating(false)
   }
 
   return (
     <div className={`bg-white rounded-xl border shadow-sm transition-all ${
       picked ? 'border-red-300 ring-1 ring-red-200' :
-      task.status === 'completed' ? 'border-green-100 opacity-75' :
-      task.status === 'in_progress' ? 'border-blue-100' : 'border-slate-100'
+      status === 'completed' ? 'border-green-100 opacity-75' :
+      status === 'in_progress' ? 'border-blue-100' : 'border-slate-100'
     }`}>
       <div
         className="p-4 cursor-pointer flex items-start justify-between gap-3"
@@ -119,15 +134,15 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
               aria-label={`Choose "${task.title}" to delete`} className="mt-1 w-4 h-4 accent-red-600 shrink-0" />
           )}
           <div className="mt-0.5">
-            {task.status === 'completed'
+            {status === 'completed'
               ? <CheckCircle size={18} className="text-green-500 shrink-0" />
-              : task.status === 'in_progress'
+              : status === 'in_progress'
                 ? <Clock size={18} className="text-blue-500 shrink-0" />
                 : <AlertCircle size={18} className="text-amber-500 shrink-0" />
             }
           </div>
           <div className="min-w-0">
-            <p className={`text-sm font-semibold text-slate-900 ${task.status === 'completed' ? 'line-through text-slate-500' : ''}`}>
+            <p className={`text-sm font-semibold text-slate-900 ${status === 'completed' ? 'line-through text-slate-500' : ''}`}>
               {task.title}
             </p>
             <div className="flex items-center gap-2 mt-1 flex-wrap">
@@ -141,7 +156,9 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
                 <span className="text-xs text-slate-400 truncate">{task.projects.name}</span>
               )}
               {team && team.length > 1 && (
-                <span className="text-xs text-violet-700 truncate">with {team.filter(m => m.task_id !== task.id).map(m => (m.full_name ?? '—').split(' ')[0]).join(', ')}</span>
+                <span className="text-xs text-violet-700 truncate">{isGroup
+                  ? <>Given to {team.map(m => (m.full_name ?? '—').split(' ')[0]).join(', ')}{(() => { const done = team.filter(m => m.status === 'completed').length; return done ? ` · ${done}/${team.length} done` : '' })()}</>
+                  : <>with {team.filter(m => m.task_id !== task.id).map(m => (m.full_name ?? '—').split(' ')[0]).join(', ')}</>}</span>
               )}
               {task.due_date && (
                 <span className="text-xs text-slate-400">
@@ -170,26 +187,26 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
           )}
           {team && team.length > 1 && (
             <div className="bg-violet-50/50 border border-violet-100 rounded-lg px-3 py-2">
-              <p className="text-xs font-semibold text-violet-800 mb-1">👥 Your team for this task{task.due_date ? ` on ${format(new Date(task.due_date + 'T00:00:00'), 'dd MMM')}` : ''}</p>
+              <p className="text-xs font-semibold text-violet-800 mb-1">👥 {isGroup ? 'Team' : 'Your team'} for this task{task.due_date ? ` on ${format(new Date(task.due_date + 'T00:00:00'), 'dd MMM')}` : ''}</p>
               <TeamList team={team} meId={meId} />
             </div>
           )}
           {(task.assigner || task.assignee) && (
-            <p className="text-xs text-slate-400">{task.assignee ? `Assigned to: ${task.assignee.full_name}` : ''}{task.assignee && task.assigner ? ' · ' : ''}{task.assigner ? `Assigned by: ${task.assigner.full_name}` : ''}</p>
+            <p className="text-xs text-slate-400">{isGroup ? `Given to ${copies!.length} people` : task.assignee ? `Assigned to: ${task.assignee.full_name}` : ''}{task.assignee && task.assigner ? ' · ' : ''}{task.assigner ? `Assigned by: ${task.assigner.full_name}` : ''}</p>
           )}
 
-          {canEdit && task.status !== 'cancelled' && (
+          {canEdit && status !== 'cancelled' && (
             <>
               <div>
-                <label className="text-xs font-medium text-slate-600 mb-1 block">Update Status</label>
+                <label className="text-xs font-medium text-slate-600 mb-1 block">{isGroup ? 'Update status for the whole team' : 'Update Status'}</label>
                 <div className="flex flex-wrap gap-2">
                   {STATUS_OPTIONS.filter(s => s !== 'cancelled').map(s => (
                     <button
                       key={s}
                       onClick={() => handleStatusChange(s)}
-                      disabled={updating || task.status === s}
+                      disabled={updating || (!isGroup && status === s)}
                       className={`px-3 py-1 text-xs font-medium rounded-lg transition ${
-                        task.status === s
+                        status === s
                           ? 'bg-slate-800 text-white'
                           : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                       } disabled:opacity-50`}
@@ -200,7 +217,7 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
                 </div>
               </div>
 
-              {(task.status === 'in_progress' || task.status === 'completed' || task.status === 'review') && (
+              {!isGroup && (task.status === 'in_progress' || task.status === 'completed' || task.status === 'review') && (
                 <div>
                   <label className="text-xs font-medium text-slate-600 mb-1 block">Completion Notes</label>
                   <textarea
@@ -226,7 +243,7 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
             <div className="pt-2 border-t border-slate-100 flex justify-end">
               <button onClick={() => onDelete(task)}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg text-red-600 border border-red-200 hover:bg-red-50 transition">
-                <Trash2 size={12} /> Delete task
+                <Trash2 size={12} /> {isGroup ? `Delete for all ${copies!.length}` : 'Delete task'}
               </button>
             </div>
           )}
@@ -264,6 +281,7 @@ export default function TasksPage() {
     project_id: '', priority: 'medium', due_date: '', due_time: '',
   })
   const [creating, setCreating] = useState(false)
+  const creatingRef = useRef(false)
   // Assign to several people at once
   const [assignees,  setAssignees]  = useState<string[]>([])
   const [pickSearch, setPickSearch] = useState('')
@@ -377,18 +395,22 @@ export default function TasksPage() {
 
   // CEO only (the database refuses anyone else); a copy is kept in the audit log
   const UNDO_NOTE = 'You can bring it back from "Recently deleted" for 30 days.'
-  const handleDeleteTask = async (task: Task) => {
-    const who = task.assignee ? ` given to ${task.assignee.full_name}` : ''
+  const handleDeleteTask = async (task: Task, copies?: Task[]) => {
+    const list = copies && copies.length > 1 ? copies : [task]
+    const names = list.map(t => t.assignee?.full_name).filter(Boolean) as string[]
+    const who = names.length ? ` given to ${names.join(', ')}` : ''
+    const open = list.some(t => t.assignee && !['completed', 'cancelled'].includes(t.status))
     if (!window.confirm(`Delete the task "${task.title}"${who}?
 
-${task.assignee && !['completed', 'cancelled'].includes(task.status) ? 'They will be told it was removed. ' : ''}${UNDO_NOTE}`)) return
-    const { data, error } = await supabase.from('tasks').delete().eq('id', task.id).select('id')
+${open ? (names.length > 1 ? 'They will each be told it was removed. ' : 'They will be told it was removed. ') : ''}${UNDO_NOTE}`)) return
+    const { data, error } = await supabase.from('tasks').delete().in('id', list.map(t => t.id)).select('id')
     if (error || !data?.length) {
       setNotice(error?.message ?? 'Could not delete. The database update for deleting tasks may not have been run yet (supabase/task_delete_v1.sql).')
       return
     }
-    setTasks(prev => prev.filter(t => t.id !== task.id))
-    setNotice(`Task "${task.title}" deleted`)
+    const gone = new Set((data as { id: string }[]).map(d => d.id))
+    setTasks(prev => prev.filter(t => !gone.has(t.id)))
+    setNotice(`Task "${task.title}" deleted${list.length > 1 ? ` for ${gone.size} people` : ''}`)
     if (showDeleted) loadDeleted()
   }
 
@@ -396,6 +418,10 @@ ${task.assignee && !['completed', 'cancelled'].includes(task.status) ? 'They wil
   const [picking, setPicking] = useState(false)
   const [picked,  setPicked]  = useState<Set<string>>(new Set())
   const togglePick = (id: string) => setPicked(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const togglePickMany = (ids: string[]) => setPicked(prev => {
+    const n = new Set(prev); const all = ids.every(id => n.has(id))
+    ids.forEach(id => (all ? n.delete(id) : n.add(id))); return n
+  })
   const stopPicking = () => { setPicking(false); setPicked(new Set()) }
   const deletePicked = async () => {
     const chosen = tasks.filter(t => picked.has(t.id))
@@ -443,13 +469,44 @@ ${open ? `${open} person${open > 1 ? 's' : ''} will be told their task was remov
 
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (creatingRef.current) return   // a second tap while the first is still saving
+    creatingRef.current = true
     setCreating(true)
+    const done = () => { creatingRef.current = false; setCreating(false) }
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return
+    if (!user) { done(); return }
 
     // One copy per person, all in one insert (all or nothing); copies share group_id (task_group_v1.sql)
-    const people: (string | null)[] = assignees.length ? assignees : [null]
-    const groupId = people.length > 1 ? crypto.randomUUID() : null
+    let people: (string | null)[] = assignees.length ? assignees : [null]
+    let groupId = people.length > 1 ? crypto.randomUUID() : null
+
+    // Same task (same name and date) already given and still open: never give it twice to the same person;
+    // new people join the existing team instead of starting a second one
+    const norm = (x: string) => x.trim().toLowerCase().replace(/\s+/g, ' ')
+    const same = assignees.length ? tasks.filter(t => t.assigned_to && norm(t.title) === norm(newTask.title)
+      && (t.due_date ?? '') === (newTask.due_date || '') && !['completed', 'cancelled'].includes(t.status)) : []
+    if (same.length) {
+      const nm = (id: string) => employees.find(x => x.id === id)?.full_name ?? same.find(t => t.assigned_to === id)?.assignee?.full_name ?? 'someone'
+      const have = Array.from(new Set(same.map(t => t.assigned_to!)))
+      const fresh = assignees.filter(id => !have.includes(id))
+      const on = newTask.due_date ? ` for ${format(new Date(newTask.due_date + 'T00:00:00'), 'dd MMM')}` : ''
+      if (!fresh.length) {
+        setNotice(`"${newTask.title.trim()}"${on} is already given to ${assignees.map(nm).join(', ')}. Nothing new was created.`)
+        done(); return
+      }
+      if (!window.confirm(`"${newTask.title.trim()}"${on} is already given to ${have.map(nm).join(', ')}.
+
+OK: give it only to ${fresh.map(nm).join(', ')} and add them to the same team.
+Cancel: go back without creating anything.`)) { done(); return }
+      people = fresh
+      groupId = same.find(t => t.group_id)?.group_id ?? crypto.randomUUID()
+      // An earlier single-person copy becomes part of the team
+      const loose = same.filter(t => !t.group_id).map(t => t.id)
+      if (loose.length) {
+        const { error: gErr } = await supabase.from('tasks').update({ group_id: groupId }).in('id', loose)
+        if (!gErr) setTasks(prev => prev.map(t => loose.includes(t.id) ? { ...t, group_id: groupId } : t))
+      }
+    }
     const rows = (withGroup: boolean) => people.map(who => ({
       title:        newTask.title,
       description:  newTask.description || null,
@@ -468,8 +525,10 @@ ${open ? `${open} person${open > 1 ? 's' : ''} will be told their task was remov
 
     if (error) setNotice(people.length > 1 ? `No tasks were created: ${error.message}` : error.message)
     if (!error && data) {
-      const names = assignees.map(id => employees.find(x => x.id === id)?.full_name ?? '').filter(Boolean)
+      const joined = people.length < assignees.length || (assignees.length === 1 && !!groupId)
+      const names = (people.filter(Boolean) as string[]).map(id => employees.find(x => x.id === id)?.full_name ?? '').filter(Boolean)
       setNotice(names.length === 0 ? 'Task created (not given to anyone yet)'
+        : joined ? `${names.join(', ')} added to the existing team, and notified`
         : names.length === 1 ? `Task given to ${names[0]} — they have been notified`
         : `Task given to ${names.length} people (${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''}) — each has their own copy and has been notified`)
       setTasks(prev => [...(data as unknown as Task[]), ...prev])
@@ -477,7 +536,7 @@ ${open ? `${open} person${open > 1 ? 's' : ''} will be told their task was remov
       setAssignees([]); setPickSearch('')
       setShowCreate(false)
     }
-    setCreating(false)
+    done()
   }
 
   const byWhose = <T extends { assigned_to?: string | null; assigned_by?: string | null }>(t: T) =>
@@ -486,6 +545,20 @@ ${open ? `${open} person${open > 1 ? 's' : ''} will be told their task was remov
   const shownWork = kind === 'tasks' ? [] : qwork
   const byTab = (t: { status: string }) => activeTab === 'all' || t.status === activeTab
   const filteredTasks = shownTasks.filter(byWhose).filter(byTab)
+  // A team task given to several people is one card for the giver and managers (each worker still sees their own copy).
+  // It shows under a tab when any copy is in that state.
+  const listItems: { task: Task; copies?: Task[] }[] = []
+  {
+    const seen = new Set<string>()
+    const mineShown = shownTasks.filter(byWhose)
+    for (const t of filteredTasks) {
+      if (!t.group_id) { listItems.push({ task: t }); continue }
+      if (seen.has(t.group_id)) continue
+      seen.add(t.group_id)
+      const all = mineShown.filter(x => x.group_id === t.group_id)
+      listItems.push(all.length > 1 ? { task: all.find(x => x.assigned_to === profile?.id) ?? t, copies: all } : { task: t })
+    }
+  }
   const filteredWork = shownWork.filter(byWhose).filter(byTab)
     .sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || (b.created_at ?? '').localeCompare(a.created_at ?? ''))
 
@@ -494,11 +567,13 @@ ${open ? `${open} person${open > 1 ? 's' : ''} will be told their task was remov
   const fullManager = profile?.role === 'admin' || profile?.role === 'task_manager'
   const isCeo = profile?.role === 'admin'   // the database also refuses deletes and restores from anyone else
   const countable = [...shownTasks.filter(byWhose), ...shownWork.filter(byWhose)]
+  // A team task counts once, like its card
+  const cardCount = (rows: { id: string; group_id?: string | null }[]) => new Set(rows.map(t => t.group_id ?? t.id)).size
   const counts = {
-    pending:     countable.filter(t => t.status === 'pending').length,
-    in_progress: countable.filter(t => t.status === 'in_progress').length,
-    completed:   countable.filter(t => t.status === 'completed').length,
-    all:         countable.length,
+    pending:     cardCount(countable.filter(t => t.status === 'pending')),
+    in_progress: cardCount(countable.filter(t => t.status === 'in_progress')),
+    completed:   cardCount(countable.filter(t => t.status === 'completed')),
+    all:         cardCount(countable),
   }
 
   if (loading) return (
@@ -743,16 +818,17 @@ ${open ? `${open} person${open > 1 ? 's' : ''} will be told their task was remov
             <div className="bg-white rounded-xl border border-slate-100 p-10 text-center">
               <p className="text-slate-400 text-sm">No {activeTab.replace('_', ' ')} tasks found.</p>
             </div>
-          ) : filteredTasks.map(task => (
+          ) : listItems.map(({ task, copies }) => (
             <TaskCard
               key={task.id}
               task={task}
+              copies={copies}
               onUpdate={handleUpdateTask}
               canEdit={fullManager || task.assigned_to === profile?.id || task.assigned_by === profile?.id}
-              onDelete={isCeo ? handleDeleteTask : undefined}
+              onDelete={isCeo ? t => handleDeleteTask(t, copies) : undefined}
               picking={isCeo && picking}
-              picked={picked.has(task.id)}
-              onPick={() => togglePick(task.id)}
+              picked={copies ? copies.every(c => picked.has(c.id)) : picked.has(task.id)}
+              onPick={() => copies ? togglePickMany(copies.map(c => c.id)) : togglePick(task.id)}
               team={task.group_id ? (teams.get(task.group_id) ?? tasks.filter(t => t.group_id === task.group_id).map(t => ({ group_id: t.group_id!, task_id: t.id, title: t.title, due_date: t.due_date, assigned_to: t.assigned_to ?? null, full_name: t.assignee?.full_name ?? null, designation: null, phone: null, status: t.status, blocked: !!t.blocked }))) : undefined}
               meId={profile?.id}
             />

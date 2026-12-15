@@ -109,6 +109,7 @@ Only the CEO can give or remove this access, and every change on the Price List 
 - **Project Manager gives work to everyone (pm_everyone_v1.sql)**: same rule as a Jr Admin Manager, anyone active except a Sr Admin Manager (technicians, Jr Admin Managers, office assistants, other staff). The PM's team tick is no longer needed.
 - **Leave applied time (leave_applied_time_v1.sql)**: the request alert says when it was applied; a permission applied less than 2 hours before it starts is titled "⚡ Short notice". The Leave page and the dashboard show the applied time too.
 - **Interns (intern_v1.sql)**: User Management → Role → Intern. Staff under 18 become interns automatically when their date of birth is saved. An intern cannot give work and gets no price, quotation or invoice access.
+- **Invoice maker (item_invoice_v1.sql)**: Invoices & GST → Materials list (add or import items with HSN and GST rate) → New invoice. Item-wise GST invoices share the same number series as project invoices; the grand total is rounded to the rupee unless turned off in Business rules.
 - **Birthdays (birthday_v1.sql)**: date of birth per staff member (My Profile, or the CEO in User Management). On the day everyone gets a bell alert and sees the birthday on the dashboard; the CEO gets an advance alert up to 3 days before and sees the next 30 days. Co-workers never see the year.
 - Prices come from the **Price List** page (supplier rates, all excluding GST; see step 1b). New quotations are priced from it automatically.
 

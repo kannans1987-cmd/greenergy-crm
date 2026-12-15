@@ -13,6 +13,9 @@ export interface ProjectInvoice {
   // project_invoice_format_v1.sql (print details)
   system_type?: string; ship_name?: string | null; ship_address?: string | null; payment_mode?: string | null
   buyer_order_no?: string | null; dispatched_through?: string | null; bom?: BomLine[]
+  // item_invoice_v1.sql (invoice maker: item-wise invoices)
+  kind?: 'project' | 'items'; lines?: ItemLine[]; note?: string | null; order_date?: string | null; reverse_charge?: boolean
+  round_off?: number; bill_state?: string | null; bill_code?: string | null
 }
 
 export const r2 = (x: number) => Math.round((x + Number.EPSILON) * 100) / 100
@@ -146,4 +149,35 @@ export function inrWords(amount: number): string {
   }
   const r = r2(Math.abs(amount)), rupees = Math.floor(r), paise = Math.round((r - rupees) * 100)
   return `INR ${words(rupees)}${paise ? ` and ${two(paise)} Paise` : ''} Only`
+}
+
+// ═══ Invoice maker: item-wise invoices (item_invoice_v1.sql) ═══
+export interface ItemLine { d: string; hsn: string; qty: number | string; unit: string; rate: number | string; gst: number | string; taxable?: number; tax?: number }
+export interface MasterItem { id: string; name: string; hsn: string | null; unit: string; rate: number | null; gst_pct: number }
+// GST rates offered in the form (the database also accepts the special 0.1 / 0.25 / 1.5 / 3 / 6 / 7.5 rates)
+export const GST_RATES = [0, 5, 12, 18, 28, 40]
+export const GST_RATE_OK = [0, 0.1, 0.25, 1.5, 3, 5, 6, 7.5, 12, 18, 28, 40]
+// Same figures as the database: taxable = qty × rate, tax = taxable × GST %, each rounded to the paisa
+export function lineFigures(l: Pick<ItemLine, 'qty' | 'rate' | 'gst'>) {
+  const taxable = r2(Number(l.qty || 0) * Number(l.rate || 0))
+  const tax = r2(taxable * Number(l.gst || 0) / 100)
+  return { taxable, tax, total: r2(taxable + tax) }
+}
+export const GST_STATES: [string, string][] = [
+  ['34', 'Puducherry'], ['33', 'Tamil Nadu'], ['29', 'Karnataka'], ['32', 'Kerala'], ['37', 'Andhra Pradesh'], ['36', 'Telangana'],
+  ['01', 'Jammu and Kashmir'], ['02', 'Himachal Pradesh'], ['03', 'Punjab'], ['04', 'Chandigarh'], ['05', 'Uttarakhand'], ['06', 'Haryana'],
+  ['07', 'Delhi'], ['08', 'Rajasthan'], ['09', 'Uttar Pradesh'], ['10', 'Bihar'], ['11', 'Sikkim'], ['12', 'Arunachal Pradesh'],
+  ['13', 'Nagaland'], ['14', 'Manipur'], ['15', 'Mizoram'], ['16', 'Tripura'], ['17', 'Meghalaya'], ['18', 'Assam'], ['19', 'West Bengal'],
+  ['20', 'Jharkhand'], ['21', 'Odisha'], ['22', 'Chhattisgarh'], ['23', 'Madhya Pradesh'], ['24', 'Gujarat'],
+  ['26', 'Dadra and Nagar Haveli and Daman and Diu'], ['27', 'Maharashtra'], ['30', 'Goa'], ['31', 'Lakshadweep'],
+  ['35', 'Andaman and Nicobar Islands'], ['38', 'Ladakh'],
+]
+export const stateName = (code?: string | null) => GST_STATES.find(([c]) => c === code)?.[1] ?? STATE_NAME[code ?? ''] ?? ''
+// GSTIN format and check digit (same as gstin_ok in the database)
+export function gstinOk(g: string) {
+  if (!GSTIN_RE.test(g)) return false
+  const cs = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+  let s = 0
+  for (let i = 0; i < 14; i++) { const v = cs.indexOf(g[i]) * (i % 2 === 0 ? 1 : 2); s += Math.floor(v / 36) + (v % 36) }
+  return cs[(36 - (s % 36)) % 36] === g[14]
 }

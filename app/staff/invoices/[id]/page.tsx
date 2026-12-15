@@ -21,6 +21,7 @@ export default function InvoicePage({ params }: { params: { id: string } }) {
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [quotationId, setQuotationId] = useState<string | null>(null)
+  const [copy, setCopy] = useState('ORIGINAL FOR RECIPIENT')
 
   const load = useCallback(async () => {
     const [{ data, error }, { data: s }] = await Promise.all([
@@ -72,8 +73,11 @@ export default function InvoicePage({ params }: { params: { id: string } }) {
       <div className="max-w-[210mm] mx-auto mb-3 flex flex-wrap gap-2 print:hidden px-2">
         <Link href="/staff/invoices" className="px-3 py-2 bg-white rounded-lg text-sm flex items-center gap-1"><ArrowLeft size={14} /> Invoices</Link>
         {i.project_id && <Link href={`/staff/projects/${i.project_id}`} className="px-3 py-2 bg-white rounded-lg text-sm">Project</Link>}
-        {i.status === 'issued' && !edit && <button onClick={startEdit} className="px-3 py-2 bg-white rounded-lg text-sm flex items-center gap-1"><Pencil size={13} /> Edit print details</button>}
-        <button onClick={() => window.print()} className="ml-auto px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold flex items-center gap-1"><Printer size={14} /> Print / save as PDF</button>
+        {i.status === 'issued' && !edit && i.kind !== 'items' && <button onClick={startEdit} className="px-3 py-2 bg-white rounded-lg text-sm flex items-center gap-1"><Pencil size={13} /> Edit print details</button>}
+        <select value={copy} onChange={e => setCopy(e.target.value)} aria-label="Copy" className="ml-auto px-2 py-2 bg-white rounded-lg text-sm">
+          {['ORIGINAL FOR RECIPIENT', 'DUPLICATE FOR TRANSPORTER', 'TRIPLICATE FOR SUPPLIER', ''].map(c => <option key={c} value={c}>{c ? c.charAt(0) + c.slice(1).toLowerCase() : 'No copy label'}</option>)}
+        </select>
+        <button onClick={() => window.print()} className=" px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold flex items-center gap-1"><Printer size={14} /> Print / save as PDF</button>
         {i.source === 'recorded' && <p className="w-full text-xs text-amber-800">Old invoice recorded in the CRM: this is a reprint of its details.</p>}
         {!co.gstin && <p className="w-full text-xs text-amber-800">Your GSTIN was not in Business rules → Company details when this invoice was raised.</p>}
         {(!co.bank_account && !co.bank) && <p className="w-full text-xs text-amber-800">Add your bank details in Business rules → Company details so they print on new invoices.</p>}
@@ -112,7 +116,7 @@ export default function InvoicePage({ params }: { params: { id: string } }) {
             <button onClick={save} disabled={saving} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold disabled:opacity-50">{saving && <Loader2 size={13} className="inline animate-spin mr-1" />}Save</button></div>
         </div>)}
 
-      <InvoiceSheet i={i} cfg={cfg} />
+      <InvoiceSheet i={i} cfg={cfg} copy={copy} />
     </div>
   )
 }

@@ -186,6 +186,9 @@ export default function Rules() {
           <F label="Declaration printed on the invoice"><input className={INPUT} maxLength={300} value={iv.declaration ?? ''} onChange={e => set('invoice', 'declaration', e.target.value)} /></F>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <F label="Usual mode of payment" hint="Filled in on new invoices; change it on each invoice if needed"><input className={INPUT} maxLength={40} value={iv.payment_mode ?? 'NEFT/RTGS'} onChange={e => set('invoice', 'payment_mode', e.target.value)} /></F>
+            <F label="Round off item invoices" hint="Rounds the grand total to the nearest rupee on the invoice maker">
+              <label className="flex items-center gap-2 text-sm text-slate-700 h-10"><input type="checkbox" checked={iv.round_off !== false} onChange={e => set('invoice', 'round_off', e.target.checked)} /> Round to the nearest ₹1</label>
+            </F>
           </div>
           <p className="text-[11px] text-slate-400">Changing the share or rates affects only invoices raised afterwards; issued invoices keep their figures. Your GSTIN, address and bank details come from Company details below.</p>
           <SaveBtn k="invoice" />

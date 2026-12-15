@@ -1,6 +1,6 @@
 'use client'
 
-import { halves, r2, STATE_NAME, dmyDash, inrWords, type ProjectInvoice } from '@/lib/invoice'
+import { halves, r2, STATE_NAME, dmyDash, inrWords, stateName, type ProjectInvoice } from '@/lib/invoice'
 
 // The company's tax invoice sheet (A4): seller block with logo, invoice facts, bill to / ship to, two lines
 // (goods per kWp, services per job), bill of materials with HSN, GST-rate summary, totals, words, bank, terms.
@@ -8,37 +8,43 @@ const money = (x: number) => Number(x).toLocaleString('en-IN', { minimumFraction
 const qtyText = (x: number) => Number.isInteger(x) ? String(x) : x.toLocaleString('en-IN', { maximumFractionDigits: 2 })
 const BLUE = '#1F3864', HEAD = '#D9E1F2'
 
-export default function InvoiceSheet({ i, cfg }: { i: ProjectInvoice; cfg: Record<string, string> }) {
+// copy: "ORIGINAL FOR RECIPIENT", "DUPLICATE FOR TRANSPORTER" … printed at the top right (empty = none)
+export default function InvoiceSheet({ i, cfg, copy = '' }: { i: ProjectInvoice; cfg: Record<string, string>; copy?: string }) {
+  const items = i.kind === 'items'
   const co = i.seller ?? {}
   const coCode = (co.gstin ?? '').slice(0, 2) || (String(co.state ?? '').toLowerCase().startsWith('tamil') ? '33' : '34')
   const coState = co.state || STATE_NAME[coCode] || 'Puducherry'
-  const buyerCode = i.customer_gstin?.slice(0, 2) || i.place_code
+  const buyerCode = i.customer_gstin?.slice(0, 2) || i.bill_code || i.place_code
   const sys = i.system_type || 'On-Grid'
   const bom = i.bom ?? []
   const kw = Number(i.capacity_kw) || 0
   const servicePct = r2(100 - Number(i.goods_share_pct))
-  const g = halves(Number(i.goods_gst)), s = halves(Number(i.service_gst))
-  const taxable = r2(Number(i.goods_taxable) + Number(i.service_taxable))
-  const gstTotal = r2(Number(i.goods_gst) + Number(i.service_gst))
-  const lines = [
+  const lines: { d: string; code: string; qty: number; unit: string; taxable: number; rate: number; gst: number; per?: number }[] = items
+    ? (i.lines ?? []).map(l => ({ d: l.d, code: l.hsn, qty: Number(l.qty), unit: l.unit, taxable: Number(l.taxable), rate: Number(l.gst), gst: Number(l.tax), per: Number(l.rate) }))
+    : [
     { d: `Design & Supply of ${kw ? `${qtyText(kw)} kWp ` : ''}${sys} Solar Power Plant${bom.length ? ' as per BOM' : ''} (${i.goods_share_pct}% – Goods)`,
       code: i.hsn_goods ?? '', qty: kw || 1, unit: kw ? 'kWp' : 'Set', taxable: Number(i.goods_taxable), rate: Number(i.goods_gst_pct), gst: Number(i.goods_gst) },
     { d: `Installation, Testing & Commissioning of the above plant (${servicePct}% – Services)`,
       code: i.sac_service ?? '', qty: 1, unit: 'Job', taxable: Number(i.service_taxable), rate: Number(i.service_gst_pct), gst: Number(i.service_gst) },
   ]
-  const customDesc = i.description && !/^(design, supply|supply, installation)/i.test(i.description) ? i.description : ''
+  const customDesc = !items && i.description && !/^(design, supply|supply, installation)/i.test(i.description) ? i.description : ''
+  const taxable = r2(lines.reduce((a, l) => a + l.taxable, 0))
+  const gstTotal = r2(lines.reduce((a, l) => a + l.gst, 0))
+  const roundOff = Number(i.round_off ?? 0)
   // GST-rate summary: the usual slabs plus any other rate on this invoice (e.g. 12% on an old invoice)
-  const rates = Array.from(new Set([5, 18, 40, 0, Number(i.goods_gst_pct), Number(i.service_gst_pct)])).sort((a, b) => (a === 0 ? 99 : a) - (b === 0 ? 99 : b))
+  const rates = Array.from(new Set([5, 18, 40, 0, ...lines.map(l => l.rate)])).sort((a, b) => (a === 0 ? 99 : a) - (b === 0 ? 99 : b))
   const byRate = (rate: number) => {
     const ls = lines.filter(l => l.rate === rate)
     const tx = r2(ls.reduce((a, l) => a + l.taxable, 0)), tax = r2(ls.reduce((a, l) => a + l.gst, 0))
     const h = ls.reduce((a, l) => { const x = halves(l.gst); return { cgst: r2(a.cgst + x.cgst), sgst: r2(a.sgst + x.sgst) } }, { cgst: 0, sgst: 0 })
     return { tx, cgst: i.intra_state ? h.cgst : 0, sgst: i.intra_state ? h.sgst : 0, igst: i.intra_state ? 0 : tax, any: ls.length > 0 }
   }
-  const cgst = i.intra_state ? r2(g.cgst + s.cgst) : 0, sgst = i.intra_state ? r2(g.sgst + s.sgst) : 0, igst = i.intra_state ? 0 : gstTotal
+  const hv = lines.reduce((a, l) => { const x = halves(l.gst); return { cgst: r2(a.cgst + x.cgst), sgst: r2(a.sgst + x.sgst) } }, { cgst: 0, sgst: 0 })
+  const cgst = i.intra_state ? hv.cgst : 0, sgst = i.intra_state ? hv.sgst : 0, igst = i.intra_state ? 0 : gstTotal
   const dash = (x: number, show: boolean) => show && x ? money(x) : '-'
   const addr = (t?: string | null) => String(t ?? '').split(/\n/).map(x => x.trim()).filter(Boolean)
   const shipName = i.ship_name || i.customer_name, shipAddr = i.ship_name || i.ship_address ? addr(i.ship_address) : addr(i.customer_address)
+  const orderNo = [i.buyer_order_no, i.order_date && `dt. ${dmyDash(i.order_date)}`].filter(Boolean).join(' ')
   const terms = cfg.terms || '1. Goods once sold will not be taken back or exchanged.  2. Payment to be made by A/c Payee Cheque / NEFT / RTGS / UPI only.'
   const declaration = cfg.declaration || 'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.'
   const bankName = co.bank_name || (!co.bank_account ? co.bank : '')
@@ -52,7 +58,8 @@ export default function InvoiceSheet({ i, cfg }: { i: ProjectInvoice; cfg: Recor
       <p className="text-center text-[20px] font-bold py-1" style={{ color: BLUE }}>TAX INVOICE</p>
       <div className="flex justify-between items-end px-1 pb-0.5 border-b border-black">
         <p className="font-bold text-[11px]">Invoice Type : {i.customer_gstin ? 'B2B (Registered Buyer)' : 'B2C (Unregistered Buyer)'}</p>
-        <p className="italic text-[9px]">{sys.toUpperCase()} SOLAR PLANT – SUPPLY &amp; INSTALLATION</p>
+        {copy ? <p className="font-bold text-[10px]">{copy}</p>
+          : <p className="italic text-[9px]">{items ? 'SUPPLY OF GOODS / SERVICES' : `${sys.toUpperCase()} SOLAR PLANT – SUPPLY & INSTALLATION`}</p>}
       </div>
 
       {/* Seller + invoice facts */}
@@ -68,8 +75,8 @@ export default function InvoiceSheet({ i, cfg }: { i: ProjectInvoice; cfg: Recor
         </div>
         <table className="w-full text-[11px] border-collapse">
           <tbody>
-            {([['Invoice No.', i.invoice_number], ['Invoice Date', dmyDash(i.invoice_date)], ['Reverse Charge', 'No'], ['Mode of Payment', i.payment_mode ?? cfg.payment_mode ?? ''],
-               ['Buyer\'s Order No.', i.buyer_order_no ?? ''], ['Dispatched Through', i.dispatched_through ?? '']] as [string, string][]).map(([k, v], n) => (
+            {([['Invoice No.', i.invoice_number], ['Invoice Date', dmyDash(i.invoice_date)], ['Reverse Charge', i.reverse_charge ? 'Yes' : 'No'], ['Mode of Payment', i.payment_mode ?? cfg.payment_mode ?? ''],
+               ['Buyer\'s Order No.', orderNo], ['Dispatched Through', i.dispatched_through ?? '']] as [string, string][]).map(([k, v], n) => (
               <tr key={k} className={n < 5 ? 'border-b border-black' : ''}><td className="px-1 py-0.5 border-r border-black w-[48%]">{k}</td><td className="px-1 py-0.5 font-bold">{v}</td></tr>))}
           </tbody>
         </table>
@@ -84,7 +91,7 @@ export default function InvoiceSheet({ i, cfg }: { i: ProjectInvoice; cfg: Recor
               <p className="font-bold uppercase">{name}</p>
               {lines2.map((l, n) => <p key={n}>{l}</p>)}
               <p className="grid grid-cols-[38%_62%]"><span>GSTIN/UIN :</span><span>{i.customer_gstin ?? 'Unregistered'}</span></p>
-              <p className="grid grid-cols-[38%_62%]"><span>State Name :</span><span>{STATE_NAME[buyerCode] ?? i.place_state}, Code : {buyerCode}</span></p>
+              <p className="grid grid-cols-[38%_62%]"><span>State Name :</span><span>{stateName(buyerCode) || STATE_NAME[buyerCode] || i.place_state}, Code : {buyerCode}</span></p>
               {ship ? <p className="grid grid-cols-[38%_62%]"><span>Place of Supply :</span><span>{i.place_state} ({i.place_code})</span></p>
                 : <p className="grid grid-cols-[38%_62%]"><span>Phone :</span><span>{i.customer_mobile ?? ''}</span></p>}
             </div>
@@ -108,12 +115,13 @@ export default function InvoiceSheet({ i, cfg }: { i: ProjectInvoice; cfg: Recor
               <td className="border-x border-black px-1 pt-3 text-center align-top">{l.code}</td>
               <td className="border-x border-black px-1 pt-3 text-center align-top">{qtyText(l.qty)}</td>
               <td className="border-x border-black px-1 pt-3 text-center align-top">{l.unit}</td>
-              <td className="border-x border-black px-1 pt-3 text-right align-top">{money(r2(l.taxable / l.qty))}</td>
+              <td className="border-x border-black px-1 pt-3 text-right align-top">{money(l.per ?? r2(l.taxable / l.qty))}</td>
               <td className="border-x border-black px-1 pt-3 text-right align-top">{money(l.taxable)}</td>
               <td className="border-x border-black px-1 pt-3 text-center align-top">{l.rate}%</td>
               <td className="border-x border-black px-1 pt-3 text-right align-top">{money(l.gst)}</td>
               <td className="border-x border-black px-1 pt-3 text-right align-top">{money(r2(l.taxable + l.gst))}</td>
             </tr>))}
+          {items && i.note && <tr><td className="border-x border-black" /><td className="border-x border-black px-1 pt-3 italic text-[10px] whitespace-pre-line">{i.note}</td>{Array.from({ length: 8 }).map((_, n) => <td key={n} className="border-x border-black" />)}</tr>}
           {customDesc && <tr><td className="border-x border-black" /><td className="border-x border-black px-1 pt-2 italic text-[10px]">{customDesc}</td>{Array.from({ length: 8 }).map((_, n) => <td key={n} className="border-x border-black" />)}</tr>}
           {bom.length > 0 && <tr><td className="border-x border-black" /><td className="border-x border-black px-1 pt-4 pb-1 text-[9.5px] font-bold italic">Bill of Materials (included in above value):</td>{Array.from({ length: 8 }).map((_, n) => <td key={n} className="border-x border-black" />)}</tr>}
           {bom.map((b, n) => (
@@ -151,7 +159,7 @@ export default function InvoiceSheet({ i, cfg }: { i: ProjectInvoice; cfg: Recor
             <tr><td className={C}>CGST</td><td className={`${C} text-right`}>{cgst ? money(cgst) : '-'}</td></tr>
             <tr><td className={C}>SGST</td><td className={`${C} text-right`}>{sgst ? money(sgst) : '-'}</td></tr>
             <tr><td className={C}>IGST</td><td className={`${C} text-right`}>{igst ? money(igst) : '-'}</td></tr>
-            <tr><td className={C}>Round Off</td><td className={`${C} text-right`}>-</td></tr>
+            <tr><td className={C}>Round Off</td><td className={`${C} text-right`}>{roundOff ? (roundOff > 0 ? '+' : '') + money(roundOff) : '-'}</td></tr>
             <tr className="font-bold text-[12px]" style={H}><td className={C}>GRAND TOTAL</td><td className={`${C} text-right`}>₹ {money(i.grand_total)}</td></tr>
           </tbody>
         </table>
@@ -160,6 +168,7 @@ export default function InvoiceSheet({ i, cfg }: { i: ProjectInvoice; cfg: Recor
       <div className="border-t border-black px-1 py-1">
         <p className="italic text-[9px]">Amount Chargeable (in words)</p>
         <p className="font-bold text-[12px] mt-1">{inrWords(Number(i.grand_total))}</p>
+        {items && <p className="text-[10px] mt-1">Tax Amount (in words) : {inrWords(gstTotal)}</p>}
       </div>
 
       <div className="grid border-t border-black" style={{ gridTemplateColumns: '53% 47%' }}>

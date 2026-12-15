@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Download, Loader2 } from 'lucide-react'
+import { Download, Loader2, FilePlus2, Package } from 'lucide-react'
 import Header from '@/components/staff/Header'
 import { createClient } from '@/lib/supabase/client'
 import { inr, isManager } from '@/lib/workflow'
@@ -16,7 +16,7 @@ import PastInvoiceForm, { type PickProject } from '@/components/staff/PastInvoic
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 interface Line {
   no: string; date: string; kind: 'Project' | 'Service' | 'AMC'; customer: string; gstin: string | null; pos: string; posCode: string
-  desc: string; total: number; cancelled: boolean; reason?: string | null; link: string; old?: boolean
+  desc: string; total: number; cancelled: boolean; reason?: string | null; link: string; old?: boolean; items?: boolean
   // one entry per tax rate on the invoice
   parts: { code: string; rate: number; taxable: number; cgst: number; sgst: number; igst: number }[]
 }
@@ -65,6 +65,19 @@ export default function InvoiceRegister() {
 
     const out: Line[] = ((pi.data ?? []) as ProjectInvoice[]).map(i => {
       const g = halves(Number(i.goods_gst)), s = halves(Number(i.service_gst))
+      if (i.kind === 'items') {
+        // invoice maker (item_invoice_v1.sql): one part per HSN / SAC and rate
+        const m = new Map<string, { code: string; rate: number; taxable: number; tax: number }>()
+        ;(i.lines ?? []).forEach(l => { const k = `${l.hsn}|${l.gst}`, x = m.get(k) ?? { code: l.hsn, rate: Number(l.gst), taxable: 0, tax: 0 }
+          m.set(k, { ...x, taxable: r2(x.taxable + Number(l.taxable)), tax: r2(x.tax + Number(l.tax)) }) })
+        return {
+          no: i.invoice_number, date: i.invoice_date, kind: 'Project' as const, items: true, customer: i.customer_name, gstin: i.customer_gstin,
+          pos: i.place_state, posCode: i.place_code, desc: i.description, total: Number(i.grand_total), cancelled: i.status === 'cancelled',
+          reason: i.cancel_reason, link: `/staff/invoices/${i.id}`,
+          parts: Array.from(m.values()).map(p => { const h = halves(p.tax)
+            return { code: p.code, rate: p.rate, taxable: p.taxable, cgst: i.intra_state ? h.cgst : 0, sgst: i.intra_state ? h.sgst : 0, igst: i.intra_state ? 0 : p.tax } }),
+        }
+      }
       return {
         no: i.invoice_number, date: i.invoice_date, kind: 'Project', customer: i.customer_name, gstin: i.customer_gstin,
         pos: i.place_state, posCode: i.place_code, desc: i.description, total: Number(i.grand_total), cancelled: i.status === 'cancelled',
@@ -138,7 +151,7 @@ export default function InvoiceRegister() {
     const rows: (string | number | null)[][] = [
       [`Invoice register — ${label}`], [],
       ['Invoice number', 'Date', 'Type', 'Customer name', 'Customer GSTIN', 'B2B / B2C', 'Place of supply', 'Description',
-        'Amount (taxable)', 'GST 5% on 70%', 'GST 18% on 30% / services', 'CGST', 'SGST', 'IGST', 'Grand total', 'Status'],
+        'Amount (taxable)', 'GST @ 5%', 'GST @ other rates', 'CGST', 'SGST', 'IGST', 'Grand total', 'Status'],
       ...lines.map(l => [l.no, l.date, l.kind, l.customer, l.gstin ?? '', l.gstin ? 'B2B' : 'B2C', `${l.posCode}-${l.pos}`, l.desc,
         sum(l.parts.map(p => p.taxable)), gst(l, 5), sum(l.parts.filter(p => p.rate !== 5).map(p => p.cgst + p.sgst + p.igst)),
         sum(l.parts.map(p => p.cgst)), sum(l.parts.map(p => p.sgst)), sum(l.parts.map(p => p.igst)),
@@ -180,14 +193,16 @@ export default function InvoiceRegister() {
         <div className="flex flex-wrap items-center gap-3">
           <label className="text-sm text-slate-600 flex items-center gap-2">Month
             <input type="month" value={month} max={now.toISOString().slice(0, 7)} onChange={e => e.target.value && setMonth(e.target.value)} className="border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm bg-white" /></label>
-          <button onClick={openPast} disabled={missing} className="ml-auto px-4 py-2 border border-amber-300 text-amber-800 bg-white rounded-lg text-sm font-semibold disabled:opacity-50">Record an old invoice</button>
+          <Link href="/staff/invoices/new" className="ml-auto px-4 py-2 bg-slate-900 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"><FilePlus2 size={14} /> New invoice</Link>
+          <Link href="/staff/invoices/items" className="px-4 py-2 border border-slate-300 bg-white text-slate-700 rounded-lg text-sm font-semibold flex items-center gap-1.5"><Package size={14} /> Materials list</Link>
+          <button onClick={openPast} disabled={missing} className=" px-4 py-2 border border-amber-300 text-amber-800 bg-white rounded-lg text-sm font-semibold disabled:opacity-50">Record an old invoice</button>
           <button onClick={exportCsv} disabled={!lines} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5 disabled:opacity-50"><Download size={14} /> Download for Excel</button>
         </div>
         {note && <p className="text-sm bg-green-50 text-green-800 rounded-lg px-3 py-2">{note}</p>}
         {pickList && <div className="bg-white rounded-xl border border-amber-200 shadow-sm">
           <PastInvoiceForm projects={pickList} onClose={() => setPickList(null)} onDone={m => { setPickList(null); setNote(m); load() }} /></div>}
         {missing && <p className="text-sm bg-amber-50 text-amber-800 rounded-lg px-3 py-2">Project invoices need the database update first (supabase/project_invoice_v1.sql). Service invoices are shown below.</p>}
-        <p className="text-xs text-slate-500">Raise a project invoice from the project page (Projects &amp; Milestones → open the project → Tax invoice), once commissioning is done; a project without a job card can be invoiced there too. Invoices issued before the CRM: <b>Record an old invoice</b> with the original number and date; it shows in the month of its date. Cancelled invoices stay listed and count in “Documents issued”.</p>
+        <p className="text-xs text-slate-500"><b>New invoice</b> makes an item-wise tax invoice for any buyer (materials, labour, spares …) in the same number series. Raise a project invoice from the project page (Projects &amp; Milestones → open the project → Tax invoice), once commissioning is done; a project without a job card can be invoiced there too. Invoices issued before the CRM: <b>Record an old invoice</b> with the original number and date; it shows in the month of its date. Cancelled invoices stay listed and count in “Documents issued”.</p>
 
         {!lines || !v ? <div className="flex justify-center py-10"><Loader2 className="animate-spin text-green-600" /></div> : (<>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -199,7 +214,7 @@ export default function InvoiceRegister() {
             <table className="w-full text-xs tabular-nums">
               <thead className="bg-slate-50 text-slate-500"><tr>
                 {['Invoice number', 'Date', 'Customer', 'GSTIN', 'Place of supply'].map(h => <th key={h} className={TH}>{h}</th>)}
-                {['Amount', 'GST 5% on 70%', 'GST 18% on 30%', 'CGST', 'SGST', 'IGST', 'Grand total'].map(h => <th key={h} className={`${TH} text-right`}>{h}</th>)}
+                {['Amount', 'GST @ 5%', 'GST @ other rates', 'CGST', 'SGST', 'IGST', 'Grand total'].map(h => <th key={h} className={`${TH} text-right`}>{h}</th>)}
               </tr></thead>
               <tbody>
                 {lines.length === 0 && <tr><td colSpan={12} className="px-3 py-6 text-center text-slate-400">No invoices in this month.</td></tr>}
@@ -209,7 +224,7 @@ export default function InvoiceRegister() {
                   return (
                     <tr key={l.kind + l.no} className={`border-t border-slate-50 ${l.cancelled ? 'text-slate-400 line-through' : ''}`}>
                       <td className="px-3 py-1.5 font-mono"><Link href={l.link} target="_blank" className="text-green-700 hover:underline">{l.no}</Link>
-                        <span className="ml-1 text-[10px] text-slate-400 no-underline">{l.kind}{l.old ? ' · old' : ''}</span></td>
+                        <span className="ml-1 text-[10px] text-slate-400 no-underline">{l.items ? 'Items' : l.kind}{l.old ? ' · old' : ''}</span></td>
                       <td className="px-3 py-1.5 whitespace-nowrap">{dmy(l.date)}</td>
                       <td className="px-3 py-1.5">{l.customer}{l.cancelled && <span className="block text-[10px] no-underline">Cancelled: {l.reason}</span>}</td>
                       <td className="px-3 py-1.5 font-mono">{l.gstin ?? <span className="text-slate-400">B2C</span>}</td>

@@ -477,35 +477,22 @@ ${open ? `${open} person${open > 1 ? 's' : ''} will be told their task was remov
     if (!user) { done(); return }
 
     // One copy per person, all in one insert (all or nothing); copies share group_id (task_group_v1.sql)
-    let people: (string | null)[] = assignees.length ? assignees : [null]
-    let groupId = people.length > 1 ? crypto.randomUUID() : null
+    const people: (string | null)[] = assignees.length ? assignees : [null]
+    const groupId = people.length > 1 ? crypto.randomUUID() : null
 
-    // Same task (same name and date) already given and still open: never give it twice to the same person;
-    // new people join the existing team instead of starting a second one
+    // Heads-up only: someone ticked already has an open task with the same name on the same day.
+    // A team can be given more than one task, so the giver decides.
     const norm = (x: string) => x.trim().toLowerCase().replace(/\s+/g, ' ')
-    const same = assignees.length ? tasks.filter(t => t.assigned_to && norm(t.title) === norm(newTask.title)
+    const same = assignees.length ? tasks.filter(t => t.assigned_to && assignees.includes(t.assigned_to) && norm(t.title) === norm(newTask.title)
       && (t.due_date ?? '') === (newTask.due_date || '') && !['completed', 'cancelled'].includes(t.status)) : []
     if (same.length) {
       const nm = (id: string) => employees.find(x => x.id === id)?.full_name ?? same.find(t => t.assigned_to === id)?.assignee?.full_name ?? 'someone'
       const have = Array.from(new Set(same.map(t => t.assigned_to!)))
-      const fresh = assignees.filter(id => !have.includes(id))
       const on = newTask.due_date ? ` for ${format(new Date(newTask.due_date + 'T00:00:00'), 'dd MMM')}` : ''
-      if (!fresh.length) {
-        setNotice(`"${newTask.title.trim()}"${on} is already given to ${assignees.map(nm).join(', ')}. Nothing new was created.`)
-        done(); return
-      }
-      if (!window.confirm(`"${newTask.title.trim()}"${on} is already given to ${have.map(nm).join(', ')}.
+      if (!window.confirm(`Just to let you know: ${have.map(nm).join(', ')} ${have.length > 1 ? 'have' : 'has'} already been given "${newTask.title.trim()}"${on}.
 
-OK: give it only to ${fresh.map(nm).join(', ')} and add them to the same team.
-Cancel: go back without creating anything.`)) { done(); return }
-      people = fresh
-      groupId = same.find(t => t.group_id)?.group_id ?? crypto.randomUUID()
-      // An earlier single-person copy becomes part of the team
-      const loose = same.filter(t => !t.group_id).map(t => t.id)
-      if (loose.length) {
-        const { error: gErr } = await supabase.from('tasks').update({ group_id: groupId }).in('id', loose)
-        if (!gErr) setTasks(prev => prev.map(t => loose.includes(t.id) ? { ...t, group_id: groupId } : t))
-      }
+OK: give this task as well${people.length > 1 ? ` (to all ${people.length} ticked, as a new team task)` : ''}.
+Cancel: go back.`)) { done(); return }
     }
     const rows = (withGroup: boolean) => people.map(who => ({
       title:        newTask.title,
@@ -525,10 +512,8 @@ Cancel: go back without creating anything.`)) { done(); return }
 
     if (error) setNotice(people.length > 1 ? `No tasks were created: ${error.message}` : error.message)
     if (!error && data) {
-      const joined = people.length < assignees.length || (assignees.length === 1 && !!groupId)
-      const names = (people.filter(Boolean) as string[]).map(id => employees.find(x => x.id === id)?.full_name ?? '').filter(Boolean)
+            const names = (people.filter(Boolean) as string[]).map(id => employees.find(x => x.id === id)?.full_name ?? '').filter(Boolean)
       setNotice(names.length === 0 ? 'Task created (not given to anyone yet)'
-        : joined ? `${names.join(', ')} added to the existing team, and notified`
         : names.length === 1 ? `Task given to ${names[0]} — they have been notified`
         : `Task given to ${names.length} people (${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''}) — each has their own copy and has been notified`)
       setTasks(prev => [...(data as unknown as Task[]), ...prev])
@@ -736,8 +721,8 @@ Cancel: go back without creating anything.`)) { done(); return }
                     ))}
                     {pickable.length === 0 && <p className="text-xs text-slate-400 py-1">No one matches.</p>}
                   </div>
-                  {profile?.role === 'employee' && (profile.allocation_level === 'project' || profile.allocation_level === 'bdm') && (
-                    <p className="px-3 pb-2 text-[11px] text-slate-400">Someone missing? Ask the CEO to tick &quot;{profile.allocation_level === 'project' ? 'PM' : 'BDM'}&apos;s team&quot; for them.</p>)}
+                  {profile?.role === 'employee' && (profile.allocation_level === 'bdm') && (
+                    <p className="px-3 pb-2 text-[11px] text-slate-400">Someone missing? Ask the CEO to tick &quot;BDM&apos;s team&quot; for them.</p>)}
                   {assignees.length > 1 && (
                     <p className={`px-3 pb-2 text-[11px] ${newTask.due_date ? 'text-violet-700' : 'text-amber-700'}`}>
                       {newTask.due_date

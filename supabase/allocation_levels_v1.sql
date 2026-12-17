@@ -144,7 +144,7 @@ begin
       new.approved_by      := null;
       new.approved_by_name := null;
       new.approved_at      := null;
-      new.portal_token     := uuid_generate_v4();
+      new.portal_token     := gen_random_uuid();
     elsif v_from in ('sent_to_customer','customer_accepted','advance_pending') and v_to = 'cancelled' then
       null;                                                     -- lost / declined
     elsif quotation_editable(v_from) and v_to in ('cancelled','rejected') then

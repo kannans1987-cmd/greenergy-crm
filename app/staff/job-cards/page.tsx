@@ -4,11 +4,16 @@ import { useEffect, useState, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import Header from '@/components/staff/Header'
 import Link from 'next/link'
-import { FileText, Clock, CheckCircle, ChevronDown, ArrowRight } from 'lucide-react'
+import { FileText, Clock, CheckCircle, ChevronDown, ArrowRight, Briefcase, AlertTriangle } from 'lucide-react'
 import { format } from 'date-fns'
 
+interface NumberedJob {
+  id: string; job_number: string; name: string; customer_name: string | null
+  status: string; capacity_kwp: number | null; start_date: string | null
+}
+
 interface JobCard {
-  id: string; job_card_number: string; role_in_project: string | null
+  id: string; project_id: string | null; job_card_number: string; role_in_project: string | null
   start_date: string | null; end_date: string | null; total_manhours: number
   daily_notes: string | null; status: string; signoff_by: string | null; signoff_at: string | null
   projects: { name: string; project_number: string; site_address: string | null } | null
@@ -24,6 +29,7 @@ const STATUS_COLORS: Record<string, string> = {
 export default function JobCardsPage() {
   const supabase  = createClient()
   const [cards,   setCards]   = useState<JobCard[]>([])
+  const [jobs,    setJobs]    = useState<NumberedJob[]>([])
   const [loading, setLoading] = useState(true)
   const [expanded,setExpanded]= useState<string | null>(null)
   const [notes,   setNotes]   = useState<Record<string, string>>({})
@@ -32,10 +38,16 @@ export default function JobCardsPage() {
 
   const loadCards = useCallback(async (uid: string, role: string, pm = false) => {
     let q = supabase.from('job_cards').select(
-      'id,job_card_number,role_in_project,start_date,end_date,total_manhours,daily_notes,status,signoff_by,signoff_at,projects(name,project_number,site_address),employee:employee_id(full_name)'
+      'id,project_id,job_card_number,role_in_project,start_date,end_date,total_manhours,daily_notes,status,signoff_by,signoff_at,projects(name,project_number,site_address),employee:employee_id(full_name)'
     ).order('created_at', { ascending: false })
     if (role === 'employee' && !pm) q = q.eq('employee_id', uid)   // the Project Manager sees every job card
+    // Numbered job cards (made from accepted quotations) are projects; list them here too
+    const { data: pj } = await supabase.from('projects')
+      .select('id,job_number,name,customer_name,status,capacity_kwp,start_date')
+      .not('job_number', 'is', null).order('created_at', { ascending: false })
     const { data } = await q
+    const mine = new Set(((data ?? []) as unknown as JobCard[]).map(c => c.project_id))
+    setJobs(((pj ?? []) as NumberedJob[]).filter(j => role !== 'employee' || pm || mine.has(j.id)))
     if (data) {
       setCards(data as unknown as JobCard[])
       const init: Record<string, string> = {}
@@ -89,11 +101,47 @@ export default function JobCardsPage() {
       <Header title="Job Cards" subtitle={isManager ? 'All employee project work records' : 'Your project work records'} />
       <div className="flex-1 p-4 sm:p-6 max-w-4xl mx-auto w-full space-y-4">
 
+        {jobs.length > 0 && (
+          <div className="bg-white rounded-xl border border-slate-100 shadow-sm">
+            <div className="px-5 py-3 border-b border-slate-100 flex items-center gap-2">
+              <Briefcase size={16} className="text-emerald-600" />
+              <h3 className="font-semibold text-sm text-slate-900">Numbered job cards</h3>
+              <span className="text-xs text-slate-400">({jobs.length})</span>
+            </div>
+            <ul className="divide-y divide-slate-100">
+              {jobs.map(j => {
+                const team = cards.filter(c => c.project_id === j.id && c.status !== 'completed').length
+                return (
+                  <li key={j.id} className="px-5 py-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-mono text-slate-500">{j.job_number}</p>
+                      <p className="font-semibold text-sm text-slate-900 truncate">{j.customer_name ?? j.name}{j.capacity_kwp ? ` · ${j.capacity_kwp} kW` : ''}</p>
+                      <p className="text-xs mt-0.5 flex items-center gap-2 flex-wrap">
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">{j.status.replace(/_/g, ' ')}</span>
+                        {j.start_date && <span className="text-slate-400">📅 {format(new Date(j.start_date), 'dd MMM yy')}</span>}
+                        {isManager && (team > 0
+                          ? <span className="text-slate-500">👥 {team} on the team</span>
+                          : <span className="text-amber-700 flex items-center gap-1"><AlertTriangle size={11} /> No team yet. Assign people in All Projects → Add Job Card.</span>)}
+                      </p>
+                    </div>
+                    <Link href={`/staff/projects/${j.id}`}
+                      className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 text-emerald-700 text-[11px] font-semibold rounded-lg hover:bg-emerald-100 transition">
+                      Open <ArrowRight size={11} />
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        )}
+
+        {cards.length > 0 && <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 pt-2">{isManager ? 'Staff work cards' : 'My work cards'}</h3>}
+
         {cards.length === 0 ? (
           <div className="bg-white rounded-xl border border-slate-100 p-16 text-center">
             <FileText size={40} className="mx-auto mb-3 text-slate-300" />
-            <p className="text-slate-400 text-sm">No job cards yet.</p>
-            <p className="text-slate-300 text-xs mt-1">Job cards are created automatically when assigned to a project.</p>
+            <p className="text-slate-400 text-sm">No staff work cards yet.</p>
+            <p className="text-slate-300 text-xs mt-1">A work card is created for each person assigned to a job (All Projects → Add Job Card).</p>
           </div>
         ) : cards.map(card => (
           <div key={card.id} className={`bg-white rounded-xl border shadow-sm transition-all ${card.status === 'completed' ? 'border-blue-100' : 'border-slate-100'}`}>

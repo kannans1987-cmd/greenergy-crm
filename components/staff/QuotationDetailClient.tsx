@@ -432,6 +432,8 @@ Reason (e.g. duplicate, test, wrong customer):`)
               title={!q.follow_up_manager_id ? 'Choose who follows up with the customer first (Work allocation)' : ''}
               onClick={() => act('share', {}, 'Shared — send the link using the buttons below')}>
               <Send size={12} /> {q.status === 'sent_to_customer' ? 'Re-share link' : 'Share with customer'}</button>}
+            {can.share && !q.follow_up_manager_id && q.status === 'approved' &&
+              <span className="text-xs text-amber-700 self-center">To share, first choose who <b>follows up with the customer</b> in Work allocation (right side) and save.</span>}
             {can.accept && <button className={`${BTN} bg-emerald-600 text-white hover:bg-emerald-700`} disabled={!!busy}
               onClick={() => { const r = window.prompt('How did the customer accept? (signed copy, WhatsApp message…)'); if (r && r.trim()) act('accept', { remarks: r.trim(), mark_hot: window.confirm('Also mark this quotation HOT? (needed for the job card)') }, 'Acceptance recorded') }}>
               <ClipboardCheck size={12} /> Customer accepted</button>}

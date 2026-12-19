@@ -6,6 +6,7 @@ import Header from '@/components/staff/Header'
 import Avatar from '@/components/staff/Avatar'
 import { setStaffPhoto, removeStaffPhoto, announceMyPhoto } from '@/lib/staff-photo'
 import { isSalesStaff } from '@/lib/allocation'
+import { dprAuto } from '@/lib/dpr'
 import { UserCheck, UserX, Shield, Users, Clock, KeyRound, Trash2 } from 'lucide-react'
 
 interface Registration {
@@ -22,6 +23,7 @@ interface Employee {
   invoice_access?: boolean
   bdm_team?: boolean
   pm_team?: boolean
+  dpr_required?: boolean | null
   intern?: boolean   // intern_v1.sql
   allocation_level?: 'senior' | 'junior' | 'project' | 'bdm' | null
   avatar_url?: string | null
@@ -193,6 +195,16 @@ export default function UserManagementPage() {
       await manage({ user_id: emp.id, action: 'quotation_view', value: on })
       setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, quotation_view: on } : e))
       showToast(on ? `✅ ${emp.full_name} can now see all quotations and log enquiries (changes need your approval)` : `${emp.full_name} now sees only their own quotations`)
+    } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
+  }
+
+  // Daily report: '' automatic, 'yes' required, 'no' not required
+  const handleDpr = async (emp: Employee, v: string) => {
+    const value = v === 'yes' ? true : v === 'no' ? false : null
+    try {
+      await manage({ user_id: emp.id, action: 'dpr_required', value })
+      setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, dpr_required: value } : e))
+      showToast(value === true ? `✅ ${emp.full_name} must now send a daily report` : value === false ? `${emp.full_name} does not send daily reports` : `${emp.full_name}: daily report set to automatic`)
     } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
   }
 
@@ -532,6 +544,16 @@ ${a.link}`
                             <input type="checkbox" checked={!!emp.bdm_team} onChange={e => handleBdmTeam(emp, e.target.checked)}
                               className="accent-green-600" aria-label={`BDM's team: ${emp.full_name}`} />
                             BDM&apos;s team
+                          </label>)}
+                        {emp.role !== 'admin' && !lockedRow(emp) && (
+                          <label className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-600 whitespace-nowrap" title="Daily progress report. Automatic: Sr / Jr Admin Manager, Project Manager, office assistant">
+                            Daily report
+                            <select value={emp.dpr_required === true ? 'yes' : emp.dpr_required === false ? 'no' : ''} onChange={e => handleDpr(emp, e.target.value)}
+                              className="text-[11px] bg-transparent border border-slate-200 rounded px-1 py-0.5" aria-label={`Daily report for ${emp.full_name}`}>
+                              <option value="">Auto ({dprAuto(emp.role, emp.allocation_level, emp.designation) ? 'yes' : 'no'})</option>
+                              <option value="yes">Required</option>
+                              <option value="no">Not required</option>
+                            </select>
                           </label>)}
                       </td>
                       <td className="px-4 py-4">

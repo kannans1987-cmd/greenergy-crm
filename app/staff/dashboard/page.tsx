@@ -7,6 +7,7 @@ import Link from 'next/link'
 import Avatar from '@/components/staff/Avatar'
 import { appliedAt, shortNotice } from '@/lib/leave-notice'
 import { format } from 'date-fns'
+import { dprNeeded, dprReviewer, istToday, addDays } from '@/lib/dpr'
 import {
   CheckSquare, MapPin, FileText, Clock,
   TrendingUp, AlertCircle, Calendar
@@ -123,6 +124,8 @@ export default function EmployeeDashboard() {
   const [loading,     setLoading]     = useState(true)
   const [birthdays,   setBirthdays]   = useState<Birthday[]>([])
   const [noDob,       setNoDob]       = useState(false)   // ask me to add my date of birth
+  const [dprDue,      setDprDue]      = useState<'today' | 'yesterday' | null>(null)   // my daily report not sent (dpr_v1.sql)
+  const [dprToReview, setDprToReview] = useState(0)
 
   const today = format(new Date(), 'yyyy-MM-dd')
 
@@ -152,6 +155,25 @@ export default function EmployeeDashboard() {
       ])
 
       if (prof) {
+        // Daily report: remind me after 5 PM (or the next morning, while yesterday can still be sent); reviewers see how many wait
+        const td = istToday(), yd = addDays(td, -1)
+        if (dprNeeded(prof)) {
+          Promise.all([
+            supabase.from('daily_reports').select('report_date').eq('employee_id', user.id).in('report_date', [td, yd]),
+            supabase.from('business_settings').select('data').eq('key', 'dpr').maybeSingle(),
+          ]).then(([{ data, error }, { data: cfg }]) => {
+            if (error) return
+            const sent = new Set((data ?? []).map((r: { report_date: string }) => r.report_date))
+            const start = (cfg?.data as { start_date?: string } | null)?.start_date ?? td
+            const h = new Date(Date.now() + 330 * 60000).getUTCHours()
+            setDprDue(!sent.has(td) && h >= 17 ? 'today'
+              : !sent.has(yd) && yd >= start && new Date(yd + 'T00:00:00').getDay() !== 0 ? 'yesterday' : null)
+          })
+        }
+        if (dprReviewer(prof)) {
+          supabase.from('daily_reports').select('id', { count: 'exact', head: true }).is('review_status', null).neq('employee_id', user.id).gte('report_date', addDays(td, -2))
+            .then(({ count, error }) => { if (!error) setDprToReview(count ?? 0) })
+        }
         // Birthdays: send today's alerts (each goes once), then list them. CEO looks 30 days ahead, staff 7.
         const ceo = (prof as { role?: string }).role === 'admin'
         supabase.rpc('birthday_alerts').then(() => {}, () => {})
@@ -252,6 +274,16 @@ export default function EmployeeDashboard() {
         </div>
 
         <BirthdayPanel rows={birthdays} meId={userId} isCeo={isCeo} noDob={noDob} />
+
+        {dprDue && (
+          <Link href={dprDue === 'yesterday' ? `/staff/daily-report?date=${addDays(istToday(), -1)}` : '/staff/daily-report'}
+            className="block rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 hover:bg-amber-100">
+            📝 <b>{dprDue === 'today' ? "Send today's daily report" : "Yesterday's daily report was not sent"}</b>{dprDue === 'today' ? ' (due by 8:00 PM)' : '. You can still send it today'} → Daily Report
+          </Link>)}
+        {dprToReview > 0 && (
+          <Link href="/staff/daily-report?tab=team" className="block rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 hover:bg-blue-100">
+            📋 <b>{dprToReview} daily report{dprToReview > 1 ? 's' : ''}</b> waiting for your review → Daily Report
+          </Link>)}
 
         {saOpen > 0 && (
           <Link href="/staff/admin/super-activity" className="block rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900 hover:bg-indigo-100">

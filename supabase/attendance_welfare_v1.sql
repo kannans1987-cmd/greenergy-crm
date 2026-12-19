@@ -47,7 +47,8 @@ returns numeric language sql stable set search_path = public as $$
   select greatest(0, least(5000, coalesce(nullif(setting('welfare')->>p_key, '')::numeric, 0)))
 $$;
 
-create or replace function attendance_days(p_from date, p_to date)
+drop function if exists attendance_days(date, date);   -- v2 widens what it returns
+create function attendance_days(p_from date, p_to date)
 returns table (employee_id uuid, full_name text, designation text, attendance_mode text, day date,
                first_in timestamptz, last_out timestamptz, open_session boolean, sessions int, worked_minutes int,
                late_minutes int, late_excused boolean, early_in boolean, late_out boolean, week_off boolean,

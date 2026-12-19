@@ -5,9 +5,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import Header from '@/components/staff/Header'
-import { NotebookPen, CheckCircle2, AlertTriangle, Clock, ChevronLeft, ChevronRight, Users, CalendarDays, RotateCcw, ListChecks } from 'lucide-react'
+import { NotebookPen, CheckCircle2, AlertTriangle, Clock, ChevronLeft, ChevronRight, Users, CalendarDays, RotateCcw, ListChecks, UserCog, Search } from 'lucide-react'
 import { format } from 'date-fns'
-import { dprNeeded, dprReviewer, istToday, addDays, pastDeadline } from '@/lib/dpr'
+import { dprNeeded, dprReviewer, dprAuto, istToday, addDays, pastDeadline } from '@/lib/dpr'
 import { personTitle, type AllocationLevel } from '@/lib/allocation'
 
 interface Me { id: string; full_name: string; role: string; allocation_level?: string | null; designation?: string | null; dpr_required?: boolean | null; status?: string | null }
@@ -35,7 +35,7 @@ export default function DailyReportPage() {
   const supabase = createClient()
   const [me, setMe] = useState<Me | null>(null)
   const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState<'mine' | 'team' | 'month'>('mine')
+  const [tab, setTab] = useState<'mine' | 'team' | 'month' | 'people'>('mine')
   const [toast, setToast] = useState('')
   const flash = (m: string) => { setToast(m); setTimeout(() => setToast(''), 4000) }
 
@@ -47,6 +47,7 @@ export default function DailyReportPage() {
       setMe(p)
       const q = new URLSearchParams(window.location.search)
       if (q.get('tab') === 'team' && dprReviewer(p)) setTab('team')
+      else if (q.get('tab') === 'people' && p?.role === 'admin') setTab('people')
       else if (!dprNeeded(p) && dprReviewer(p)) setTab('team')
       setLoading(false)
     })
@@ -70,11 +71,13 @@ export default function DailyReportPage() {
             {needed && <TabBtn on={tab === 'mine'} onClick={() => setTab('mine')} icon={NotebookPen} label="My report" />}
             {reviewer && <TabBtn on={tab === 'team'} onClick={() => setTab('team')} icon={Users} label="Team by day" />}
             {reviewer && <TabBtn on={tab === 'month'} onClick={() => setTab('month')} icon={CalendarDays} label="Month summary" />}
+            {me?.role === 'admin' && <TabBtn on={tab === 'people'} onClick={() => setTab('people')} icon={UserCog} label="Who sends reports" />}
           </div>
         )}
         {needed && tab === 'mine' && me && <MyReport me={me} flash={flash} />}
         {reviewer && tab === 'team' && me && <TeamDay me={me} flash={flash} />}
         {reviewer && tab === 'month' && <MonthView />}
+        {me?.role === 'admin' && tab === 'people' && <PeopleView meId={me.id} flash={flash} />}
       </div>
       {toast && <div className="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-sm px-4 py-2.5 rounded-lg shadow-lg z-50 max-w-[90vw]">{toast}</div>}
     </div>
@@ -438,5 +441,79 @@ function MonthView() {
             </ul>)}
         </div>)}
     </>
+  )
+}
+
+// ── CEO: choose who sends a daily report. Ticked = must send. "Auto" follows the designation / level rule. ──
+interface Person { id: string; full_name: string; role: string; designation: string | null; allocation_level: string | null; dpr_required: boolean | null; intern: boolean | null; super_admin: boolean | null }
+function PeopleView({ meId, flash }: { meId: string; flash: (m: string) => void }) {
+  const supabase = createClient()
+  const [people, setPeople] = useState<Person[]>([])
+  const [find, setFind] = useState('')
+  const [busy, setBusy] = useState<string | null>(null)
+  const [err, setErr] = useState('')
+
+  useEffect(() => {
+    supabase.from('profiles').select('*').eq('status', 'active').order('full_name').then(({ data, error }) => {
+      if (error) { setErr(error.message); return }
+      setPeople(((data ?? []) as Person[]).filter(p => p.role !== 'admin' && p.id !== meId).map(p => ({ ...p, dpr_required: p.dpr_required ?? null })))
+    })
+  }, [])
+
+  const save = async (p: Person, value: boolean | null) => {
+    setBusy(p.id)
+    const res = await fetch('/api/auth/staff-manage', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: p.id, action: 'dpr_required', value }) })
+    const j = await res.json().catch(() => ({}))
+    setBusy(null)
+    if (!res.ok) { flash(`❌ ${j.error ?? 'Failed'}`); return }
+    setPeople(prev => prev.map(x => x.id === p.id ? { ...x, dpr_required: value } : x))
+    const on = value ?? dprAuto(p.role, p.allocation_level, p.designation)
+    flash(on ? `✅ ${p.full_name} sends a daily report` : `${p.full_name} does not send daily reports`)
+  }
+
+  const shown = people.filter(p => !find.trim() || (p.full_name + ' ' + (p.designation ?? '')).toLowerCase().includes(find.trim().toLowerCase()))
+  const sending = people.filter(p => dprNeeded({ ...p, status: 'active' })).length
+
+  return (
+    <div className="bg-white rounded-xl border border-slate-100 shadow-sm">
+      <div className="px-5 py-3 border-b border-slate-100 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-semibold text-sm text-slate-900">Who sends a daily report <span className="text-xs text-slate-400 font-normal">({sending} of {people.length} staff)</span></h3>
+          <label className="flex items-center gap-1.5 border border-slate-200 rounded-lg px-2 py-1">
+            <Search size={14} className="text-slate-400" />
+            <input value={find} onChange={e => setFind(e.target.value)} placeholder="Find staff" className="text-sm outline-none w-36" />
+          </label>
+        </div>
+        <p className="text-xs text-slate-500">Tick the people who must send a report each working day. <b>Auto</b> means it follows their post: admin managers, Sr / Jr Admin Managers, Project Managers and office assistants send one. Your tick overrides that.</p>
+      </div>
+      {err && <p className="px-5 py-3 text-sm text-red-600">{err}</p>}
+      <ul className="divide-y divide-slate-100">
+        {shown.map(p => {
+          const auto = dprAuto(p.role, p.allocation_level, p.designation)
+          const on = p.dpr_required ?? auto
+          return (
+            <li key={p.id} className="px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <label className="flex items-center gap-3 cursor-pointer min-w-0">
+                <input type="checkbox" checked={on} disabled={busy === p.id} onChange={e => save(p, e.target.checked)}
+                  className="w-4 h-4 accent-green-600" aria-label={`Daily report: ${p.full_name}`} />
+                <span className="min-w-0">
+                  <span className="text-sm font-medium text-slate-900">{p.full_name}</span>
+                  <span className="text-xs text-slate-500 ml-2">{personTitle({ role: p.role, allocation_level: p.allocation_level as AllocationLevel, designation: p.designation, intern: p.intern }, ROLE_LABELS)}</span>
+                </span>
+              </label>
+              <span className="flex items-center gap-2 text-[11px]">
+                {p.dpr_required === null
+                  ? <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">Auto</span>
+                  : <>
+                      <span className={`px-2 py-0.5 rounded-full ${p.dpr_required ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-600'}`}>Set by you</span>
+                      <button onClick={() => save(p, null)} disabled={busy === p.id} className="text-green-700 hover:underline">Back to auto ({auto ? 'sends' : 'does not send'})</button>
+                    </>}
+              </span>
+            </li>)
+        })}
+        {shown.length === 0 && !err && <li className="px-5 py-4 text-sm text-slate-500">No staff found.</li>}
+      </ul>
+    </div>
   )
 }

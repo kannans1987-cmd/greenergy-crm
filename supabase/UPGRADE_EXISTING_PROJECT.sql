@@ -9556,7 +9556,9 @@ grant execute on function attendance_days(date, date) to authenticated;
 --     the clock-out may be left empty only for today (set it later with "Set clock-out").
 --   · Where: office (recorded at the office location, no GPS), site (project optional) or out on work.
 --   · Status: present (full day) or half_day.
---   · No overlap with the person's other sessions that day.
+--   · No overlap with the person's other sessions. A forgotten open session (an earlier day, never clocked out)
+--     only counts at its clock-in, so it no longer blocks later days. If they clocked in that SAME day and never
+--     clocked out, merge_open sets that session to the given times instead of adding a second one.
 --   · Approved leave on that day blocks it (cancel the leave first). A recorded ABSENCE for just that day can be
 --     cancelled in the same step (cancel_absence); an absence covering several days must be changed in Leave.
 --   · Late mark: worked out as usual from the clock-in; excuse_late excuses it with the reason.
@@ -9595,9 +9597,10 @@ begin
   return null;
 end;$$;
 
+drop function if exists add_attendance(uuid, date, timestamptz, timestamptz, text, uuid, text, text, boolean, boolean);
 create or replace function add_attendance(p_employee uuid, p_day date, p_clock_in timestamptz, p_clock_out timestamptz,
   p_work_type text, p_project uuid, p_status text, p_reason text,
-  p_cancel_absence boolean default false, p_excuse_late boolean default false)
+  p_cancel_absence boolean default false, p_excuse_late boolean default false, p_merge_open boolean default false)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   today  date := (now() at time zone 'Asia/Kolkata')::date;
@@ -9611,6 +9614,7 @@ declare
   v_out_s text;
   v_cancelled boolean := false;
   v_id   uuid;
+  v_merge uuid;
 begin
   if auth.uid() is null or not is_admin() then raise exception 'Only the CEO can add attendance for someone.'; end if;
   select * into emp from profiles where id = p_employee;
@@ -9631,15 +9635,35 @@ begin
   if coalesce(p_work_type, '') not in ('office', 'site', 'outside') then raise exception 'Choose where they worked: office, site or out on work.'; end if;
   if coalesce(p_status, '') not in ('present', 'half_day') then raise exception 'Choose full day or half day.'; end if;
 
-  select * into clash from attendance
-   where employee_id = p_employee and clock_in_time is not null
-     and tstzrange(clock_in_time, coalesce(clock_out_time, greatest(now(), clock_in_time + interval '1 second')))
+  -- An open session runs till now only while it is current (today, or started under 8 hours ago);
+  -- a forgotten one (never clocked out) only counts at its clock-in.
+  select * into clash from attendance a
+   where a.employee_id = p_employee and a.clock_in_time is not null
+     and tstzrange(a.clock_in_time, coalesce(a.clock_out_time,
+           case when a.date >= today or a.clock_in_time > now() - interval '8 hours'
+                then greatest(now(), a.clock_in_time + interval '1 second') else a.clock_in_time + interval '1 minute' end))
          && tstzrange(p_clock_in, coalesce(p_clock_out, now() + interval '1 second'))
-   order by clock_in_time limit 1;
+   order by a.clock_in_time limit 1;
   if found then
-    raise exception 'That overlaps a session they already have (% → %). Correct that one instead.',
-      to_char(clash.clock_in_time at time zone 'Asia/Kolkata', fmt),
-      coalesce(to_char(clash.clock_out_time at time zone 'Asia/Kolkata', fmt), 'still open');
+    if clash.clock_out_time is null and clash.date = p_day and p_clock_out is not null then
+      if not coalesce(p_merge_open, false) then
+        raise exception 'OPEN SESSION: they clocked in at % on % but never clocked out. Tick "Use these times for that session" to set it to % → %.',
+          to_char(clash.clock_in_time at time zone 'Asia/Kolkata', fmt), to_char(clash.date, 'DD Mon'),
+          to_char(least(p_clock_in, clash.clock_in_time) at time zone 'Asia/Kolkata', fmt), to_char(p_clock_out at time zone 'Asia/Kolkata', fmt);
+      end if;
+      v_merge := clash.id;
+      -- nothing else may overlap
+      perform 1 from attendance a
+       where a.employee_id = p_employee and a.id <> v_merge and a.clock_in_time is not null
+         and tstzrange(a.clock_in_time, coalesce(a.clock_out_time, a.clock_in_time + interval '1 minute'))
+             && tstzrange(least(p_clock_in, clash.clock_in_time), p_clock_out);
+      if found then raise exception 'Those times also overlap another session that day. Correct the sessions one by one instead.'; end if;
+    else
+      raise exception 'That overlaps a session they already have on % (% → %). Correct that one instead.',
+        to_char(clash.date, 'DD Mon'),
+        to_char(clash.clock_in_time at time zone 'Asia/Kolkata', fmt),
+        coalesce(to_char(clash.clock_out_time at time zone 'Asia/Kolkata', fmt), 'not clocked out');
+    end if;
   end if;
 
   -- Leave on that day
@@ -9666,12 +9690,23 @@ begin
     end if;
   end if;
 
-  if p_work_type = 'office' then
+  if v_merge is not null then
+    -- Their own (forgotten) session that day takes the given times
+    update attendance set clock_in_time = least(p_clock_in, clash.clock_in_time), clock_out_time = p_clock_out,
+           attendance_status = p_status, manual_entry = true,
+           corrected_at = now(), corrected_by = auth.uid(), correction_note = 'Set by the CEO: ' || why
+     where id = v_merge;
+    if coalesce(clash.session_no, 1) = 1 then perform attendance_recalc_late(p_employee, p_day); end if;
+    v_id := v_merge;
+  end if;
+
+  if v_merge is null and p_work_type = 'office' then
     select * into off from office_locations where active order by created_at limit 1;
     if not found then raise exception 'The office location has not been set yet. Choose "site" or "out on work".'; end if;
   end if;
 
   -- The CEO's insert keeps the given day and times (attendance_guard); hours are worked out on the clock-out update
+  if v_merge is null then
   insert into attendance (employee_id, date, work_type, project_id, purpose, purpose_note, clock_in_time,
                           clock_in_lat, clock_in_lng, clock_in_address, attendance_status, manual_entry,
                           corrected_at, corrected_by, correction_note)
@@ -9685,6 +9720,7 @@ begin
     update attendance set clock_out_time = p_clock_out where id = v_id;
   end if;
   update attendance set attendance_status = p_status where id = v_id and attendance_status is distinct from p_status;
+  end if;
   select * into r from attendance where id = v_id;
   if coalesce(p_excuse_late, false) and r.late_minutes > 0 then
     update attendance set late_excused = true, late_excused_by = auth.uid(), late_excuse_note = why where id = v_id;
@@ -9697,15 +9733,16 @@ begin
           emp.full_name || ' · ' || to_char(p_day, 'DD Mon YYYY') || ': attendance added ' ||
           to_char(p_clock_in at time zone 'Asia/Kolkata', fmt) || ' → ' || v_out_s ||
           case when p_status = 'half_day' then ' (half day)' else '' end || '. Reason: ' || why ||
-          case when v_cancelled then '. Recorded absence cancelled.' else '' end);
+          case when v_cancelled then '. Recorded absence cancelled.' else '' end ||
+          case when v_merge is not null then ' (their session that was never clocked out was set to these times)' else '' end);
   insert into notifications (user_id, type, title, message, link)
   values (p_employee, 'attendance', 'Attendance added by the CEO',
           to_char(p_day, 'DD Mon') || ': ' || to_char(p_clock_in at time zone 'Asia/Kolkata', fmt) || ' → ' || v_out_s ||
           case when p_status = 'half_day' then ' (half day)' else '' end || ' · ' || why ||
           case when v_cancelled then ' · the absence for that day was cancelled' else '' end,
           '/staff/attendance');
-  return jsonb_build_object('id', r.id, 'late_minutes', r.late_minutes, 'total_hours', r.total_hours, 'absence_cancelled', v_cancelled);
+  return jsonb_build_object('id', r.id, 'late_minutes', r.late_minutes, 'total_hours', r.total_hours, 'absence_cancelled', v_cancelled, 'merged', v_merge is not null);
 end $$;
 
-revoke all on function add_attendance(uuid, date, timestamptz, timestamptz, text, uuid, text, text, boolean, boolean) from public, anon;
-grant execute on function add_attendance(uuid, date, timestamptz, timestamptz, text, uuid, text, text, boolean, boolean) to authenticated;
+revoke all on function add_attendance(uuid, date, timestamptz, timestamptz, text, uuid, text, text, boolean, boolean, boolean) from public, anon;
+grant execute on function add_attendance(uuid, date, timestamptz, timestamptz, text, uuid, text, text, boolean, boolean, boolean) to authenticated;

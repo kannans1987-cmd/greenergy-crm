@@ -30,6 +30,8 @@ export default function AddAttendance({ person, day: initialDay, hasAbsence, onC
   const [cancelAbsence, setCancelAbsence] = useState(!!hasAbsence)
   const [showAbsence, setShowAbsence] = useState(!!hasAbsence)
   const [excuse, setExcuse] = useState(false)
+  const [merge, setMerge] = useState(false)
+  const [showMerge, setShowMerge] = useState(false)
   const [projects, setProjects] = useState<{ id: string; label: string }[]>([])
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -52,16 +54,18 @@ export default function AddAttendance({ person, day: initialDay, hasAbsence, onC
     const { data, error } = await supabase.rpc('add_attendance', {
       p_employee: person.id, p_day: day, p_clock_in: at(day, inT), p_clock_out: outT ? at(outDay, outT) : null,
       p_work_type: where, p_project: where === 'site' && project ? project : null, p_status: status, p_reason: reason,
-      p_cancel_absence: cancelAbsence, p_excuse_late: excuse,
+      p_cancel_absence: cancelAbsence, p_excuse_late: excuse, p_merge_open: merge,
     })
     setBusy(false)
     if (error) {
       const m = /add_attendance|schema cache/i.test(error.message) ? 'The database needs the attendance update first (supabase/attendance_manual_v1.sql).' : error.message
       if (/absence is recorded/i.test(m)) setShowAbsence(true)
+      if (/^OPEN SESSION:/.test(m)) { setShowMerge(true); setErr(m.replace(/^OPEN SESSION:\s*/, '').replace(/^./, c => c.toUpperCase())); return }
       setErr(m); return
     }
-    const late = (data as { late_minutes?: number } | null)?.late_minutes ?? 0
-    onSaved(`✅ Attendance added for ${person.full_name}${late > 0 && !excuse ? ` (marked ${late} min late)` : ''}`)
+    const res = data as { late_minutes?: number; merged?: boolean } | null
+    const late = res?.late_minutes ?? 0
+    onSaved(`✅ Attendance ${res?.merged ? 'set' : 'added'} for ${person.full_name}${late > 0 && !excuse ? ` (marked ${late} min late)` : ''}`)
   }
 
   const box = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm'
@@ -111,6 +115,11 @@ export default function AddAttendance({ person, day: initialDay, hasAbsence, onC
           <label className="flex items-start gap-2 text-sm text-amber-800 bg-amber-50 rounded-lg px-3 py-2">
             <input type="checkbox" checked={cancelAbsence} onChange={e => setCancelAbsence(e.target.checked)} className="accent-green-600 mt-0.5" />
             <span>An absence is recorded for that day. <b>Cancel the recorded absence</b> and count the day as worked.</span>
+          </label>)}
+        {showMerge && (
+          <label className="flex items-start gap-2 text-sm text-amber-800 bg-amber-50 rounded-lg px-3 py-2">
+            <input type="checkbox" checked={merge} onChange={e => setMerge(e.target.checked)} className="accent-green-600 mt-0.5" />
+            <span><b>Use these times for that session</b> (the one they never clocked out of), instead of adding a second one.</span>
           </label>)}
         {err && <p className="text-sm text-red-600">{err}</p>}
         <div className="flex gap-2 pt-1">

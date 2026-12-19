@@ -72,13 +72,32 @@ select pg_temp.ok((select status = 'cancelled' and cancel_reason like 'Was at wo
 -- today, still working: no clock-out yet
 select add_attendance('00000000-0000-0000-0000-0000000ad002', pg_temp.d(0), greatest(now() - interval '1 minute', pg_temp.t(0, '00:00')), null, 'site', null, 'present', 'Phone dead this morning');
 
+commit;
+-- A forgotten open session on an earlier day (5:40 PM, never clocked out) must not block later days
+insert into auth.users (id, email, invited_at, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000ad004', 'ma-k@gss.test', now(), '{"full_name":"MA Kumar"}');
+update profiles set status = 'active', designation = 'Helper' where email = 'ma-k@gss.test';
+insert into attendance (employee_id, work_type, date, clock_in_time) values
+ ('00000000-0000-0000-0000-0000000ad004', 'site', pg_temp.d(-12), pg_temp.t(-12, '17:40')),
+ ('00000000-0000-0000-0000-0000000ad004', 'site', pg_temp.d(-9),  pg_temp.t(-9, '17:40'));
+begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000ad001');
+select add_attendance('00000000-0000-0000-0000-0000000ad004', pg_temp.d(-10), pg_temp.t(-10, '09:58'), pg_temp.t(-10, '18:48'), 'site', null, 'present', 'phone issue');
+select pg_temp.ok((select count(*) = 1 from attendance where employee_id = '00000000-0000-0000-0000-0000000ad004' and date = pg_temp.d(-10)), 'old open session does not block');
+-- same day open session: refused with a clear message, then merged
+select pg_temp.fails($f$select add_attendance('00000000-0000-0000-0000-0000000ad004', pg_temp.d(-9), pg_temp.t(-9, '09:58'), pg_temp.t(-9, '18:48'), 'site', null, 'present', 'phone issue')$f$, 'same-day open session needs the tick');
+select (add_attendance('00000000-0000-0000-0000-0000000ad004', pg_temp.d(-9), pg_temp.t(-9, '09:58'), pg_temp.t(-9, '18:48'), 'site', null, 'present', 'phone issue', false, false, true))->>'merged';
+select pg_temp.ok((select count(*) = 1 and min(to_char(clock_in_time at time zone 'Asia/Kolkata', 'HH24:MI')) = '09:58' and min(to_char(clock_out_time at time zone 'Asia/Kolkata', 'HH24:MI')) = '18:48'
+                          and min(total_hours) between 8.8 and 8.9 and bool_and(manual_entry)
+                     from attendance where employee_id = '00000000-0000-0000-0000-0000000ad004' and date = pg_temp.d(-9)), 'merged into one session 09:58 → 18:48');
+commit;
+begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000ad001');
+
 select pg_temp.ok((select count(*) = 0 from attendance_days(pg_temp.d(-6), pg_temp.d(-3)) where full_name = 'MA Ravi' and first_in is null), 'report: no absent days left');
 select pg_temp.ok((select half_day and manual from attendance_days(pg_temp.d(-4), pg_temp.d(-4)) where full_name = 'MA Ravi'), 'report: half day, added');
 select pg_temp.ok((select leave_type is null from attendance_days(pg_temp.d(-6), pg_temp.d(-6)) where full_name = 'MA Ravi'), 'report: absence gone');
 commit;
 
 select pg_temp.ok((select count(*) = 6 from notifications where user_id = '00000000-0000-0000-0000-0000000ad002' and title = 'Attendance added by the CEO'), 'told each time');
-select pg_temp.ok((select count(*) = 0 from notifications where title like 'Late today%'), 'no late alerts for added days');
-select pg_temp.ok((select count(*) = 6 from audit_log where action_type = 'attendance_add'), 'audit log');
+select pg_temp.ok((select count(*) = 0 from notifications where title like 'Late today%' and (user_id = '00000000-0000-0000-0000-0000000ad002' or title like '%MA Ravi')), 'no late alerts for added days');
+select pg_temp.ok((select count(*) = 8 from audit_log where action_type = 'attendance_add'), 'audit log');
 
 select 'ALL MANUAL ATTENDANCE CHECKS PASSED';

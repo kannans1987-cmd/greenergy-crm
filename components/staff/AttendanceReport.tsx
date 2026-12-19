@@ -6,6 +6,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import AddAttendance from '@/components/staff/AddAttendance'
 import { createClient } from '@/lib/supabase/client'
+import { attendanceWorkbook } from '@/lib/attendance-xlsx'
+import { downloadBlob } from '@/lib/xlsx-write'
 import { CalendarRange, ChevronLeft, ChevronRight, Download, Settings2, UsersRound, Sunrise, Moon, AlarmClock, IndianRupee } from 'lucide-react'
 
 interface Day {
@@ -180,15 +182,8 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
   }
 
   const csv = () => {
-    const head = ['Name', 'Designation', 'Date', 'Day', 'Status', 'First in', 'Last out', 'Hours', 'Late in (min)', 'Early in', 'Late out', 'Leave', 'Eligible', 'Made up of', 'Decision', 'Sanctioned', 'Note']
-    const lines = shownRows.map(d => [d.full_name, d.designation ?? '', d.day, dLabel(d.day, { weekday: 'short' }), kind(d, today), tm(d.first_in), d.open_session ? 'not clocked out' : tm(d.last_out),
-      (d.worked_minutes / 60).toFixed(2), d.late_excused ? 0 : d.late_minutes, d.early_in ? 'yes' : '', d.late_out ? 'yes' : '',
-      d.leave_type ? (LEAVE[d.leave_type] ?? d.leave_type) + (d.leave_half ? ' (half)' : '') : '', d.eligible, d.welfare_parts ?? '', d.sanction_status ?? (d.eligible > 0 ? 'pending' : ''),
-      d.sanction_amount ?? '', d.sanction_note ?? ''])
-    const text = [head, ...lines].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n')
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv' }))
-    a.download = `attendance-${from}-to-${to}.csv`; a.click(); URL.revokeObjectURL(a.href)
+    const blob = attendanceWorkbook({ rows: shownRows, from, to, view, today, rules })
+    downloadBlob(blob, `attendance-${from}-to-${to}.xlsx`)
   }
 
   const Cell = ({ d }: { d: Day }) => {

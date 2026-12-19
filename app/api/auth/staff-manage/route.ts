@@ -139,6 +139,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, dpr_required: v })
     }
 
+    // Reviews daily reports: true / false, null = automatic (admin manager, Sr Admin Manager)
+    if (action === 'dpr_reviews') {
+      const v = value === true ? true : value === false ? false : null
+      const { error } = await admin.from('profiles').update({ dpr_reviews: v }).eq('id', user_id)
+      if (error) throw new Error(/dpr_reviews/.test(error.message)
+        ? 'The database needs the daily report update first (supabase/dpr_v1.sql).' : error.message)
+      await audit('staff_dpr_reviews', `${target.full_name}: reviews daily reports ${v === true ? 'yes' : v === false ? 'no' : '(automatic)'}.`)
+      return NextResponse.json({ ok: true, dpr_reviews: v })
+    }
+
     if (action === 'bdm_team') {
       const on = value === true
       const { error } = await admin.from('profiles').update({ bdm_team: on }).eq('id', user_id)

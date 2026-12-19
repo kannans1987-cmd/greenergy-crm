@@ -8981,14 +8981,17 @@ grant execute on function cancel_payment_receipt(uuid, text) to authenticated;
 --
 -- One report per person per day: work done, calls and follow-ups, problems, tomorrow's plan, help needed.
 --   * Written for today or yesterday only. After 8:00 PM IST on the day it is marked late.
---   * The CEO, admin manager or a Sr Admin Manager reviews it (never their own): "OK" locks it,
+--   * A reviewer reviews it (never their own): "OK" locks it,
 --     "Send back" lets the writer correct it and send it again. The writer gets an alert.
 --   * dpr_day(date) and dpr_month(month) give reviewers submitted / late / missing / on leave.
 --     Days before this update, Sundays and approved full-day leave are never counted as missing.
+-- Reviewers: the CEO always; others as the CEO ticks them (profiles.dpr_reviews), else automatic:
+--   admin managers and Sr Admin Managers.
 -- Writes go only through the functions below; staff read their own reports, reviewers read all.
 -- ═══════════════════════════════════════════════════════════════
 
 alter table profiles add column if not exists dpr_required boolean;   -- null = automatic (dpr_auto)
+alter table profiles add column if not exists dpr_reviews  boolean;   -- null = automatic (admin manager, Sr Admin Manager)
 
 create or replace function dpr_auto(p_role text, p_level text, p_designation text)
 returns boolean language sql immutable as $$
@@ -9003,11 +9006,12 @@ returns boolean language sql stable security definer set search_path = public as
                      from profiles pr where pr.id = p_user and pr.status = 'active'), false)
 $$;
 
--- CEO, admin manager (task_manager) or Sr Admin Manager
+-- Reviews everyone's reports: the CEO (and Super Admin) always; anyone else as the CEO chose, else
+-- automatic: admin manager (task_manager) or Sr Admin Manager
 create or replace function dpr_reviewer()
 returns boolean language sql stable security definer set search_path = public as $$
-  select is_manager() or exists (select 1 from profiles where id = auth.uid() and status = 'active'
-                                   and role = 'employee' and allocation_level = 'senior')
+  select exists (select 1 from profiles where id = auth.uid() and status = 'active'
+                   and (role = 'admin' or coalesce(dpr_reviews, role = 'task_manager' or (role = 'employee' and allocation_level = 'senior'))))
 $$;
 
 create or replace function ist_today()
@@ -9090,7 +9094,7 @@ create or replace function review_daily_report(p_report uuid, p_status text, p_n
 returns daily_reports language plpgsql security definer set search_path = public as $$
 declare r daily_reports; v_note text := nullif(btrim(coalesce(p_note, '')), '');
 begin
-  if not dpr_reviewer() then raise exception 'Only the CEO, admin manager or a Sr Admin Manager can review daily reports.'; end if;
+  if not dpr_reviewer() then raise exception 'Only the reviewers the CEO has chosen can review daily reports.'; end if;
   if p_status not in ('ok', 'redo') then raise exception 'Choose OK or Send back.'; end if;
   if p_status = 'redo' and v_note is null then raise exception 'Say what needs correcting.'; end if;
   if length(coalesce(v_note, '')) > 1000 then raise exception 'Keep the comment under 1000 characters.'; end if;
@@ -9114,7 +9118,7 @@ returns table (employee_id uuid, full_name text, designation text, allocation_le
 language plpgsql stable security definer set search_path = public as $$
 declare v_start date := coalesce((select (data->>'start_date')::date from business_settings where key = 'dpr'), ist_today());
 begin
-  if not dpr_reviewer() then raise exception 'Only the CEO, admin manager or a Sr Admin Manager can see the team''s daily reports.'; end if;
+  if not dpr_reviewer() then raise exception 'Only the reviewers the CEO has chosen can see the team''s daily reports.'; end if;
   return query
   select pr.id, pr.full_name, pr.designation, pr.allocation_level, d.id, d.submitted_at, d.late, d.review_status,
          exists (select 1 from leaves l where l.employee_id = pr.id and l.status = 'approved' and l.type <> 'permission'
@@ -9138,7 +9142,7 @@ declare
   m1 date := (date_trunc('month', p_month) + interval '1 month - 1 day')::date;
   v_last date := case when now() > ((ist_today() + time '20:00') at time zone 'Asia/Kolkata') then ist_today() else ist_today() - 1 end;
 begin
-  if not dpr_reviewer() then raise exception 'Only the CEO, admin manager or a Sr Admin Manager can see the team''s daily reports.'; end if;
+  if not dpr_reviewer() then raise exception 'Only the reviewers the CEO has chosen can see the team''s daily reports.'; end if;
   return query
   with ppl as (
     select pr.id, pr.full_name, pr.designation, greatest(m0, v_start, coalesce(pr.created_at::date, m0)) as d0
@@ -9179,7 +9183,8 @@ begin
      or new.invoice_access is distinct from old.invoice_access
      or new.pm_team is distinct from old.pm_team
      or new.intern is distinct from old.intern
-     or new.dpr_required is distinct from old.dpr_required then
+     or new.dpr_required is distinct from old.dpr_required
+     or new.dpr_reviews is distinct from old.dpr_reviews then
     raise exception 'Only the CEO can change role, status or access rights.';
   end if;
   return new;

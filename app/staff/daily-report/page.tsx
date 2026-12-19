@@ -1,16 +1,16 @@
 'use client'
 
 // Daily progress report (supabase/dpr_v1.sql): Sr / Jr Admin Managers, Project Managers and office assistants
-// write one each working day; the CEO, admin manager or a Sr Admin Manager reviews them.
+// write one each working day (the CEO can choose who); reviewers (the CEO, and whoever the CEO ticks) review them.
 import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import Header from '@/components/staff/Header'
 import { NotebookPen, CheckCircle2, AlertTriangle, Clock, ChevronLeft, ChevronRight, Users, CalendarDays, RotateCcw, ListChecks, UserCog, Search } from 'lucide-react'
 import { format } from 'date-fns'
-import { dprNeeded, dprReviewer, dprAuto, istToday, addDays, pastDeadline } from '@/lib/dpr'
+import { dprNeeded, dprReviewer, dprAuto, dprReviewAuto, istToday, addDays, pastDeadline } from '@/lib/dpr'
 import { personTitle, type AllocationLevel } from '@/lib/allocation'
 
-interface Me { id: string; full_name: string; role: string; allocation_level?: string | null; designation?: string | null; dpr_required?: boolean | null; status?: string | null }
+interface Me { id: string; full_name: string; role: string; allocation_level?: string | null; designation?: string | null; dpr_required?: boolean | null; dpr_reviews?: boolean | null; status?: string | null }
 interface Report {
   id: string; employee_id: string; report_date: string; work_done: string; followups: string | null; issues: string | null
   plan_tomorrow: string; help_needed: string | null; submitted_at: string; updated_at: string; late: boolean
@@ -445,7 +445,7 @@ function MonthView() {
 }
 
 // ── CEO: choose who sends a daily report. Ticked = must send. "Auto" follows the designation / level rule. ──
-interface Person { id: string; full_name: string; role: string; designation: string | null; allocation_level: string | null; dpr_required: boolean | null; intern: boolean | null; super_admin: boolean | null }
+interface Person { id: string; full_name: string; role: string; designation: string | null; allocation_level: string | null; dpr_required: boolean | null; dpr_reviews: boolean | null; intern: boolean | null; super_admin: boolean | null }
 function PeopleView({ meId, flash }: { meId: string; flash: (m: string) => void }) {
   const supabase = createClient()
   const [people, setPeople] = useState<Person[]>([])
@@ -456,59 +456,84 @@ function PeopleView({ meId, flash }: { meId: string; flash: (m: string) => void 
   useEffect(() => {
     supabase.from('profiles').select('*').eq('status', 'active').order('full_name').then(({ data, error }) => {
       if (error) { setErr(error.message); return }
-      setPeople(((data ?? []) as Person[]).filter(p => p.role !== 'admin' && p.id !== meId).map(p => ({ ...p, dpr_required: p.dpr_required ?? null })))
+      setPeople(((data ?? []) as Person[]).filter(p => p.role !== 'admin' && p.id !== meId).map(p => ({ ...p, dpr_required: p.dpr_required ?? null, dpr_reviews: p.dpr_reviews ?? null })))
     })
   }, [])
 
-  const save = async (p: Person, value: boolean | null) => {
+  const save = async (p: Person, value: boolean | null, field: 'dpr_required' | 'dpr_reviews' = 'dpr_required') => {
     setBusy(p.id)
     const res = await fetch('/api/auth/staff-manage', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ user_id: p.id, action: 'dpr_required', value }) })
+      body: JSON.stringify({ user_id: p.id, action: field, value }) })
     const j = await res.json().catch(() => ({}))
     setBusy(null)
     if (!res.ok) { flash(`❌ ${j.error ?? 'Failed'}`); return }
-    setPeople(prev => prev.map(x => x.id === p.id ? { ...x, dpr_required: value } : x))
+    setPeople(prev => prev.map(x => x.id === p.id ? { ...x, [field]: value } : x))
+    if (field === 'dpr_reviews') {
+      const on = value ?? dprReviewAuto(p.role, p.allocation_level)
+      flash(on ? `✅ ${p.full_name} can now read and review everyone's daily reports` : `${p.full_name} no longer reviews daily reports`)
+      return
+    }
     const on = value ?? dprAuto(p.role, p.allocation_level, p.designation)
     flash(on ? `✅ ${p.full_name} sends a daily report` : `${p.full_name} does not send daily reports`)
   }
 
   const shown = people.filter(p => !find.trim() || (p.full_name + ' ' + (p.designation ?? '')).toLowerCase().includes(find.trim().toLowerCase()))
   const sending = people.filter(p => dprNeeded({ ...p, status: 'active' })).length
+  const reviewing = people.filter(p => dprReviewer({ ...p, status: 'active' })).length
 
   return (
     <div className="bg-white rounded-xl border border-slate-100 shadow-sm">
       <div className="px-5 py-3 border-b border-slate-100 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-semibold text-sm text-slate-900">Who sends a daily report <span className="text-xs text-slate-400 font-normal">({sending} of {people.length} staff)</span></h3>
+          <h3 className="font-semibold text-sm text-slate-900">Who sends a daily report <span className="text-xs text-slate-400 font-normal">({sending} send · {reviewing} review, plus you)</span></h3>
           <label className="flex items-center gap-1.5 border border-slate-200 rounded-lg px-2 py-1">
             <Search size={14} className="text-slate-400" />
             <input value={find} onChange={e => setFind(e.target.value)} placeholder="Find staff" className="text-sm outline-none w-36" />
           </label>
         </div>
-        <p className="text-xs text-slate-500">Tick the people who must send a report each working day. <b>Auto</b> means it follows their post: admin managers, Sr / Jr Admin Managers, Project Managers and office assistants send one. Your tick overrides that.</p>
+        <p className="text-xs text-slate-500"><b>Sends</b>: must send a report each working day. <b>Reviews</b>: can read everyone&apos;s reports, mark them OK or send them back (never their own), and sees the team and month views.
+          <b> Auto</b> follows their post: admin managers, Sr / Jr Admin Managers, Project Managers and office assistants send; admin managers and Sr Admin Managers review. Your tick overrides that. You always review.</p>
       </div>
       {err && <p className="px-5 py-3 text-sm text-red-600">{err}</p>}
       <ul className="divide-y divide-slate-100">
         {shown.map(p => {
           const auto = dprAuto(p.role, p.allocation_level, p.designation)
           const on = p.dpr_required ?? auto
+          const rAuto = dprReviewAuto(p.role, p.allocation_level)
+          const rOn = p.dpr_reviews ?? rAuto
           return (
             <li key={p.id} className="px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-              <label className="flex items-center gap-3 cursor-pointer min-w-0">
-                <input type="checkbox" checked={on} disabled={busy === p.id} onChange={e => save(p, e.target.checked)}
-                  className="w-4 h-4 accent-green-600" aria-label={`Daily report: ${p.full_name}`} />
+              <div className="flex items-center gap-3 min-w-0">
+                <label className="flex flex-col items-center text-[10px] text-slate-500 cursor-pointer w-12">
+                  <input type="checkbox" checked={on} disabled={busy === p.id} onChange={e => save(p, e.target.checked)}
+                    className="w-4 h-4 accent-green-600" aria-label={`Sends daily report: ${p.full_name}`} />Sends
+                </label>
+                <label className="flex flex-col items-center text-[10px] text-slate-500 cursor-pointer w-12">
+                  <input type="checkbox" checked={rOn} disabled={busy === p.id} onChange={e => save(p, e.target.checked, 'dpr_reviews')}
+                    className="w-4 h-4 accent-blue-600" aria-label={`Reviews daily reports: ${p.full_name}`} />Reviews
+                </label>
                 <span className="min-w-0">
                   <span className="text-sm font-medium text-slate-900">{p.full_name}</span>
                   <span className="text-xs text-slate-500 ml-2">{personTitle({ role: p.role, allocation_level: p.allocation_level as AllocationLevel, designation: p.designation, intern: p.intern }, ROLE_LABELS)}</span>
                 </span>
-              </label>
-              <span className="flex items-center gap-2 text-[11px]">
+              </div>
+              <span className="flex flex-col items-end gap-1 text-[11px]">
+                <span className="flex items-center gap-2"><span className="text-slate-400">Sends:</span>
                 {p.dpr_required === null
                   ? <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">Auto</span>
                   : <>
                       <span className={`px-2 py-0.5 rounded-full ${p.dpr_required ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-600'}`}>Set by you</span>
                       <button onClick={() => save(p, null)} disabled={busy === p.id} className="text-green-700 hover:underline">Back to auto ({auto ? 'sends' : 'does not send'})</button>
                     </>}
+                </span>
+                <span className="flex items-center gap-2"><span className="text-slate-400">Reviews:</span>
+                {p.dpr_reviews === null
+                  ? <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">Auto</span>
+                  : <>
+                      <span className={`px-2 py-0.5 rounded-full ${p.dpr_reviews ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-600'}`}>Set by you</span>
+                      <button onClick={() => save(p, null, 'dpr_reviews')} disabled={busy === p.id} className="text-green-700 hover:underline">Back to auto ({rAuto ? 'reviews' : 'does not review'})</button>
+                    </>}
+                </span>
               </span>
             </li>)
         })}

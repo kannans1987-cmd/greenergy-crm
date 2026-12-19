@@ -101,4 +101,21 @@ begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000
 select pg_temp.ok((select on_leave from dpr_day(ist_today()) where full_name = 'DP Accounts'), 'leave shown');
 commit;
 
+-- CEO chooses reviewers: the office assistant reviews, the Sr Admin Manager no longer does
+update profiles set dpr_reviews = true where email = 'dp-oa@gss.test';
+update profiles set dpr_reviews = false where email = 'dp-sr@gss.test';
+begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-00000000d903');
+select pg_temp.ok((select count(*) >= 3 from dpr_day(ist_today())), 'ticked office assistant sees the team');
+select pg_temp.ok((select count(*) >= 4 from daily_reports), 'ticked reviewer reads all reports');
+select pg_temp.fails($f$update profiles set dpr_reviews = false where id = auth.uid()$f$, 'cannot change own reviewer tick');
+commit;
+begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-00000000d905');
+select pg_temp.fails($f$select dpr_day(ist_today())$f$, 'unticked senior cannot see the team');
+select pg_temp.ok((select count(*) = 1 from daily_reports), 'unticked senior sees only own report');
+commit;
+update profiles set dpr_reviews = false where email = 'dp-ceo@gss.test';
+begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-00000000d901');
+select pg_temp.ok((select count(*) >= 3 from dpr_day(ist_today())), 'CEO always reviews');
+commit;
+
 select 'ALL DPR CHECKS PASSED';

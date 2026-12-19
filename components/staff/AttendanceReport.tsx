@@ -5,7 +5,7 @@
 // Only the CEO sanctions amounts and edits the welfare rules.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { CalendarRange, ChevronLeft, ChevronRight, Download, Settings2, Sunrise, Moon, AlarmClock, IndianRupee } from 'lucide-react'
+import { CalendarRange, ChevronLeft, ChevronRight, Download, Settings2, UsersRound, Sunrise, Moon, AlarmClock, IndianRupee } from 'lucide-react'
 
 interface Day {
   employee_id: string; full_name: string; designation: string | null; attendance_mode: string; day: string
@@ -14,7 +14,7 @@ interface Day {
   leave_type: string | null; leave_half: boolean; eligible: number
   sanction_status: 'sanctioned' | 'rejected' | null; sanction_amount: number | null; sanction_note: string | null
 }
-interface Rules { enabled: boolean; early_before: string; early_amount: number; late_after: string; late_amount: number; weekoff_amount: number }
+interface Rules { enabled: boolean; early_before: string; early_amount: number; late_after: string; late_amount: number; weekoff_amount: number; staff?: string[] | null }
 const DEFAULT_RULES: Rules = { enabled: true, early_before: '08:30', early_amount: 50, late_after: '19:30', late_amount: 100, weekoff_amount: 0 }
 
 const istToday = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)
@@ -66,6 +66,9 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
   const [rules, setRules] = useState<Rules>(DEFAULT_RULES)
   const [draft, setDraft] = useState<Rules>(DEFAULT_RULES)
   const [showRules, setShowRules] = useState(false)
+  const [showPick, setShowPick] = useState(false)
+  const [pick, setPick] = useState<Set<string>>(new Set())
+  const [showAll, setShowAll] = useState(false)          // ignore the CEO's chosen staff for now
   const [who, setWho] = useState<string | null>(null)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
@@ -86,17 +89,22 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
     if (error) { setErr(needsDb(error.message)); setRows([]); return }
     setRows((data ?? []) as Day[])
     const r = { ...DEFAULT_RULES, ...((cfg?.data as Partial<Rules> | null) ?? {}) }
-    setRules(r); setDraft(r)
+    setRules(r); setDraft(r); setPick(new Set(r.staff ?? []))
   }, [from, to])
   useEffect(() => { load() }, [load])
 
-  const people = useMemo(() => {
+  // The CEO's chosen staff (welfare setting 'staff'; empty = everyone). Team viewers can still show everyone.
+  const chosen = useMemo(() => new Set(rules.staff ?? []), [rules.staff])
+  const filtering = seesTeam && chosen.size > 0 && !showAll
+  const allPeople = useMemo(() => {
     const m = new Map<string, Day[]>()
     for (const r of rows) { if (!m.has(r.employee_id)) m.set(r.employee_id, []); m.get(r.employee_id)!.push(r) }
     return Array.from(m.values())
   }, [rows])
+  const people = useMemo(() => filtering ? allPeople.filter(p => chosen.has(p[0].employee_id)) : allPeople, [allPeople, filtering, chosen])
+  const shownRows = useMemo(() => people.flat(), [people])
   useEffect(() => { if (!seesTeam && people.length === 1) setWho(people[0][0].employee_id) }, [people, seesTeam])
-  const total = useMemo(() => summarise(rows, today), [rows, today])
+  const total = useMemo(() => summarise(shownRows, today), [shownRows, today])
 
   const move = (n: number) => {
     if (view === 'week') setAnchor(addDays(anchor, 7 * n))
@@ -126,15 +134,33 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
   const sanctionAll = async () => {
     if (!confirm(`Sanction ${rupee(total.pending)} for every pending day from ${dLabel(from, { day: '2-digit', month: 'short' })} to ${dLabel(to, { day: '2-digit', month: 'short' })}, at the eligible amount?`)) return
     setBusy(true)
+    if (filtering) {
+      // only the chosen staff: one day at a time
+      const due = shownRows.filter(d => pending(d) > 0)
+      let n = 0
+      for (const d of due) {
+        const { error } = await supabase.rpc('sanction_welfare', { p_employee: d.employee_id, p_day: d.day, p_amount: Number(d.eligible), p_note: '' })
+        if (error) { setBusy(false); flash('❌ ' + needsDb(error.message)); load(); return }
+        n++
+      }
+      setBusy(false); flash(`✅ Sanctioned ${n} day${n === 1 ? '' : 's'}`); load(); return
+    }
     const { data, error } = await supabase.rpc('sanction_welfare_all', { p_from: from, p_to: to })
     setBusy(false)
     if (error) { flash('❌ ' + needsDb(error.message)); return }
     flash(`✅ Sanctioned ${data} day${data === 1 ? '' : 's'}`); load()
   }
+  const savePick = async () => {
+    const staff = pick.size ? Array.from(pick) : null
+    const { data: { user } } = await supabase.auth.getUser()
+    const { error } = await supabase.from('business_settings').upsert({ key: 'welfare', data: { ...rules, staff }, updated_by: user?.id, updated_at: new Date().toISOString() })
+    if (error) { flash('❌ ' + error.message); return }
+    flash(staff ? `✅ The report now shows ${staff.length} chosen staff` : '✅ The report shows everyone'); setShowPick(false); setShowAll(false); load()
+  }
   const saveRules = async () => {
     if (!/^\d{2}:\d{2}$/.test(draft.early_before) || !/^\d{2}:\d{2}$/.test(draft.late_after)) { flash('Set both times.'); return }
     const clean = { ...draft, early_amount: Math.max(0, Math.min(5000, Number(draft.early_amount) || 0)), late_amount: Math.max(0, Math.min(5000, Number(draft.late_amount) || 0)),
-      weekoff_amount: Math.max(0, Math.min(5000, Number(draft.weekoff_amount) || 0)) }
+      weekoff_amount: Math.max(0, Math.min(5000, Number(draft.weekoff_amount) || 0)), staff: rules.staff ?? null }
     const { data: { user } } = await supabase.auth.getUser()
     const { error } = await supabase.from('business_settings').upsert({ key: 'welfare', data: clean, updated_by: user?.id, updated_at: new Date().toISOString() })
     if (error) { flash('❌ ' + error.message); return }
@@ -143,7 +169,7 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
 
   const csv = () => {
     const head = ['Name', 'Designation', 'Date', 'Day', 'Status', 'First in', 'Last out', 'Hours', 'Late in (min)', 'Early in', 'Late out', 'Leave', 'Eligible', 'Decision', 'Sanctioned', 'Note']
-    const lines = rows.map(d => [d.full_name, d.designation ?? '', d.day, dLabel(d.day, { weekday: 'short' }), kind(d, today), tm(d.first_in), d.open_session ? 'not clocked out' : tm(d.last_out),
+    const lines = shownRows.map(d => [d.full_name, d.designation ?? '', d.day, dLabel(d.day, { weekday: 'short' }), kind(d, today), tm(d.first_in), d.open_session ? 'not clocked out' : tm(d.last_out),
       (d.worked_minutes / 60).toFixed(2), d.late_excused ? 0 : d.late_minutes, d.early_in ? 'yes' : '', d.late_out ? 'yes' : '',
       d.leave_type ? (LEAVE[d.leave_type] ?? d.leave_type) + (d.leave_half ? ' (half)' : '') : '', d.eligible, d.sanction_status ?? (d.eligible > 0 ? 'pending' : ''),
       d.sanction_amount ?? '', d.sanction_note ?? ''])
@@ -198,8 +224,9 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
           </div>
           <div className="flex flex-wrap gap-2">
             {isCeo && total.pending > 0 && <button onClick={sanctionAll} disabled={busy} className="flex items-center gap-1 text-xs bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg disabled:opacity-50"><IndianRupee size={13} /> Sanction all pending ({rupee(total.pending)})</button>}
-            <button onClick={csv} disabled={!rows.length} className="flex items-center gap-1 text-xs border border-slate-200 px-3 py-1.5 rounded-lg hover:bg-slate-50 disabled:opacity-40"><Download size={13} /> Download (Excel)</button>
+            <button onClick={csv} disabled={!shownRows.length} className="flex items-center gap-1 text-xs border border-slate-200 px-3 py-1.5 rounded-lg hover:bg-slate-50 disabled:opacity-40"><Download size={13} /> Download (Excel)</button>
             {isCeo && <button onClick={() => setShowRules(v => !v)} className="flex items-center gap-1 text-xs border border-slate-200 px-3 py-1.5 rounded-lg hover:bg-slate-50"><Settings2 size={13} /> Welfare rules</button>}
+            {isCeo && <button onClick={() => { setPick(new Set(rules.staff ?? [])); setShowPick(v => !v) }} className="flex items-center gap-1 text-xs border border-slate-200 px-3 py-1.5 rounded-lg hover:bg-slate-50"><UsersRound size={13} /> Choose staff{chosen.size ? ` (${chosen.size})` : ''}</button>}
           </div>
         </div>
         <p className="text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-1">
@@ -211,6 +238,32 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
           <span className="flex items-center gap-1"><AlarmClock size={13} className="text-red-600" />⏰ came late</span>
           <span><b className="text-red-600">A</b> absent · CL / SL / EL leave</span>
         </p>
+        {seesTeam && chosen.size > 0 && (
+          <p className="text-xs text-slate-600 flex flex-wrap items-center gap-2">
+            {showAll ? <>Showing all staff.</> : <>Showing the <b>{chosen.size}</b> staff {isCeo ? 'you chose' : 'the CEO chose'}{allPeople.length > people.length ? ` (of ${allPeople.length})` : ''}. Totals, download and sanctioning cover only them.</>}
+            <button onClick={() => setShowAll(v => !v)} className="text-green-700 hover:underline">{showAll ? 'Show only the chosen staff' : 'Show all staff'}</button>
+          </p>)}
+        {isCeo && showPick && (
+          <div className="bg-slate-50 rounded-lg p-3 space-y-2 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-slate-600">Tick the staff to include in the weekly / monthly report and welfare calculation. None ticked = everyone.</span>
+              <span className="flex gap-3 text-xs">
+                <button onClick={() => setPick(new Set(allPeople.map(p => p[0].employee_id)))} className="text-green-700 hover:underline">Tick all</button>
+                <button onClick={() => setPick(new Set())} className="text-slate-600 hover:underline">Clear</button>
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1 max-h-72 overflow-y-auto">
+              {allPeople.map(p => { const id = p[0].employee_id; return (
+                <label key={id} className="flex items-center gap-2 px-2 py-1 rounded hover:bg-white cursor-pointer">
+                  <input type="checkbox" checked={pick.has(id)} onChange={e => { const n = new Set(pick); if (e.target.checked) n.add(id); else n.delete(id); setPick(n) }} className="accent-green-600" />
+                  <span className="truncate">{p[0].full_name}{p[0].designation ? <span className="text-[11px] text-slate-400"> · {p[0].designation}</span> : null}</span>
+                </label>) })}
+            </div>
+            <div className="flex gap-2">
+              <button onClick={savePick} className="bg-green-600 hover:bg-green-700 text-white text-sm px-4 py-1.5 rounded-lg">Save ({pick.size || 'everyone'})</button>
+              <button onClick={() => setShowPick(false)} className="text-sm text-slate-600 px-3">Cancel</button>
+            </div>
+          </div>)}
         {isCeo && showRules && (
           <div className="bg-slate-50 rounded-lg p-3 grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
             <label className="col-span-2 sm:col-span-3 flex items-center gap-2"><input type="checkbox" checked={draft.enabled} onChange={e => setDraft({ ...draft, enabled: e.target.checked })} className="accent-green-600" /> Pay welfare amounts</label>

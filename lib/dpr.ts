@@ -2,7 +2,7 @@
 const DESIG = /(office\s*(assistant|admin|executive)|project\s*manager|(^|[^a-z])(sr|senior|jr|junior)\.?\s*(admin\s*)?manager)/i
 
 export const dprAuto = (role?: string | null, level?: string | null, designation?: string | null) =>
-  role === 'employee' && (['senior', 'junior', 'project'].includes(level ?? '') || DESIG.test(designation ?? ''))
+  role === 'task_manager' || role === 'employee' && (['senior', 'junior', 'project'].includes(level ?? '') || DESIG.test(designation ?? ''))
 
 interface P { role?: string | null; allocation_level?: string | null; designation?: string | null; dpr_required?: boolean | null; status?: string | null }
 

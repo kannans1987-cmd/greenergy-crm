@@ -61,7 +61,7 @@ export default function DailyReportPage() {
       <div className="flex-1 p-4 sm:p-6 max-w-4xl mx-auto w-full space-y-4">
         {!needed && !reviewer && (
           <div className="bg-white rounded-xl border border-slate-100 p-6 text-sm text-slate-600">
-            Daily reports are not switched on for you. They are for Sr / Jr Admin Managers, Project Managers and office assistants.
+            Daily reports are not switched on for you. They are for admin managers, Sr / Jr Admin Managers, Project Managers and office assistants.
             The CEO can switch them on for anyone in User Management.
           </div>
         )}

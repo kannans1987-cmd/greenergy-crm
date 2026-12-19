@@ -25,6 +25,7 @@ select pg_temp.ok(not dpr_auto('employee', null, 'Solar Technician'), 'technicia
 select pg_temp.ok(not dpr_auto('employee', null, 'Accountant'), 'accountant not');
 select pg_temp.ok(not dpr_auto('employee', 'bdm', 'Business Development Manager'), 'bdm not');
 select pg_temp.ok(not dpr_auto('admin', null, 'Office Assistant'), 'ceo not');
+select pg_temp.ok(dpr_auto('task_manager', null, null), 'admin manager');
 
 insert into auth.users (id, email, invited_at, raw_user_meta_data) values
  ('00000000-0000-0000-0000-00000000d901', 'dp-ceo@gss.test', now(), '{"full_name":"DP CEO"}'),

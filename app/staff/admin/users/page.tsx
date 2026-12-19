@@ -546,7 +546,7 @@ ${a.link}`
                             BDM&apos;s team
                           </label>)}
                         {emp.role !== 'admin' && !lockedRow(emp) && (
-                          <label className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-600 whitespace-nowrap" title="Daily progress report. Automatic: Sr / Jr Admin Manager, Project Manager, office assistant">
+                          <label className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-600 whitespace-nowrap" title="Daily progress report. Automatic: admin manager, Sr / Jr Admin Manager, Project Manager, office assistant">
                             Daily report
                             <select value={emp.dpr_required === true ? 'yes' : emp.dpr_required === false ? 'no' : ''} onChange={e => handleDpr(emp, e.target.value)}
                               className="text-[11px] bg-transparent border border-slate-200 rounded px-1 py-0.5" aria-label={`Daily report for ${emp.full_name}`}>

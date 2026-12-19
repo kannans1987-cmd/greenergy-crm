@@ -8974,7 +8974,7 @@ grant execute on function cancel_payment_receipt(uuid, text) to authenticated;
 -- ═══════════════════════════════════════════════════════════════
 -- dpr_v1.sql — Daily progress report (DPR) for office and management staff
 --
--- Who writes one (dpr_needed): Sr / Jr Admin Managers and Project Managers (allocation level), and staff whose
+-- Who writes one (dpr_needed): admin managers (role task_manager), Sr / Jr Admin Managers and Project Managers, and staff whose
 -- designation is an office assistant / office admin / project manager / Sr or Jr manager. The CEO can switch it
 -- on or off for anyone in User Management (profiles.dpr_required: null = automatic). Field crew are not included:
 -- their day is planned in tasks with times and sites (task_schedule_v1.sql).
@@ -8992,7 +8992,7 @@ alter table profiles add column if not exists dpr_required boolean;   -- null = 
 
 create or replace function dpr_auto(p_role text, p_level text, p_designation text)
 returns boolean language sql immutable as $$
-  select coalesce(p_role, '') = 'employee' and (
+  select coalesce(p_role, '') = 'task_manager' or coalesce(p_role, '') = 'employee' and (
     coalesce(p_level, '') in ('senior', 'junior', 'project')
     or coalesce(p_designation, '') ~* '(office\s*(assistant|admin|executive)|project\s*manager|(^|[^a-z])(sr|senior|jr|junior)\.?\s*(admin\s*)?manager)')
 $$;

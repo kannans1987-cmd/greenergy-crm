@@ -6,6 +6,7 @@ import Header from '@/components/staff/Header'
 import { format, differenceInMinutes } from 'date-fns'
 import { getBestFix, coarseHelp, COARSE_M, type Fix } from '@/lib/geo'
 import Avatar from '@/components/staff/Avatar'
+import AttendanceReport from '@/components/staff/AttendanceReport'
 import { MapPin, Clock, CheckCircle, AlertTriangle, LogIn, LogOut, Building2, HardHat, Users, Settings, Trash2, Smartphone, Wrench, Car } from 'lucide-react'
 
 // Office staff clock in at the office (GPS must be inside the office radius — the database checks it).
@@ -1152,6 +1153,9 @@ export default function AttendancePage() {
             )}
           </div>
         )}
+
+        {/* Weekly / monthly report, early / late flags and welfare (attendance_welfare_v1.sql): everyone sees it, staff only their own */}
+        <AttendanceReport isCeo={isCeo} seesTeam={seesTeam} />
 
         {/* CEO: attendance phones */}
         {isCeo && (

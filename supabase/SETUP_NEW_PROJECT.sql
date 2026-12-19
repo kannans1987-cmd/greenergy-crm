@@ -10090,8 +10090,8 @@ grant execute on function attendance_days(date, date) to authenticated;
 --   · Where: office (recorded at the office location, no GPS), site (project optional) or out on work.
 --   · Status: present (full day) or half_day.
 --   · No overlap with the person's other sessions. A forgotten open session (an earlier day, never clocked out)
---     only counts at its clock-in, so it no longer blocks later days. If they clocked in that SAME day and never
---     clocked out, merge_open sets that session to the given times instead of adding a second one.
+--     only counts at its clock-in, so it no longer blocks later days. If the times overlap a session the SAME day
+--     (clocked out or not), merge_open sets that session to the given times instead of adding a second one.
 --   · Approved leave on that day blocks it (cancel the leave first). A recorded ABSENCE for just that day can be
 --     cancelled in the same step (cancel_absence); an absence covering several days must be changed in Leave.
 --   · Late mark: worked out as usual from the clock-in; excuse_late excuses it with the reason.
@@ -10178,18 +10178,20 @@ begin
          && tstzrange(p_clock_in, coalesce(p_clock_out, now() + interval '1 second'))
    order by a.clock_in_time limit 1;
   if found then
-    if clash.clock_out_time is null and clash.date = p_day and p_clock_out is not null then
+    if clash.date = p_day and p_clock_out is not null then
+      -- The day already has a session there: with merge_open it takes the given times (a correction)
       if not coalesce(p_merge_open, false) then
-        raise exception 'OPEN SESSION: they clocked in at % on % but never clocked out. Tick "Use these times for that session" to set it to % → %.',
-          to_char(clash.clock_in_time at time zone 'Asia/Kolkata', fmt), to_char(clash.date, 'DD Mon'),
-          to_char(least(p_clock_in, clash.clock_in_time) at time zone 'Asia/Kolkata', fmt), to_char(p_clock_out at time zone 'Asia/Kolkata', fmt);
+        raise exception 'SAME DAY: % already has % → % on that day. Tick "Use these times for that session" to change it to % → %.',
+          emp.full_name, to_char(clash.clock_in_time at time zone 'Asia/Kolkata', fmt),
+          coalesce(to_char(clash.clock_out_time at time zone 'Asia/Kolkata', fmt), 'not clocked out'),
+          to_char(p_clock_in at time zone 'Asia/Kolkata', fmt), to_char(p_clock_out at time zone 'Asia/Kolkata', fmt);
       end if;
       v_merge := clash.id;
       -- nothing else may overlap
       perform 1 from attendance a
        where a.employee_id = p_employee and a.id <> v_merge and a.clock_in_time is not null
          and tstzrange(a.clock_in_time, coalesce(a.clock_out_time, a.clock_in_time + interval '1 minute'))
-             && tstzrange(least(p_clock_in, clash.clock_in_time), p_clock_out);
+             && tstzrange(p_clock_in, p_clock_out);
       if found then raise exception 'Those times also overlap another session that day. Correct the sessions one by one instead.'; end if;
     else
       raise exception 'That overlaps a session they already have on % (% → %). Correct that one instead.',
@@ -10224,8 +10226,8 @@ begin
   end if;
 
   if v_merge is not null then
-    -- Their own (forgotten) session that day takes the given times
-    update attendance set clock_in_time = least(p_clock_in, clash.clock_in_time), clock_out_time = p_clock_out,
+    -- Their own session that day (forgotten or not) takes the given times
+    update attendance set clock_in_time = p_clock_in, clock_out_time = p_clock_out,
            attendance_status = p_status, manual_entry = true,
            corrected_at = now(), corrected_by = auth.uid(), correction_note = 'Set by the CEO: ' || why
      where id = v_merge;
@@ -10267,7 +10269,7 @@ begin
           to_char(p_clock_in at time zone 'Asia/Kolkata', fmt) || ' → ' || v_out_s ||
           case when p_status = 'half_day' then ' (half day)' else '' end || '. Reason: ' || why ||
           case when v_cancelled then '. Recorded absence cancelled.' else '' end ||
-          case when v_merge is not null then ' (their session that was never clocked out was set to these times)' else '' end);
+          case when v_merge is not null then ' (their existing session that day was set to these times)' else '' end);
   insert into notifications (user_id, type, title, message, link)
   values (p_employee, 'attendance', 'Attendance added by the CEO',
           to_char(p_day, 'DD Mon') || ': ' || to_char(p_clock_in at time zone 'Asia/Kolkata', fmt) || ' → ' || v_out_s ||

@@ -112,6 +112,11 @@ begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000
 select pg_temp.fails($f$select remove_attendance((select id from attendance where date = pg_temp.d(-15) and session_no = 2 and employee_id = '00000000-0000-0000-0000-0000000ad004'), 'x')$f$, 'reason needed');
 select remove_attendance((select id from attendance where date = pg_temp.d(-15) and session_no = 2 and employee_id = '00000000-0000-0000-0000-0000000ad004'), 'Clocked in again by mistake');
 select pg_temp.ok((select count(*) = 1 and bool_and(clock_out_time is not null) from attendance where employee_id = '00000000-0000-0000-0000-0000000ad004' and date = pg_temp.d(-15)), 'extra session removed');
+-- times overlapping a CLOSED session the same day: refused, then that session takes the new times
+select pg_temp.fails($f$select add_attendance('00000000-0000-0000-0000-0000000ad004', pg_temp.d(-15), pg_temp.t(-15, '09:46'), pg_temp.t(-15, '17:38'), 'site', null, 'present', 'phone error')$f$, 'same-day closed session needs the tick');
+select add_attendance('00000000-0000-0000-0000-0000000ad004', pg_temp.d(-15), pg_temp.t(-15, '09:46'), pg_temp.t(-15, '17:38'), 'site', null, 'present', 'phone error', false, true, true);
+select pg_temp.ok((select count(*) = 1 and min(to_char(clock_in_time at time zone 'Asia/Kolkata', 'HH24:MI')) = '09:46' and min(to_char(clock_out_time at time zone 'Asia/Kolkata', 'HH24:MI')) = '17:38'
+                     from attendance where employee_id = '00000000-0000-0000-0000-0000000ad004' and date = pg_temp.d(-15)), 'closed session corrected to 09:46 → 17:38');
 -- removing the first session renumbers the rest
 select remove_attendance((select id from attendance where employee_id = '00000000-0000-0000-0000-0000000ad002' and date = pg_temp.d(-3) and session_no = 1), 'Duplicate entry removed');
 select pg_temp.ok((select count(*) = 1 and min(session_no) = 1 from attendance where employee_id = '00000000-0000-0000-0000-0000000ad002' and date = pg_temp.d(-3)), 'renumbered');

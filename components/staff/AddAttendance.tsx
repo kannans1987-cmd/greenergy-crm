@@ -60,7 +60,7 @@ export default function AddAttendance({ person, day: initialDay, hasAbsence, onC
     if (error) {
       const m = /add_attendance|schema cache/i.test(error.message) ? 'The database needs the attendance update first (supabase/attendance_manual_v1.sql).' : error.message
       if (/absence is recorded/i.test(m)) setShowAbsence(true)
-      if (/^OPEN SESSION:/.test(m)) { setShowMerge(true); setErr(m.replace(/^OPEN SESSION:\s*/, '').replace(/^./, c => c.toUpperCase())); return }
+      if (/^SAME DAY:/.test(m)) { setShowMerge(true); setErr(m.replace(/^SAME DAY:\s*/, '')); return }
       setErr(m); return
     }
     const res = data as { late_minutes?: number; merged?: boolean } | null
@@ -119,7 +119,7 @@ export default function AddAttendance({ person, day: initialDay, hasAbsence, onC
         {showMerge && (
           <label className="flex items-start gap-2 text-sm text-amber-800 bg-amber-50 rounded-lg px-3 py-2">
             <input type="checkbox" checked={merge} onChange={e => setMerge(e.target.checked)} className="accent-green-600 mt-0.5" />
-            <span><b>Use these times for that session</b> (the one they never clocked out of), instead of adding a second one.</span>
+            <span><b>Use these times for that session</b>: change their existing session that day to these times, instead of adding a second one.</span>
           </label>)}
         {err && <p className="text-sm text-red-600">{err}</p>}
         <div className="flex gap-2 pt-1">

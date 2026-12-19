@@ -579,6 +579,23 @@ export default function AttendancePage() {
     loadTeam(teamDate)
   }
 
+  // CEO: remove a session clocked by mistake (remove_attendance, attendance_manual_v1.sql)
+  const removeFix = async () => {
+    if (!fix) return
+    const { r, who } = fix
+    if (fix.reason.trim().length < 5) { setFix(f => f && { ...f, err: 'Write why this session is removed in "Reason" (e.g. "Clocked in again by mistake").' }); return }
+    if (!window.confirm(`Remove ${who}'s session on ${format(new Date(r.date + 'T12:00:00'), 'dd MMM')} (in at ${fmtT(r.clock_in_time)})? The old times stay in the audit log.`)) return
+    setFix(f => f && { ...f, err: '', busy: true })
+    const { error } = await supabase.rpc('remove_attendance', { p_id: r.id, p_reason: fix.reason.trim() })
+    if (error) {
+      const m = /remove_attendance|schema cache|does not exist/i.test(error.message) ? 'Removing a session needs the database update (RUN-IN-SUPABASE.sql). Run it in Supabase first.' : error.message
+      setFix(f => f && { ...f, err: m, busy: false }); return
+    }
+    setFixMsg(`✅ ${who}: session on ${format(new Date(r.date + 'T12:00:00'), 'dd MMM')} removed · ${who.split(' ')[0]} has been notified`)
+    setFix(null)
+    loadTeam(teamDate)
+  }
+
   // ── CEO: excuse a late mark (attendance_late_v1.sql) ──
   const excuseLate = async (r: AttendanceRecord, who: string) => {
     if (r.late_excused) {
@@ -1014,7 +1031,11 @@ export default function AttendancePage() {
                   placeholder={fix.r.clock_out_time ? 'e.g. Typed 21:45 by mistake, she left at 18:30' : 'e.g. Forgot to clock out, left at 18:30'}
                   className="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" /></label>
               {fix.err && <p className="text-sm text-red-600">❌ {fix.err}</p>}
+              {/overlaps their other session/i.test(fix.err) && (
+                <p className="text-xs text-slate-600 bg-slate-50 rounded-lg px-3 py-2">That day already has another session covering those hours. If this clock-in
+                  {!fix.r.clock_out_time ? ` (at ${fmtT(fix.r.clock_in_time)})` : ''} was a mistake, write the reason above and use <b>Remove this session</b>. If they really worked after it, keep the clock-in and set only the clock-out.</p>)}
               <div className="flex justify-end gap-2">
+                <button onClick={removeFix} disabled={fix.busy} className="mr-auto px-3 py-2 text-sm text-red-700 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50">Remove this session</button>
                 <button onClick={() => setFix(null)} disabled={fix.busy} className="px-4 py-2 text-sm border border-slate-200 rounded-lg hover:bg-slate-50">Cancel</button>
                 <button onClick={saveFix} disabled={fix.busy} className="px-4 py-2 text-sm bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 disabled:opacity-50">
                   {fix.busy ? 'Saving…' : 'Save'}</button>

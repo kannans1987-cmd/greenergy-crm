@@ -100,4 +100,22 @@ select pg_temp.ok((select count(*) = 6 from notifications where user_id = '00000
 select pg_temp.ok((select count(*) = 0 from notifications where title like 'Late today%' and (user_id = '00000000-0000-0000-0000-0000000ad002' or title like '%MA Ravi')), 'no late alerts for added days');
 select pg_temp.ok((select count(*) = 8 from audit_log where action_type = 'attendance_add'), 'audit log');
 
+-- An extra clock-in at 5:40 PM after a full first session: the CEO removes it
+insert into attendance (employee_id, work_type, date, clock_in_time, clock_out_time) values
+ ('00000000-0000-0000-0000-0000000ad004', 'site', pg_temp.d(-15), pg_temp.t(-15, '09:49'), pg_temp.t(-15, '17:40'));
+insert into attendance (employee_id, work_type, date, clock_in_time) values
+ ('00000000-0000-0000-0000-0000000ad004', 'site', pg_temp.d(-15), pg_temp.t(-15, '17:40'));
+begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000ad004');
+select pg_temp.fails($f$select remove_attendance((select id from attendance where date = pg_temp.d(-15) and session_no = 2 and employee_id = auth.uid()), 'Clocked in by mistake')$f$, 'staff cannot remove');
+commit;
+begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000ad001');
+select pg_temp.fails($f$select remove_attendance((select id from attendance where date = pg_temp.d(-15) and session_no = 2 and employee_id = '00000000-0000-0000-0000-0000000ad004'), 'x')$f$, 'reason needed');
+select remove_attendance((select id from attendance where date = pg_temp.d(-15) and session_no = 2 and employee_id = '00000000-0000-0000-0000-0000000ad004'), 'Clocked in again by mistake');
+select pg_temp.ok((select count(*) = 1 and bool_and(clock_out_time is not null) from attendance where employee_id = '00000000-0000-0000-0000-0000000ad004' and date = pg_temp.d(-15)), 'extra session removed');
+-- removing the first session renumbers the rest
+select remove_attendance((select id from attendance where employee_id = '00000000-0000-0000-0000-0000000ad002' and date = pg_temp.d(-3) and session_no = 1), 'Duplicate entry removed');
+select pg_temp.ok((select count(*) = 1 and min(session_no) = 1 from attendance where employee_id = '00000000-0000-0000-0000-0000000ad002' and date = pg_temp.d(-3)), 'renumbered');
+commit;
+select pg_temp.ok((select count(*) = 2 from audit_log where action_type = 'attendance_removed' and metadata ? 'clock_in_time'), 'old times kept');
+
 select 'ALL MANUAL ATTENDANCE CHECKS PASSED';

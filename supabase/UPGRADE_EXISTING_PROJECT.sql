@@ -9746,3 +9746,38 @@ end $$;
 
 revoke all on function add_attendance(uuid, date, timestamptz, timestamptz, text, uuid, text, text, boolean, boolean, boolean) from public, anon;
 grant execute on function add_attendance(uuid, date, timestamptz, timestamptz, text, uuid, text, text, boolean, boolean, boolean) to authenticated;
+
+-- CEO: remove a session clocked by mistake (e.g. an extra clock-in at 5:40 PM after the day was already clocked out).
+-- A reason is required; the removed times are kept in the audit log; the other sessions that day are renumbered and
+-- the late mark worked out again; the person is told.
+create or replace function remove_attendance(p_id uuid, p_reason text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  r   attendance%rowtype;
+  why text := nullif(btrim(left(coalesce(p_reason, ''), 300)), '');
+  who text;
+  fmt text := 'HH12:MI AM';
+  txt text;
+begin
+  if auth.uid() is null or not is_admin() then raise exception 'Only the CEO can remove attendance.'; end if;
+  if why is null or length(why) < 5 then raise exception 'Say why this session is removed (e.g. "Clocked in again by mistake").'; end if;
+  select * into r from attendance where id = p_id for update;
+  if not found then raise exception 'Attendance not found.'; end if;
+  select full_name into who from profiles where id = r.employee_id;
+  txt := to_char(r.date, 'DD Mon') || ': ' || to_char(r.clock_in_time at time zone 'Asia/Kolkata', fmt) || ' → '
+      || coalesce(to_char(r.clock_out_time at time zone 'Asia/Kolkata', fmt), 'not clocked out');
+  delete from attendance where id = p_id;
+  -- renumber the day's other sessions (1, 2, 3 …) and work out the late mark again
+  update attendance a set session_no = x.n
+    from (select id, row_number() over (order by clock_in_time) as n from attendance
+           where employee_id = r.employee_id and date = r.date) x
+   where a.id = x.id and a.session_no is distinct from x.n;
+  perform attendance_recalc_late(r.employee_id, r.date);
+  insert into audit_log (action_by, action_type, target_entity, target_id, description, metadata)
+  values (auth.uid(), 'attendance_removed', 'attendance', p_id::text,
+          coalesce(who, 'Staff') || ' · session removed ' || txt || '. Reason: ' || why, to_jsonb(r));
+  insert into notifications (user_id, type, title, message, link)
+  values (r.employee_id, 'attendance', 'Attendance session removed by the CEO', txt || ' · ' || why, '/staff/attendance');
+end $$;
+revoke all on function remove_attendance(uuid, text) from public, anon;
+grant execute on function remove_attendance(uuid, text) to authenticated;

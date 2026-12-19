@@ -41,7 +41,10 @@ insert into attendance (employee_id, work_type, date, clock_in_time, clock_out_t
  ('00000000-0000-0000-0000-0000000af003', 'site', pg_temp.d(-2), pg_temp.t(-2, '09:45'), pg_temp.t(-2, '12:00')),   -- two sessions …
  ('00000000-0000-0000-0000-0000000af003', 'site', pg_temp.d(-2), pg_temp.t(-2, '13:00'), pg_temp.t(-2, '19:30')),   -- … 47+50
  ('00000000-0000-0000-0000-0000000af003', 'site', pg_temp.d(-1), pg_temp.t(-1, '09:00'), null),                     -- forgot to clock out
- ('00000000-0000-0000-0000-0000000af003', 'site', pg_temp.d(-3), pg_temp.t(-3, '10:45'), pg_temp.t(-3, '18:30')),   -- after 10:30: nothing
+ ('00000000-0000-0000-0000-0000000af003', 'site', pg_temp.d(-3), pg_temp.t(-3, '10:45'), pg_temp.t(-3, '18:30')),   -- by 11:30: 47
+ ('00000000-0000-0000-0000-0000000af003', 'site', pg_temp.d(-4), pg_temp.t(-4, '11:45'), pg_temp.t(-4, '18:00')),   -- after 11:30: 23.5
+ ('00000000-0000-0000-0000-0000000af003', 'site', pg_temp.d(-5), pg_temp.t(-5, '11:45'), pg_temp.t(-5, '19:30')),   -- 23.5 + 23.5
+ ('00000000-0000-0000-0000-0000000af003', 'site', pg_temp.d(-6), pg_temp.t(-6, '12:30'), pg_temp.t(-6, '17:00')),   -- left before 6: nothing
  ('00000000-0000-0000-0000-0000000af005', 'site', pg_temp.d(-2), pg_temp.t(-2, '07:00'), pg_temp.t(-2, '19:30')); -- office: not field
 insert into leaves (employee_id, type, from_date, to_date, status, reason) values ('00000000-0000-0000-0000-0000000af002', 'casual', pg_temp.d(-4), pg_temp.d(-4), 'approved', 'Family function');
 
@@ -62,7 +65,10 @@ commit;
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000af004');
 select pg_temp.ok((select count(distinct employee_id) = 4 from attendance_days(pg_temp.d(-3), pg_temp.d(-1))), 'senior: four staff, CEO not listed');
 select pg_temp.ok((select eligible = 97 and sessions = 2 and welfare_parts = 'Daily ₹47 + Dinner ₹50' from attendance_days(pg_temp.d(-2), pg_temp.d(-2)) where full_name = 'WF Bala'), '9:45 → 19:30 = 47 + 50');
-select pg_temp.ok((select eligible = 0 from attendance_days(pg_temp.d(-3), pg_temp.d(-3)) where full_name = 'WF Bala'), 'came at 10:45: nothing');
+select pg_temp.ok((select eligible = 47 from attendance_days(pg_temp.d(-3), pg_temp.d(-3)) where full_name = 'WF Bala'), 'came at 10:45 (by 11:30): 47');
+select pg_temp.ok((select eligible = 23.5 and welfare_parts = 'Half day ₹23.5' from attendance_days(pg_temp.d(-4), pg_temp.d(-4)) where full_name = 'WF Bala'), '11:45 → 18:00 = 23.5');
+select pg_temp.ok((select eligible = 47 and welfare_parts = 'Half day ₹23.5 + Evening extra ₹23.5' from attendance_days(pg_temp.d(-5), pg_temp.d(-5)) where full_name = 'WF Bala'), '11:45 → 19:30 = 23.5 + 23.5');
+select pg_temp.ok((select eligible = 0 from attendance_days(pg_temp.d(-6), pg_temp.d(-6)) where full_name = 'WF Bala'), '12:30 → 17:00 = nothing');
 select pg_temp.ok((select open_session and eligible = 0 from attendance_days(pg_temp.d(-1), pg_temp.d(-1)) where full_name = 'WF Bala'), 'forgot clock-out: nothing');
 select pg_temp.ok((select eligible = 0 and not field_staff from attendance_days(pg_temp.d(-2), pg_temp.d(-2)) where full_name = 'WF Office'), 'office staff: not paid');
 select pg_temp.fails($f$select sanction_welfare_all(pg_temp.d(-5), pg_temp.d(0))$f$, 'senior cannot sanction');
@@ -75,7 +81,7 @@ select pg_temp.fails($f$select sanction_welfare('00000000-0000-0000-0000-0000000
 select pg_temp.fails($f$select sanction_welfare('00000000-0000-0000-0000-0000000af002', pg_temp.d(-2), 9000, null)$f$, 'too much');
 select sanction_welfare('00000000-0000-0000-0000-0000000af002', pg_temp.d(-2), 150, 'No dinner bill');
 select pg_temp.ok((select sanction_status = 'sanctioned' and sanction_amount = 150 from attendance_days(pg_temp.d(-2), pg_temp.d(-2)) where full_name = 'WF Asha'), 'sanctioned 150');
-select pg_temp.ok((select sanction_welfare_all(pg_temp.d(-5), pg_temp.d(0))) = 3, 'bulk: the three pending days');
+select pg_temp.ok((select sanction_welfare_all(pg_temp.d(-5), pg_temp.d(0))) = 6, 'bulk: the six pending days');
 select pg_temp.ok((select sanction_welfare_all(pg_temp.d(-5), pg_temp.d(0))) = 0, 'bulk again: nothing');
 select pg_temp.ok((select amount = 150 from welfare_sanctions where employee_id = '00000000-0000-0000-0000-0000000af002' and day = pg_temp.d(-2)), 'bulk kept my 150');
 select clear_welfare('00000000-0000-0000-0000-0000000af003', pg_temp.d(-2));

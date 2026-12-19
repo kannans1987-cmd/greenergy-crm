@@ -19,13 +19,13 @@ interface Day {
 interface Rules {
   enabled: boolean; field_only: boolean
   breakfast_before: string; breakfast_amount: number; lunch_amount: number
-  daily_in_by: string; daily_out_from: string; daily_amount: number
+  daily_in_by: string; daily_out_from: string; daily_amount: number; half_amount: number; half_dinner_amount: number
   dinner_after: string; dinner_amount: number; weekoff_amount: number; staff?: string[] | null
 }
 const DEFAULT_RULES: Rules = { enabled: true, field_only: true, breakfast_before: '07:30', breakfast_amount: 50, lunch_amount: 100,
-  daily_in_by: '10:30', daily_out_from: '18:00', daily_amount: 47, dinner_after: '19:00', dinner_amount: 50, weekoff_amount: 0 }
+  daily_in_by: '11:30', daily_out_from: '18:00', daily_amount: 47, half_amount: 23.5, half_dinner_amount: 23.5, dinner_after: '19:00', dinner_amount: 50, weekoff_amount: 0 }
 const TIMES = ['breakfast_before', 'daily_in_by', 'daily_out_from', 'dinner_after'] as const
-const AMOUNTS = ['breakfast_amount', 'lunch_amount', 'daily_amount', 'dinner_amount', 'weekoff_amount'] as const
+const AMOUNTS = ['breakfast_amount', 'lunch_amount', 'daily_amount', 'half_amount', 'half_dinner_amount', 'dinner_amount', 'weekoff_amount'] as const
 
 const istToday = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)
 const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10) }
@@ -36,7 +36,7 @@ const tm = (iso: string | null) => iso ? new Date(iso).toLocaleTimeString('en-IN
 const hrs = (m: number) => `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, '0')}m`
 const t12 = (t: string) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 const dLabel = (d: string, opt: Intl.DateTimeFormatOptions) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-IN', { timeZone: 'UTC', ...opt })
-const rupee = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN')
+const rupee = (n: number) => '₹' + Number(n).toLocaleString('en-IN', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 })
 const LEAVE: Record<string, string> = { casual: 'CL', sick: 'SL', earned: 'EL', absence: 'Absent' }
 const needsDb = (m: string) => /attendance_days|welfare|schema cache|does not exist/i.test(m) ? 'The database needs the attendance report update first (supabase/attendance_welfare_v1.sql).' : m
 
@@ -170,7 +170,7 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
   const saveRules = async () => {
     if (TIMES.some(k => !/^\d{2}:\d{2}$/.test(draft[k]))) { flash('Set all the times.'); return }
     const clean: Rules = { ...draft, staff: rules.staff ?? null }
-    for (const k of AMOUNTS) clean[k] = Math.max(0, Math.min(5000, Number(draft[k]) || 0))
+    for (const k of AMOUNTS) clean[k] = Math.round(Math.max(0, Math.min(5000, Number(draft[k]) || 0)) * 100) / 100
     const { data: { user } } = await supabase.auth.getUser()
     const { error } = await supabase.from('business_settings').upsert({ key: 'welfare', data: clean, updated_by: user?.id, updated_at: new Date().toISOString() })
     if (error) { flash('❌ ' + error.message); return }
@@ -245,6 +245,7 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
             <span className="flex items-center gap-1"><Sunrise size={13} className="text-amber-600" /><b>E</b> in before {t12(rules.breakfast_before)}: Breakfast {rupee(rules.breakfast_amount)}, + Lunch {rupee(rules.lunch_amount)} if out at {t12(rules.daily_out_from)} or later</span>
             <span>In by {t12(rules.daily_in_by)} and out at {t12(rules.daily_out_from)} or later: Daily {rupee(rules.daily_amount)}</span>
             <span className="flex items-center gap-1"><Moon size={13} className="text-indigo-600" /><b>L</b> out after {t12(rules.dinner_after)}: + Dinner {rupee(rules.dinner_amount)}</span>
+            <span>In after {t12(rules.daily_in_by)}: Half {rupee(rules.half_amount)} if out at {t12(rules.daily_out_from)} or later, + {rupee(rules.half_dinner_amount)} after {t12(rules.dinner_after)}</span>
             {rules.weekoff_amount > 0 && <span>Worked on the weekly off: + {rupee(rules.weekoff_amount)}</span>}
           </> : <span>Welfare amounts are switched off.</span>}
           <span className="flex items-center gap-1"><AlarmClock size={13} className="text-red-600" />⏰ came late</span>
@@ -282,17 +283,21 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
             <label className="col-span-2 sm:col-span-3 flex items-center gap-2"><input type="checkbox" checked={draft.field_only} onChange={e => setDraft({ ...draft, field_only: e.target.checked })} className="accent-green-600" /> Field staff only (field designations and “Site / O&amp;M” attendance type)</label>
             <p className="col-span-2 sm:col-span-3 text-xs font-semibold text-slate-700 mt-1">Early start (breakfast and lunch)</p>
             <label className="block"><span className="text-xs text-slate-600">Clock-in before</span><input type="time" value={draft.breakfast_before} onChange={e => setDraft({ ...draft, breakfast_before: e.target.value })} className="w-full border border-slate-200 rounded px-2 py-1" /></label>
-            <label className="block"><span className="text-xs text-slate-600">Breakfast (₹)</span><input type="number" min={0} max={5000} value={draft.breakfast_amount} onChange={e => setDraft({ ...draft, breakfast_amount: Number(e.target.value) })} className="w-full border border-slate-200 rounded px-2 py-1" /></label>
-            <label className="block"><span className="text-xs text-slate-600">Lunch (₹), if they stay till the day-end time</span><input type="number" min={0} max={5000} value={draft.lunch_amount} onChange={e => setDraft({ ...draft, lunch_amount: Number(e.target.value) })} className="w-full border border-slate-200 rounded px-2 py-1" /></label>
+            <label className="block"><span className="text-xs text-slate-600">Breakfast (₹)</span><input type="number" min={0} max={5000} step={0.5} value={draft.breakfast_amount} onChange={e => setDraft({ ...draft, breakfast_amount: Number(e.target.value) })} className="w-full border border-slate-200 rounded px-2 py-1" /></label>
+            <label className="block"><span className="text-xs text-slate-600">Lunch (₹), if they stay till the day-end time</span><input type="number" min={0} max={5000} step={0.5} value={draft.lunch_amount} onChange={e => setDraft({ ...draft, lunch_amount: Number(e.target.value) })} className="w-full border border-slate-200 rounded px-2 py-1" /></label>
             <p className="col-span-2 sm:col-span-3 text-xs font-semibold text-slate-700 mt-1">Normal day (daily allowance)</p>
             <label className="block"><span className="text-xs text-slate-600">Clock-in by</span><input type="time" value={draft.daily_in_by} onChange={e => setDraft({ ...draft, daily_in_by: e.target.value })} className="w-full border border-slate-200 rounded px-2 py-1" /></label>
             <label className="block"><span className="text-xs text-slate-600">Day end: clock-out at or after</span><input type="time" value={draft.daily_out_from} onChange={e => setDraft({ ...draft, daily_out_from: e.target.value })} className="w-full border border-slate-200 rounded px-2 py-1" /></label>
-            <label className="block"><span className="text-xs text-slate-600">Daily allowance (₹)</span><input type="number" min={0} max={5000} value={draft.daily_amount} onChange={e => setDraft({ ...draft, daily_amount: Number(e.target.value) })} className="w-full border border-slate-200 rounded px-2 py-1" /></label>
+            <label className="block"><span className="text-xs text-slate-600">Daily allowance (₹)</span><input type="number" min={0} max={5000} step={0.5} value={draft.daily_amount} onChange={e => setDraft({ ...draft, daily_amount: Number(e.target.value) })} className="w-full border border-slate-200 rounded px-2 py-1" /></label>
+            <p className="col-span-2 sm:col-span-3 text-xs font-semibold text-slate-700 mt-1">Late comer (clock-in after {t12(draft.daily_in_by || '11:30')})</p>
+            <label className="block"><span className="text-xs text-slate-600">Half allowance (₹), if they stay till the day end</span><input type="number" min={0} max={5000} step={0.5} value={draft.half_amount} onChange={e => setDraft({ ...draft, half_amount: Number(e.target.value) })} className="w-full border border-slate-200 rounded px-2 py-1" /></label>
+            <label className="block"><span className="text-xs text-slate-600">Extra (₹) if they leave after the dinner time (instead of dinner)</span><input type="number" min={0} max={5000} step={0.5} value={draft.half_dinner_amount} onChange={e => setDraft({ ...draft, half_dinner_amount: Number(e.target.value) })} className="w-full border border-slate-200 rounded px-2 py-1" /></label>
+            <span className="hidden sm:block" />
             <p className="col-span-2 sm:col-span-3 text-xs font-semibold text-slate-700 mt-1">Late evening (dinner)</p>
             <label className="block"><span className="text-xs text-slate-600">Clock-out after</span><input type="time" value={draft.dinner_after} onChange={e => setDraft({ ...draft, dinner_after: e.target.value })} className="w-full border border-slate-200 rounded px-2 py-1" /></label>
-            <label className="block"><span className="text-xs text-slate-600">Dinner (₹)</span><input type="number" min={0} max={5000} value={draft.dinner_amount} onChange={e => setDraft({ ...draft, dinner_amount: Number(e.target.value) })} className="w-full border border-slate-200 rounded px-2 py-1" /></label>
-            <label className="block"><span className="text-xs text-slate-600">Worked on weekly off (₹)</span><input type="number" min={0} max={5000} value={draft.weekoff_amount} onChange={e => setDraft({ ...draft, weekoff_amount: Number(e.target.value) })} className="w-full border border-slate-200 rounded px-2 py-1" /></label>
-            <p className="col-span-2 sm:col-span-3 text-[11px] text-slate-500">Early start: Breakfast, and Lunch if they stay till the day end. Otherwise the daily allowance if they come by the “clock-in by” time and stay till the day end. Dinner is added when they leave after the dinner time. Example: 7:00 AM to 7:15 PM = {rupee(draft.breakfast_amount + draft.lunch_amount + draft.dinner_amount)}; 9:45 AM to 6:00 PM = {rupee(draft.daily_amount)}; 9:45 AM to 7:30 PM = {rupee(draft.daily_amount + draft.dinner_amount)}. Changes apply to days not yet sanctioned.</p>
+            <label className="block"><span className="text-xs text-slate-600">Dinner (₹)</span><input type="number" min={0} max={5000} step={0.5} value={draft.dinner_amount} onChange={e => setDraft({ ...draft, dinner_amount: Number(e.target.value) })} className="w-full border border-slate-200 rounded px-2 py-1" /></label>
+            <label className="block"><span className="text-xs text-slate-600">Worked on weekly off (₹)</span><input type="number" min={0} max={5000} step={0.5} value={draft.weekoff_amount} onChange={e => setDraft({ ...draft, weekoff_amount: Number(e.target.value) })} className="w-full border border-slate-200 rounded px-2 py-1" /></label>
+            <p className="col-span-2 sm:col-span-3 text-[11px] text-slate-500">Early start: Breakfast, and Lunch if they stay till the day end. Otherwise the daily allowance if they come by the “clock-in by” time and stay till the day end. Dinner is added when they leave after the dinner time. Example: 7:00 AM to 7:15 PM = {rupee(draft.breakfast_amount + draft.lunch_amount + draft.dinner_amount)}; 9:45 AM to 6:00 PM = {rupee(draft.daily_amount)}; 9:45 AM to 7:30 PM = {rupee(draft.daily_amount + draft.dinner_amount)}; 11:45 AM to 6:00 PM = {rupee(draft.half_amount)}; 11:45 AM to 7:30 PM = {rupee(draft.half_amount + draft.half_dinner_amount)}. Changes apply to days not yet sanctioned.</p>
             <div className="col-span-2 sm:col-span-3 flex gap-2">
               <button onClick={saveRules} className="bg-green-600 hover:bg-green-700 text-white text-sm px-4 py-1.5 rounded-lg">Save rules</button>
               <button onClick={() => { setDraft(rules); setShowRules(false) }} className="text-sm text-slate-600 px-3">Cancel</button>
@@ -396,7 +401,7 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
                         {isCeo && <button onClick={() => undo(d)} disabled={busy} className="text-xs text-green-700 hover:underline">Undo</button>}
                       </> : isCeo ? <>
                         <span className="text-xs text-amber-700">Eligible {rupee(d.eligible)}{d.welfare_parts ? ` (${d.welfare_parts})` : ''}</span>
-                        <input type="number" min={0} max={5000} value={amounts[key] ?? String(d.eligible)} onChange={e => setAmounts({ ...amounts, [key]: e.target.value })}
+                        <input type="number" min={0} max={5000} step={0.5} value={amounts[key] ?? String(d.eligible)} onChange={e => setAmounts({ ...amounts, [key]: e.target.value })}
                           className="w-20 border border-slate-200 rounded px-2 py-0.5 text-sm" aria-label="Amount" />
                         <input value={notes[key] ?? ''} onChange={e => setNotes({ ...notes, [key]: e.target.value })} placeholder="Note (needed to reject)" maxLength={300}
                           className="w-40 border border-slate-200 rounded px-2 py-0.5 text-xs" />

@@ -38,12 +38,15 @@ on conflict (key) do nothing;
 update business_settings set data = data || jsonb_build_object('daily_in_by', '11:30', 'half_amount', 23.5, 'half_dinner_amount', 23.5)
  where key = 'welfare' and not (data ? 'half_amount');
 
+alter table attendance add column if not exists manual_entry boolean not null default false;   -- attendance_manual_v1.sql
+
 drop function if exists attendance_days(date, date);
 create function attendance_days(p_from date, p_to date)
 returns table (employee_id uuid, full_name text, designation text, attendance_mode text, day date,
                first_in timestamptz, last_out timestamptz, open_session boolean, sessions int, worked_minutes int,
                late_minutes int, late_excused boolean, early_in boolean, late_out boolean, week_off boolean,
                leave_type text, leave_half boolean, eligible numeric, welfare_parts text, field_staff boolean,
+               half_day boolean, manual boolean,
                sanction_status text, sanction_amount numeric, sanction_note text)
 language plpgsql stable security definer set search_path = public as $$
 #variable_conflict use_column
@@ -80,6 +83,7 @@ begin
   ), att as (
     select a.employee_id as eid, a.date as d, min(a.clock_in_time) as fin, max(a.clock_out_time) as lout,
            bool_or(a.clock_out_time is null) as open_s, count(*)::int as n,
+           bool_or(a.attendance_status = 'half_day') as half_d, bool_or(a.manual_entry) as man,
            round(sum(coalesce(a.total_hours * 60, extract(epoch from (a.clock_out_time - a.clock_in_time)) / 60, 0)))::int as mins,
            (array_agg(a.late_minutes order by a.clock_in_time))[1] as late_m,
            (array_agg(a.late_excused order by a.clock_in_time))[1] as late_x
@@ -94,6 +98,7 @@ begin
      order by l.employee_id, g::date, coalesce(l.duration, 'full') = 'half'
   ), base as (
     select x.id, x.full_name, x.designation, x.mode, x.fieldy, x.d, t.fin, t.lout, coalesce(t.open_s, false) as open_s, coalesce(t.n, 0) as n,
+           coalesce(t.half_d, false) as half_d, coalesce(t.man, false) as man,
            coalesce(t.mins, 0) as mins, coalesce(t.late_m, 0) as late_m, coalesce(t.late_x, false) as late_x,
            (t.fin at time zone 'Asia/Kolkata')::time as in_t,
            (t.lout at time zone 'Asia/Kolkata') as out_ts,
@@ -130,7 +135,7 @@ begin
            case when m.m_half > 0 then 'Half day ₹' || trim_scale(m.m_half) end,
            case when m.m_din > 0 then (case when m.late_comer then 'Evening extra ₹' else 'Dinner ₹' end) || trim_scale(m.m_din) end,
            case when m.m_off > 0 then 'Weekly off ₹' || m.m_off end), ''),
-         m.fieldy,
+         m.fieldy, m.half_d, m.man,
          w.status, w.amount, w.note
     from amt m
     left join welfare_sanctions w on w.employee_id = m.id and w.day = m.d

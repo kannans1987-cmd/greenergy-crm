@@ -7,6 +7,7 @@ import { format, differenceInMinutes } from 'date-fns'
 import { getBestFix, coarseHelp, COARSE_M, type Fix } from '@/lib/geo'
 import Avatar from '@/components/staff/Avatar'
 import AttendanceReport from '@/components/staff/AttendanceReport'
+import AddAttendance from '@/components/staff/AddAttendance'
 import { MapPin, Clock, CheckCircle, AlertTriangle, LogIn, LogOut, Building2, HardHat, Users, Settings, Trash2, Smartphone, Wrench, Car } from 'lucide-react'
 
 // Office staff clock in at the office (GPS must be inside the office radius — the database checks it).
@@ -205,6 +206,9 @@ export default function AttendancePage() {
   const [lateMsg,  setLateMsg]  = useState('')
   // Who is on leave that day (team_leave_on, attendance_view_v1.sql) and names of leads in "Out on work" sessions
   const [teamLeave, setTeamLeave] = useState<Map<string, LeaveDay[]>>(new Map())
+  // CEO: add attendance for someone who could not clock in (attendance_manual_v1.sql)
+  const [addFor, setAddFor] = useState<{ id: string; full_name: string; absence: boolean } | null>(null)
+  const [reportKey, setReportKey] = useState(0)
   const [leadNames, setLeadNames] = useState<Record<string, string>>({})
   const [teamAt,    setTeamAt]    = useState<Date | null>(null)
 
@@ -1079,6 +1083,9 @@ export default function AttendancePage() {
                             <option value="field">Field · several a day</option>
                           </select>
                         ) : pMode === 'field' && <p className="text-[11px] text-slate-400">Field · several a day</p>}
+                        {isCeo && (
+                          <button onClick={() => setAddFor({ id: p.id, full_name: p.full_name, absence: (teamLeave.get(p.id) ?? []).some(l => l.type === 'absence') })}
+                            className="block mt-1 text-xs text-green-700 underline">{rs.length ? '+ Add a session' : '+ Add attendance'}</button>)}
                       </td>
                     )
                     if (rs.length === 0) return (
@@ -1155,7 +1162,10 @@ export default function AttendancePage() {
         )}
 
         {/* Weekly / monthly report, early / late flags and welfare (attendance_welfare_v1.sql): everyone sees it, staff only their own */}
-        <AttendanceReport isCeo={isCeo} seesTeam={seesTeam} />
+        <AttendanceReport key={reportKey} isCeo={isCeo} seesTeam={seesTeam} />
+        {isCeo && addFor && (
+          <AddAttendance person={addFor} day={teamDate} hasAbsence={addFor.absence} onClose={() => setAddFor(null)}
+            onSaved={m => { setAddFor(null); setLateMsg(m); loadTeam(teamDate); setReportKey(k => k + 1) }} />)}
 
         {/* CEO: attendance phones */}
         {isCeo && (

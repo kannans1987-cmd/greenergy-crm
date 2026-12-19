@@ -4,6 +4,7 @@
 // for those days (supabase/attendance_welfare_v1.sql). Team viewers see everyone; other staff see themselves.
 // Only the CEO sanctions amounts and edits the welfare rules.
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import AddAttendance from '@/components/staff/AddAttendance'
 import { createClient } from '@/lib/supabase/client'
 import { CalendarRange, ChevronLeft, ChevronRight, Download, Settings2, UsersRound, Sunrise, Moon, AlarmClock, IndianRupee } from 'lucide-react'
 
@@ -12,7 +13,7 @@ interface Day {
   first_in: string | null; last_out: string | null; open_session: boolean; sessions: number; worked_minutes: number
   late_minutes: number; late_excused: boolean; early_in: boolean; late_out: boolean; week_off: boolean
   leave_type: string | null; leave_half: boolean; eligible: number
-  welfare_parts: string | null; field_staff: boolean
+  welfare_parts: string | null; field_staff: boolean; half_day?: boolean; manual?: boolean
   sanction_status: 'sanctioned' | 'rejected' | null; sanction_amount: number | null; sanction_note: string | null
 }
 // Meal welfare (attendance_welfare_v2.sql)
@@ -51,7 +52,7 @@ function summarise(days: Day[], today: string): Sum {
   const s: Sum = { present: 0, absent: 0, leave: 0, off: 0, minutes: 0, lateIn: 0, early: 0, lateOut: 0, eligible: 0, sanctioned: 0, pending: 0 }
   for (const d of days) {
     const k = kind(d, today)
-    if (k === 'present') s.present += d.leave_half ? 0.5 : 1
+    if (k === 'present') s.present += d.leave_half || d.half_day ? 0.5 : 1
     if (k === 'leave') s.leave += d.leave_half ? 0.5 : 1
     if (k === 'present' && d.leave_half) s.leave += 0.5
     if (k === 'off') s.off++
@@ -78,6 +79,7 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
   const [showRules, setShowRules] = useState(false)
   const [showPick, setShowPick] = useState(false)
   const [pick, setPick] = useState<Set<string>>(new Set())
+  const [addFor, setAddFor] = useState<Day | null>(null)   // CEO: add attendance for a missed day
   const [showAll, setShowAll] = useState(false)          // ignore the CEO's chosen staff for now
   const [who, setWho] = useState<string | null>(null)
   const [err, setErr] = useState('')
@@ -388,6 +390,10 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
                   <span className="w-28 text-slate-700">{dLabel(d.day, { weekday: 'short', day: '2-digit', month: 'short' })}</span>
                   {k === 'present' ? <span className="text-slate-700">{tm(d.first_in)} – {d.open_session && !d.last_out ? <span className="text-amber-600">not clocked out</span> : tm(d.last_out)} · {hrs(d.worked_minutes)}{d.sessions > 1 ? ` · ${d.sessions} sessions` : ''}</span>
                     : <span className={k === 'absent' ? 'text-red-600 font-medium' : 'text-slate-500'}>{k === 'absent' ? 'Absent' : k === 'off' ? 'Weekly off' : k === 'leave' ? `${d.leave_half ? 'Half day ' : ''}${LEAVE[d.leave_type!] ?? 'Leave'}` : ''}</span>}
+                  {isCeo && (k === 'absent' || k === 'off' || (k === 'leave' && d.leave_type === 'absence')) && (
+                    <button onClick={() => setAddFor(d)} className="text-xs text-green-700 underline">Add attendance (couldn&apos;t clock in)</button>)}
+                  {d.half_day && <span className="text-[11px] px-1.5 rounded bg-slate-100 text-slate-600">Half day</span>}
+                  {d.manual && <span className="text-[11px] px-1.5 rounded bg-blue-50 text-blue-700" title="Added by the CEO">Added by CEO</span>}
                   <span className="flex gap-1">
                     {d.early_in && <span className="text-[11px] px-1.5 rounded bg-amber-100 text-amber-800">Early in</span>}
                     {d.late_out && <span className="text-[11px] px-1.5 rounded bg-indigo-100 text-indigo-800">Late out</span>}
@@ -413,6 +419,9 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
             })}
           </ul>
         </div>)}
+      {isCeo && addFor && (
+        <AddAttendance person={{ id: addFor.employee_id, full_name: addFor.full_name }} day={addFor.day} hasAbsence={addFor.leave_type === 'absence'}
+          onClose={() => setAddFor(null)} onSaved={m => { setAddFor(null); flash(m); load() }} />)}
       {msg && <div className="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-sm px-4 py-2.5 rounded-lg shadow-lg z-50">{msg}</div>}
     </div>
   )

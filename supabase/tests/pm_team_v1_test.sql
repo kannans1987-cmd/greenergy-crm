@@ -40,6 +40,8 @@ create or replace function pg_temp.give(who text) returns void language sql as $
   insert into tasks (title, assigned_to) values ('PMT task', who::uuid);
 $f$;
 grant execute on all functions in schema pg_temp to authenticated;
+-- These checks are about who may give work to whom; working hours for field staff are tested in task_schedule_v1_test.sql
+do $$ begin if exists (select 1 from pg_trigger where tgname = 'task_schedule_check') then alter table tasks disable trigger task_schedule_check; end if; end $$;
 
 begin; set local role authenticated; select pg_temp.act('00000000-0000-0000-0000-0000000f6d02');
 select pg_temp.give('00000000-0000-0000-0000-0000000f6d02');   -- self

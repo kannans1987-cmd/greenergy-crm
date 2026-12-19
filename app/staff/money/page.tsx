@@ -40,12 +40,12 @@ export default function Money() {
     const monthStart = today.slice(0, 8) + '01'
     const [{ data: p }, { data: r }, { data: pr }, { data: st }, { data: co }] = await Promise.all([
       supabase.from('project_payments').select('*, projects(id, job_number, customer_name, customer_mobile, status)').order('due_date', { nullsFirst: false }),
-      supabase.from('payment_receipts').select('amount, received_on, mode').gte('received_on', monthStart),
+      supabase.from('payment_receipts').select('*').gte('received_on', monthStart),   // cancelled receipts are left out below
       supabase.from('projects').select('id, job_number, customer_name, customer_mobile, subsidy_job, status, region').not('status', 'eq', 'cancelled').not('job_number', 'is', null),
       supabase.from('project_stage_history').select('project_id, stage_code, status, actual_date, planned_date').in('stage_code', TRACK.map(t => t[0])),
       supabase.from('business_settings').select('data').eq('key', 'company').maybeSingle(),
     ])
-    setPays(p ?? []); setReceipts(r ?? []); setProjects(pr ?? []); setStages(st ?? []); setCompany(co?.data ?? {}); setLoading(false)
+    setPays(p ?? []); setReceipts((r ?? []).filter((x: { cancelled_at?: string | null }) => !x.cancelled_at)); setProjects(pr ?? []); setStages(st ?? []); setCompany(co?.data ?? {}); setLoading(false)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => { load() }, [load])

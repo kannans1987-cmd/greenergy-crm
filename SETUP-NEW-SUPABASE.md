@@ -110,6 +110,9 @@ Only the CEO can give or remove this access, and every change on the Price List 
 - **Leave applied time (leave_applied_time_v1.sql)**: the request alert says when it was applied; a permission applied less than 2 hours before it starts is titled "⚡ Short notice". The Leave page and the dashboard show the applied time too.
 - **Interns (intern_v1.sql)**: User Management → Role → Intern. Staff under 18 become interns automatically when their date of birth is saved. An intern cannot give work and gets no price, quotation or invoice access.
 - **Invoice maker (item_invoice_v1.sql)**: Invoices & GST → Materials list (add or import items with HSN and GST rate) → New invoice. Item-wise GST invoices share the same number series as project invoices; the grand total is rounded to the rupee unless turned off in Business rules.
+- **Quotation revise fix (quotation_revise_fix_v1.sql)**: "Revise" no longer fails with "function uuid_generate_v4() does not exist".
+- **Task times and sites (task_schedule_v1.sql)**: field staff (technician, helper, electrician, installer, site engineer …) must be given the day, start and end time, and the project or site. Tasks → Day plan shows each site with its team and hours, clashes, and field staff with nothing planned.
+- **Payment receipts (payment_receipt_v1.sql)**: every payment recorded on a project gets a numbered receipt (GSS/RCT/FY/0001) to print or send on WhatsApp; the CEO can cancel a wrong receipt, which takes its amount off.
 - **Birthdays (birthday_v1.sql)**: date of birth per staff member (My Profile, or the CEO in User Management). On the day everyone gets a bell alert and sees the birthday on the dashboard; the CEO gets an advance alert up to 3 days before and sees the next 30 days. Co-workers never see the year.
 - Prices come from the **Price List** page (supplier rates, all excluding GST; see step 1b). New quotations are priced from it automatically.
 

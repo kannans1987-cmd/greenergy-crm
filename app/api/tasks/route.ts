@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
   if (profile?.role === 'employee' && !profile?.allocation_level) return NextResponse.json({ error: 'Only the CEO, the admin manager or a Sr / Jr Admin Manager can give tasks.' }, { status: 403 })
 
   const body = await req.json()
-  const { title, description, assigned_to, project_id, priority, due_date, due_time } = body
+  const { title, description, assigned_to, project_id, priority, due_date, due_time, start_time, end_time, site } = body
 
   if (!title) return NextResponse.json({ error: 'Task title is required.' }, { status: 400 })
 
@@ -42,7 +42,8 @@ export async function POST(req: NextRequest) {
     title, description: description || null,
     assigned_to: assigned_to || null, project_id: project_id || null,
     priority: priority ?? 'medium', due_date: due_date || null,
-    due_time: due_time || null, assigned_by: user.id, status: 'pending',
+    due_time: start_time || due_time || null, assigned_by: user.id, status: 'pending',
+    ...(start_time || end_time || site ? { start_time: start_time || null, end_time: end_time || null, site: site || null } : {}),
   }).select('id,title,priority,status,due_date,projects(name),assignee:assigned_to(full_name)').single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

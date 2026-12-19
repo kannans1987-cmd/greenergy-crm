@@ -14,6 +14,8 @@ create or replace function pg_temp.act(u text) returns void language sql as $f$
   select set_config('request.jwt.claim.sub', u, true), set_config('request.jwt.claim.role', 'authenticated', true);
 $f$;
 grant execute on all functions in schema pg_temp to authenticated, anon;
+-- These checks are about who may give work to whom; working hours for field staff are tested in task_schedule_v1_test.sql
+do $$ begin if exists (select 1 from pg_trigger where tgname = 'task_schedule_check') then alter table tasks disable trigger task_schedule_check; end if; end $$;
 
 -- e01 CEO · e02 Sr · e03 Jr · e04 PM · e05 Solar Technician · e06 Helper · e07 sales staff
 insert into auth.users (id, email, invited_at, raw_user_meta_data) values

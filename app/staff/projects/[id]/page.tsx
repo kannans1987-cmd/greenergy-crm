@@ -31,6 +31,8 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
   const [p, setP] = useState<Project | null>(null)
   const [stages, setStages] = useState<Stage[]>([])
   const [payments, setPayments] = useState<Payment[]>([])
+  // Numbered receipts for the money received (payment_receipt_v1.sql)
+  const [receipts, setReceipts] = useState<{ id: string; payment_id: string; receipt_number: string | null; amount: number; received_on: string; mode: string | null; cancelled_at?: string | null }[]>([])
   const [team, setTeam] = useState<{ job_card_number: string; id: string; profiles: { full_name: string } | null; current_stage: number | null }[]>([])
   const [staff, setStaff] = useState<Person[]>([])
   const [changed, setChanged] = useState<Set<string>>(new Set())
@@ -75,6 +77,8 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
     setPayments((pay ?? []) as Payment[]); setTeam((jc ?? []) as unknown as typeof team); setStaff((ppl ?? []) as Person[])
     setChanged(new Set()); setFailed({}); setSavedStatus((proj as Project | null)?.status ?? ''); setLoading(false)
     supabase.rpc('project_closure_missing', { p_project: params.id }).then(({ data, error }) => setClosure(error ? null : (data as string[]) ?? []))
+    supabase.from('payment_receipts').select('*').eq('project_id', params.id).order('received_on').order('created_at')
+      .then(({ data }) => setReceipts((data ?? []) as typeof receipts))
     const [{ data: pe }, amc] = await Promise.all([
       supabase.from('project_employees').select('employee_id').eq('project_id', params.id).is('released_date', null),
       supabase.from('service_contracts').select('id').eq('project_id', params.id).eq('status', 'active').limit(1),
@@ -153,8 +157,9 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
         if (e2) return say(e2.message, false)
       } else return say(error.message, false)
     }
-    const d = data as { due?: number } | null
-    say(d && d.due ? `Received. ${inr(d.due)} still due on this payment.` : 'Payment recorded'); setPayForm(null); load()
+    const d = data as { due?: number; receipt_number?: string } | null
+    const rc = d?.receipt_number ? ` Receipt ${d.receipt_number} is ready below.` : ''
+    say(d && d.due ? `Received. ${inr(d.due)} still due on this payment.${rc}` : `Payment recorded.${rc}`); setPayForm(null); load()
   }
 
   let phase = ''
@@ -281,7 +286,7 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div className={CARD}>
             <div className="px-5 py-4 border-b border-slate-100"><h2 className="font-semibold text-sm">Payment schedule</h2>
-              <p className="text-xs text-slate-500">Due dates follow the milestones. Part payments are recorded as they come.</p></div>
+              <p className="text-xs text-slate-500">Due dates follow the milestones. Part payments are recorded as they come; each one gets a numbered receipt (🧾) to print or send on WhatsApp.</p></div>
             <ul className="divide-y divide-slate-50 text-sm">
               {payments.map(x => (
                 <li key={x.id} className="px-5 py-3 space-y-2">
@@ -295,6 +300,16 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
                     {isManager(me.role) && x.status !== 'paid' && p.customer_mobile && <a target="_blank" rel="noopener noreferrer" className="text-xs text-slate-600 hover:underline print:hidden"
                       href={whatsappLink(p.customer_mobile, `Dear ${p.customer_name ?? ''}, a gentle reminder from Greenergy Solar Solutions: ${inr(left(x))} for "${x.milestone_name}" on your solar project ${p.job_number ?? ''} is due${x.due_date ? ' on ' + x.due_date : ''}. Thank you!`)}>Remind</a>}
                   </div>
+                  {receipts.filter(rc => rc.payment_id === x.id).length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {receipts.filter(rc => rc.payment_id === x.id).map(rc => (
+                        <Link key={rc.id} href={`/staff/receipts/${rc.id}`}
+                          className={`text-[11px] px-2 py-0.5 rounded-full border ${rc.cancelled_at ? 'border-red-200 text-red-500 line-through' : 'border-green-200 text-green-700 bg-green-50 hover:bg-green-100'}`}
+                          title={rc.cancelled_at ? 'Cancelled receipt' : 'Open the receipt to print or send it'}>
+                          🧾 {rc.receipt_number ?? 'Receipt'} · {inr(rc.amount)} · {rc.received_on}
+                        </Link>))}
+                    </div>
+                  )}
                   {payForm?.id === x.id && (
                     <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 items-end bg-slate-50 rounded-lg p-2 print:hidden">
                       <label className="text-xs">Amount (₹)<input className={INPUT} type="number" min="1" value={payForm.amount} onChange={e => setPayForm({ ...payForm, amount: e.target.value })} /></label>

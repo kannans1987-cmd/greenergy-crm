@@ -8,7 +8,10 @@ import { Plus, CheckCircle, Clock, AlertCircle, ChevronDown, Trash2, RotateCcw }
 import { canAllocate, allocatable, personTitle, LEVEL_TITLE, ALLOCATION_RULE, type AllocationLevel } from '@/lib/allocation'
 import TaskBoard from '@/components/staff/TaskBoard'
 import TaskFlow from '@/components/staff/TaskFlow'
-import { LayoutGrid, List, Network } from 'lucide-react'
+import { LayoutGrid, List, Network, CalendarClock } from 'lucide-react'
+import DayPlan from '@/components/staff/DayPlan'
+import { timeRange, overlaps } from '@/lib/task-time'
+import { isFieldCrew } from '@/lib/allocation'
 import { ROLE_LABELS } from '@/lib/workflow'
 import Link from 'next/link'
 import { quotationWork, type QuotationWorkItem } from '@/lib/quotation-work'
@@ -24,7 +27,11 @@ interface Task {
   due_time: string | null
   completion_notes: string | null
   completed_at: string | null
-  projects: { name: string } | null
+  projects: { name: string; job_number?: string | null; customer_name?: string | null } | null
+  project_id?: string | null
+  start_time?: string | null   // working hours that day (task_schedule_v1.sql)
+  end_time?: string | null
+  site?: string | null         // where, when it is not a project
   assignee: { full_name: string } | null
   assigner: { full_name: string } | null
   assigned_to?: string | null
@@ -42,11 +49,15 @@ interface Profile {
   full_name: string
   role: string
   allocation_level?: AllocationLevel
+  designation?: string | null
+  phone?: string | null
 }
 
 interface Project {
   id: string
   name: string
+  job_number?: string | null
+  customer_name?: string | null
 }
 
 const PRIORITY_COLORS: Record<string, string> = {
@@ -162,9 +173,11 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
               )}
               {task.due_date && (
                 <span className="text-xs text-slate-400">
-                  Due {format(new Date(task.due_date), 'dd MMM')}
+                  {task.start_time ? '' : 'Due '}{format(new Date(task.due_date), 'dd MMM')}
                 </span>
               )}
+              {task.start_time && <span className="text-xs font-semibold text-slate-600">🕘 {timeRange(task.start_time, task.end_time)}</span>}
+              {task.site && !task.projects && <span className="text-xs text-slate-500 truncate">📍 {task.site}</span>}
             </div>
           </div>
         </div>
@@ -267,18 +280,19 @@ export default function TasksPage() {
   const [qwork,     setQwork]     = useState<QuotationWorkItem[]>([])
   const [kind,      setKind]      = useState<'both' | 'tasks' | 'quotation'>('both')
   // Kanban board or list (remembered on this device; ?view=board from notifications)
-  const [view, setView] = useState<'list' | 'board' | 'flow'>('list')
+  const [view, setView] = useState<'list' | 'board' | 'flow' | 'day'>('list')
   const [kanban, setKanban] = useState<{ wip: number; aging: number }>({ wip: 3, aging: 3 })
   useEffect(() => {
     const v = new URLSearchParams(window.location.search).get('view') ?? localStorage.getItem('gss-task-view')
-    if (v === 'board' || v === 'list' || v === 'flow') setView(v)
+    if (v === 'board' || v === 'list' || v === 'flow' || v === 'day') setView(v)
   }, [])
-  const switchView = (v: 'list' | 'board' | 'flow') => { setView(v); try { localStorage.setItem('gss-task-view', v) } catch { /* private mode */ } }
+  const switchView = (v: 'list' | 'board' | 'flow' | 'day') => { setView(v); try { localStorage.setItem('gss-task-view', v) } catch { /* private mode */ } }
 
   // Create task form
   const [newTask, setNewTask] = useState({
     title: '', description: '', assigned_to: '',
     project_id: '', priority: 'medium', due_date: '', due_time: '',
+    start_time: '', end_time: '', site: '',
   })
   const [creating, setCreating] = useState(false)
   const creatingRef = useRef(false)
@@ -305,7 +319,7 @@ export default function TasksPage() {
   const loadTasks = useCallback(async (uid: string, role: string) => {
     let q = supabase.from('tasks').select(
       // '*' so the Kanban fields (kanban_v1.sql) come along once they exist
-      '*,projects(name),assignee:assigned_to(full_name),assigner:assigned_by(full_name)'
+      '*,projects(name,job_number,customer_name),assignee:assigned_to(full_name),assigner:assigned_by(full_name)'
     ).order('created_at', { ascending: false })
 
     if (role === 'employee') q = q.or(`assigned_to.eq.${uid},assigned_by.eq.${uid}`)
@@ -353,7 +367,8 @@ export default function TasksPage() {
       if (canAllocate(role, level)) {
         const [emps, { data: proj }] = await Promise.all([
           fetch('/api/profiles').then(r => r.ok ? r.json() : { profiles: [] }).catch(() => ({ profiles: [] })),
-          supabase.from('projects').select('id,name').eq('status', 'in_progress').order('name'),
+          // open jobs, including new ones still in planning
+          supabase.from('projects').select('id,name,job_number,customer_name').not('status', 'in', '(completed,cancelled)').order('created_at', { ascending: false }),
         ])
         setEmployees(allocatable((emps.profiles ?? []) as Profile[], role, level, user.id))
         if (proj) setProjects(proj as Project[])
@@ -376,14 +391,14 @@ export default function TasksPage() {
   const moveCard = async (t: Task, status: string) => {
     const updates: Record<string, unknown> = { status, updated_at: new Date().toISOString() }
     if (status === 'completed') updates.completed_at = new Date().toISOString()
-    const { data, error } = await supabase.from('tasks').update(updates).eq('id', t.id).select('*,projects(name),assignee:assigned_to(full_name),assigner:assigned_by(full_name)')
+    const { data, error } = await supabase.from('tasks').update(updates).eq('id', t.id).select('*,projects(name,job_number,customer_name),assignee:assigned_to(full_name),assigner:assigned_by(full_name)')
     if (error || !data?.length) { setNotice(error?.message ?? 'Only the person doing the task, the person who gave it, or a manager can move it.'); return false }
     setTasks(prev => prev.map(x => x.id === t.id ? data[0] as unknown as Task : x))
     return true
   }
   const blockCard = async (t: Task, blocked: boolean, reason?: string) => {
     const { data, error } = await supabase.from('tasks').update({ blocked, blocked_reason: blocked ? reason : null }).eq('id', t.id)
-      .select('*,projects(name),assignee:assigned_to(full_name),assigner:assigned_by(full_name)')
+      .select('*,projects(name,job_number,customer_name),assignee:assigned_to(full_name),assigner:assigned_by(full_name)')
     if (error || !data?.length) {
       setNotice(/blocked/.test(error?.message ?? '') && /column|schema/.test(error?.message ?? '') ? 'Flagging blocked needs the latest database update (kanban_v1.sql). Ask the CEO to run it.'
         : error?.message ?? 'Could not change it.'); return false
@@ -480,6 +495,25 @@ ${open ? `${open} person${open > 1 ? 's' : ''} will be told their task was remov
     const people: (string | null)[] = assignees.length ? assignees : [null]
     const groupId = people.length > 1 ? crypto.randomUUID() : null
 
+    // Field staff: the day, working hours and the site are required (the database checks this too)
+    const nameOf = (id: string) => employees.find(x => x.id === id)?.full_name ?? 'someone'
+    const field = assignees.filter(id => isFieldCrew(employees.find(x => x.id === id)?.designation))
+    if (field.length && (!newTask.due_date || !newTask.start_time || !newTask.end_time || (!newTask.project_id && !newTask.site.trim()))) {
+      setNotice(`${field.map(nameOf).join(', ')} ${field.length > 1 ? 'are' : 'is'} field staff: choose the day, start time, end time and the project or site.`)
+      done(); return
+    }
+    if (newTask.start_time && newTask.end_time && newTask.end_time <= newTask.start_time) { setNotice('The end time must be after the start time.'); done(); return }
+    // Clash: someone ticked is already booked at an overlapping time that day
+    if (newTask.due_date && newTask.start_time) {
+      const busy = tasks.filter(t => t.assigned_to && assignees.includes(t.assigned_to) && t.due_date === newTask.due_date
+        && !['completed', 'cancelled'].includes(t.status) && overlaps(t, { start_time: newTask.start_time, end_time: newTask.end_time || null }))
+      if (busy.length && !window.confirm(`Time clash on ${format(new Date(newTask.due_date + 'T00:00:00'), 'dd MMM')}:
+
+${busy.slice(0, 6).map(t => `• ${nameOf(t.assigned_to!)}: "${t.title}" ${timeRange(t.start_time, t.end_time)}${t.projects ? ' at ' + (t.projects.customer_name ?? t.projects.name) : t.site ? ' at ' + t.site : ''}`).join('\n')}
+
+OK: book anyway. Cancel: go back and change the time or the people.`)) { done(); return }
+    }
+
     // Heads-up only: someone ticked already has an open task with the same name on the same day.
     // A team can be given more than one task, so the giver decides.
     const norm = (x: string) => x.trim().toLowerCase().replace(/\s+/g, ' ')
@@ -501,15 +535,18 @@ Cancel: go back.`)) { done(); return }
       project_id:   newTask.project_id  || null,
       priority:     newTask.priority,
       due_date:     newTask.due_date    || null,
-      due_time:     newTask.due_time    || null,
+      due_time:     newTask.start_time  || newTask.due_time || null,
+      ...(newTask.start_time || newTask.end_time || newTask.site.trim()
+        ? { start_time: newTask.start_time || null, end_time: newTask.end_time || null, site: newTask.site.trim() || null } : {}),
       assigned_by:  user.id,
       status:       'pending',
       ...(withGroup && groupId ? { group_id: groupId } : {}),
     }))
-    const cols = '*,projects(name),assignee:assigned_to(full_name),assigner:assigned_by(full_name)'
+    const cols = '*,projects(name,job_number,customer_name),assignee:assigned_to(full_name),assigner:assigned_by(full_name)'
     let { data, error } = await supabase.from('tasks').insert(rows(true)).select(cols)
     if (error && /group_id/.test(error.message)) ({ data, error } = await supabase.from('tasks').insert(rows(false)).select(cols))   // before task_group_v1.sql
 
+    if (error && /start_time|end_time|site/.test(error.message) && /column|schema/.test(error.message)) error.message = 'Working hours need the latest database update (supabase/task_schedule_v1.sql). Ask the CEO to run it.'
     if (error) setNotice(people.length > 1 ? `No tasks were created: ${error.message}` : error.message)
     if (!error && data) {
             const names = (people.filter(Boolean) as string[]).map(id => employees.find(x => x.id === id)?.full_name ?? '').filter(Boolean)
@@ -517,7 +554,7 @@ Cancel: go back.`)) { done(); return }
         : names.length === 1 ? `Task given to ${names[0]} — they have been notified`
         : `Task given to ${names.length} people (${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''}) — each has their own copy and has been notified`)
       setTasks(prev => [...(data as unknown as Task[]), ...prev])
-      setNewTask({ title: '', description: '', assigned_to: '', project_id: '', priority: 'medium', due_date: '', due_time: '' })
+      setNewTask({ title: '', description: '', assigned_to: '', project_id: '', priority: 'medium', due_date: '', due_time: '', start_time: '', end_time: '', site: '' })
       setAssignees([]); setPickSearch('')
       setShowCreate(false)
     }
@@ -571,13 +608,14 @@ Cancel: go back.`)) { done(); return }
     <div className="flex flex-col min-h-screen bg-slate-50">
       <Header title="Tasks" subtitle={isManager ? (profile?.role === 'employee' && profile?.allocation_level ? `${LEVEL_TITLE[profile.allocation_level]} · ${ALLOCATION_RULE[profile.allocation_level]}` : 'Assign and manage team tasks') : 'Your assigned tasks'} />
 
-      <div className={`flex-1 p-4 sm:p-6 mx-auto w-full space-y-5 ${view !== 'list' ? 'max-w-7xl' : 'max-w-4xl'}`}>
+      <div className={`flex-1 p-4 sm:p-6 mx-auto w-full space-y-5 ${view !== 'list' && view !== 'day' ? 'max-w-7xl' : 'max-w-4xl'}`}>
 
         {/* Tabs + Create button */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex gap-1 bg-white rounded-xl p-1 border border-slate-100 shadow-sm" role="group" aria-label="View">
             <button onClick={() => switchView('list')} aria-pressed={view === 'list'} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${view === 'list' ? 'bg-slate-900 text-white' : 'text-slate-500'}`}><List size={13} /> List</button>
             <button onClick={() => switchView('board')} aria-pressed={view === 'board'} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${view === 'board' ? 'bg-slate-900 text-white' : 'text-slate-500'}`}><LayoutGrid size={13} /> Board</button>
+            {isManager && <button onClick={() => switchView('day')} aria-pressed={view === 'day'} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${view === 'day' ? 'bg-slate-900 text-white' : 'text-slate-500'}`}><CalendarClock size={13} /> Day plan</button>}
             {isManager && <button onClick={() => switchView('flow')} aria-pressed={view === 'flow'} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${view === 'flow' ? 'bg-slate-900 text-white' : 'text-slate-500'}`}><Network size={13} /> Flow</button>}
           </div>
           {view === 'list' && <div className="flex gap-1 bg-white rounded-xl p-1 border border-slate-100 shadow-sm">
@@ -733,7 +771,7 @@ Cancel: go back.`)) { done(); return }
                 <select value={newTask.project_id} onChange={e => setNewTask(p => ({ ...p, project_id: e.target.value }))}
                   className="px-4 py-2.5 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500">
                   <option value="">Link to project…</option>
-                  {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  {projects.map(p => <option key={p.id} value={p.id}>{p.job_number ? `${p.job_number} · ${p.customer_name ?? p.name}` : p.name}</option>)}
                 </select>
                 <select value={newTask.priority} onChange={e => setNewTask(p => ({ ...p, priority: e.target.value }))}
                   className="px-4 py-2.5 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500">
@@ -741,10 +779,41 @@ Cancel: go back.`)) { done(); return }
                   <option value="medium">Medium Priority</option>
                   <option value="low">Low Priority</option>
                 </select>
-                <input type="date" value={newTask.due_date}
+                <input type="date" value={newTask.due_date} aria-label="Day"
                   onChange={e => setNewTask(p => ({ ...p, due_date: e.target.value }))}
                   className="px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
                 />
+                {(() => {
+                  const field = assignees.filter(id => isFieldCrew(employees.find(x => x.id === id)?.designation))
+                  const need = field.length > 0
+                  const star = need ? <span className="text-red-600"> *</span> : null
+                  return (
+                    <div className={`sm:col-span-2 rounded-lg border px-3 py-2.5 space-y-2 ${need ? 'border-amber-200 bg-amber-50/50' : 'border-slate-200'}`}>
+                      <p className="text-xs font-semibold text-slate-600 flex items-center gap-1.5"><CalendarClock size={13} /> Working hours and site
+                        <span className="font-normal text-slate-500">{need
+                          ? `· required: ${field.map(id => employees.find(x => x.id === id)?.full_name.split(' ')[0]).join(', ')} ${field.length > 1 ? 'are' : 'is'} field staff`
+                          : '· optional for office work'}</span></p>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <label className="text-[11px] text-slate-500">Start{star}<input type="time" value={newTask.start_time} required={need}
+                          onChange={e => setNewTask(p => ({ ...p, start_time: e.target.value }))}
+                          className="mt-0.5 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" /></label>
+                        <label className="text-[11px] text-slate-500">End{star}<input type="time" value={newTask.end_time} required={need} min={newTask.start_time || undefined}
+                          onChange={e => setNewTask(p => ({ ...p, end_time: e.target.value }))}
+                          className="mt-0.5 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" /></label>
+                        <label className="text-[11px] text-slate-500 col-span-2">Site / location{need && !newTask.project_id ? star : null}
+                          <input value={newTask.site} maxLength={160} required={need && !newTask.project_id}
+                            placeholder={newTask.project_id ? 'Project chosen above (add a note if needed)' : 'e.g. Lawspet, near bus stand — or choose a project'}
+                            onChange={e => setNewTask(p => ({ ...p, site: e.target.value }))}
+                            className="mt-0.5 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" /></label>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[['Full day', '09:00', '18:00'], ['Morning', '09:00', '13:00'], ['Afternoon', '14:00', '18:00']].map(([l, a, b]) => (
+                          <button key={l} type="button" onClick={() => setNewTask(p => ({ ...p, start_time: a, end_time: b }))}
+                            className="text-[11px] px-2 py-0.5 rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-100">{l} {a}–{b}</button>))}
+                      </div>
+                    </div>
+                  )
+                })()}
               </div>
               <div className="flex gap-2 justify-end">
                 <button type="button" onClick={() => setShowCreate(false)}
@@ -770,7 +839,8 @@ Cancel: go back.`)) { done(); return }
               <p className="text-sm font-semibold text-violet-900">👥 Your team today · {format(new Date(today + 'T00:00:00'), 'EEE dd MMM')}</p>
               {mine.map(t => (
                 <div key={t.id} className="bg-white rounded-lg border border-violet-100 px-3 py-2">
-                  <p className="text-sm font-semibold text-slate-800">{t.title}{t.projects?.name ? <span className="font-normal text-slate-500"> · {t.projects.name}</span> : null}</p>
+                  <p className="text-sm font-semibold text-slate-800">{t.title}{t.projects?.name ? <span className="font-normal text-slate-500"> · {t.projects.customer_name ?? t.projects.name}</span> : t.site ? <span className="font-normal text-slate-500"> · 📍 {t.site}</span> : null}</p>
+                  {t.start_time && <p className="text-xs font-semibold text-violet-800">🕘 {timeRange(t.start_time, t.end_time)}</p>}
                   {t.assigner && <p className="text-[11px] text-slate-400 mb-1">Given by {t.assigner.full_name}</p>}
                   <TeamList team={teams.get(t.group_id!) ?? []} meId={profile?.id} />
                 </div>
@@ -792,12 +862,16 @@ Cancel: go back.`)) { done(); return }
             teamOf={t => { const g = (t as Task).group_id; return g ? (teams.get(g) ?? []).filter(m => m.task_id !== t.id).map(m => m.full_name ?? '—') : undefined }} />
         )}
 
+        {view === 'day' && isManager && (
+          <DayPlan tasks={tasks.filter(byWhose)} people={employees} />
+        )}
+
         {view === 'flow' && isManager && (
           <TaskFlow tasks={[...shownTasks, ...shownWork].filter(byWhose)} />
         )}
 
         {/* Task list */}
-        <div className={`space-y-3 ${view === 'board' || (view === 'flow' && isManager) ? 'hidden' : ''}`}>
+        <div className={`space-y-3 ${view === 'board' || ((view === 'flow' || view === 'day') && isManager) ? 'hidden' : ''}`}>
           {filteredWork.map(w => <QuotationWorkCard key={w.id} w={w} />)}
           {filteredTasks.length === 0 && filteredWork.length === 0 ? (
             <div className="bg-white rounded-xl border border-slate-100 p-10 text-center">

@@ -247,7 +247,7 @@ declare c job_costs;
 begin
   select * into c from job_costs where id = p_id for update;
   if not found then raise exception 'Cost line not found.'; end if;
-  if not (can_edit_margin() or (c.entered_by = auth.uid() and can_enter_job_cost(c.project_id))) then
+  if not (can_edit_margin() or (coalesce(c.entered_by = auth.uid(), false) and can_enter_job_cost(c.project_id))) then
     raise exception 'Only the person who entered it, or the CEO, can void a cost line.';
   end if;
   if c.voided_at is not null then raise exception 'It is already voided.'; end if;

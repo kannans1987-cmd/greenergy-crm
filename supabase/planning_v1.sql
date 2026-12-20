@@ -241,7 +241,7 @@ declare k lps_constraints;
 begin
   select * into k from lps_constraints where id = p_id for update;
   if not found then raise exception 'Constraint not found.'; end if;
-  if not (k.owner_id = auth.uid() or k.created_by = auth.uid() or can_plan_project(k.project_id)) then raise exception 'The owner, the person who raised it or a planner clears it.'; end if;
+  if not (coalesce(k.owner_id = auth.uid(), false) or coalesce(k.created_by = auth.uid(), false) or can_plan_project(k.project_id)) then raise exception 'The owner, the person who raised it or a planner clears it.'; end if;
   if k.status = 'cleared' then raise exception 'It is already cleared.'; end if;
   if coalesce(length(btrim(p_note)), 0) < 3 then raise exception 'Say how it was cleared.'; end if;
   update lps_constraints set status = 'cleared', cleared_at = now(), cleared_by_name = my_name(), clear_note = left(btrim(p_note), 200) where id = p_id;
@@ -328,7 +328,7 @@ declare k lps_commitments; today date := (now() at time zone 'Asia/Kolkata')::da
 begin
   select * into k from lps_commitments where id = p_id for update;
   if not found then raise exception 'Promise not found.'; end if;
-  if not (k.owner_id = auth.uid() or auth.uid() = any (k.crew) or can_plan()) then raise exception 'The person who promised it, the crew or a planner closes it.'; end if;
+  if not (coalesce(k.owner_id = auth.uid(), false) or coalesce(auth.uid() = any (k.crew), false) or can_plan()) then raise exception 'The person who promised it, the crew or a planner closes it.'; end if;
   if k.week_start < week_monday(today) - 7 then raise exception 'That week is closed (promises are closed by the end of the next week).'; end if;
   if not p_done and k.day > today then raise exception 'A promise can be marked not done on or after its day.'; end if;
   if not p_done and p_reason is null then raise exception 'Choose why it was not done.'; end if;

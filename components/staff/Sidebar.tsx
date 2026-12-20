@@ -44,6 +44,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Job Cards',        href: '/staff/job-cards',      icon: FileText },
   { label: 'Service & AMC',    href: '/staff/service',        icon: Wrench },
   { label: 'Weekly planning',  href: '/staff/planning',       icon: CalendarCheck },
+  { label: 'Quality',          href: '/staff/quality',        icon: ShieldCheck },
   { label: 'Leave',            href: '/staff/leave',          icon: Calendar },
   // CEO and admin manager
   { label: 'Control room',     href: '/staff/control',        icon: Gauge,        managerOnly: true },

@@ -9,8 +9,8 @@ import { appliedAt, shortNotice } from '@/lib/leave-notice'
 import { format } from 'date-fns'
 import { dprNeeded, dprReviewer, istToday, addDays } from '@/lib/dpr'
 import {
-  CheckSquare, MapPin, FileText, Clock,
-  TrendingUp, AlertCircle, Calendar
+  MapPin, Clock, TrendingUp, AlertCircle, Calendar, Sunrise, Sun, Moon, Camera,
+  ListTodo, HardHat, Fingerprint, Palmtree, Timer, Gauge, Users, ArrowRight, PartyPopper, Zap,
 } from 'lucide-react'
 
 interface Task {
@@ -63,17 +63,18 @@ function StatCard({ icon: Icon, label, value, color, href }: {
   icon: React.ElementType; label: string; value: string | number; color: string; href?: string
 }) {
   const content = (
-    <div className={`bg-white rounded-xl border border-slate-100 p-5 shadow-sm hover:shadow-md transition group`}>
-      <div className="flex items-center justify-between mb-3">
-        <div className={`w-10 h-10 rounded-lg ${color} flex items-center justify-center`}>
-          <Icon size={18} className="text-white" />
+    <div className="relative overflow-hidden bg-white rounded-2xl border border-slate-100 p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 group h-full">
+      <div className={`pointer-events-none absolute -top-8 -right-8 w-24 h-24 rounded-full bg-gradient-to-br ${color} opacity-[0.12] group-hover:opacity-20 transition`} />
+      <div className="relative flex items-center justify-between mb-3">
+        <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${color} flex items-center justify-center shadow-lg shadow-slate-900/10`}>
+          <Icon size={19} className="text-white" strokeWidth={2.2} />
         </div>
         {href && (
-          <span className="text-xs text-slate-400 group-hover:text-green-600 transition">View →</span>
+          <ArrowRight size={15} className="text-slate-300 group-hover:text-emerald-600 group-hover:translate-x-0.5 transition" />
         )}
       </div>
-      <p className="text-2xl font-bold text-slate-900">{value}</p>
-      <p className="text-xs text-slate-500 mt-0.5">{label}</p>
+      <p className="relative staff-title text-2xl font-extrabold text-slate-900 tabular-nums">{value}</p>
+      <p className="relative text-xs font-medium text-slate-500 mt-0.5">{label}</p>
     </div>
   )
   return href ? <Link href={href}>{content}</Link> : content
@@ -255,10 +256,14 @@ export default function EmployeeDashboard() {
   const pendingTasks  = tasks.filter(t => t.status === 'pending').length
   const inProgressTasks = tasks.filter(t => t.status === 'in_progress').length
 
+  const hour = new Date().getHours()
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+  const GreetIcon = hour < 12 ? Sunrise : hour < 17 ? Sun : Moon
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-screen">
-        <div className="w-8 h-8 border-2 border-green-500 border-t-transparent rounded-full animate-spin" />
+        <div className="flex flex-col items-center gap-3"><div className="w-10 h-10 rounded-full border-[3px] border-emerald-200 border-t-emerald-500 animate-spin" /><p className="text-xs text-slate-400">Getting your day ready…</p></div>
       </div>
     )
   }
@@ -266,23 +271,47 @@ export default function EmployeeDashboard() {
   return (
     <div className="flex flex-col min-h-screen bg-slate-50">
       <Header
-        title={`Good ${new Date().getHours() < 12 ? 'Morning' : new Date().getHours() < 17 ? 'Afternoon' : 'Evening'}, ${profile?.full_name?.split(' ')[0] ?? 'there'}! 👋`}
+        title="Dashboard"
         subtitle={format(new Date(), 'EEEE, dd MMMM yyyy')}
       />
 
       <div className="flex-1 p-4 sm:p-6 space-y-6 max-w-6xl mx-auto w-full">
 
         {/* Welcome, with my photo */}
-        <div className="bg-gradient-to-r from-green-700 to-green-500 rounded-2xl p-5 flex items-center gap-4 text-white shadow-sm">
-          <Link href="/staff/profile" title={profile?.avatar_url ? 'My profile' : 'Add your photo'} className="shrink-0">
-            <Avatar name={profile?.full_name} url={profile?.avatar_url} size={72} square className="border-4 border-white/80 shadow-md" />
-          </Link>
-          <div className="min-w-0">
-            <p className="text-lg font-bold truncate">{profile?.full_name}</p>
-            <p className="text-sm text-white/80 truncate">{isSuper ? 'Super Admin' : isCeo ? 'CEO' : (profile?.designation || 'Greenergy team') + (profile?.intern ? ' · Intern' : '')}</p>
-            {!profile?.avatar_url && (
-              <Link href="/staff/profile" className="inline-block mt-2 text-xs font-semibold bg-white/20 hover:bg-white/30 rounded-full px-3 py-1">📷 Add your photo</Link>
-            )}
+        <div className="relative overflow-hidden rounded-3xl p-5 sm:p-6 text-white shadow-xl shadow-emerald-900/15 bg-gradient-to-br from-emerald-600 via-teal-600 to-sky-700">
+          {/* sun and light */}
+          <div className="pointer-events-none absolute -top-16 -right-10 w-56 h-56 rounded-full bg-gradient-to-br from-amber-200 to-yellow-400 opacity-30 blur-2xl" />
+          <svg className="pointer-events-none absolute -top-10 right-4 sm:right-10 w-44 h-44 text-amber-200/40 animate-spinSlow" viewBox="0 0 100 100" aria-hidden="true">
+            {Array.from({ length: 12 }).map((_, i) => <line key={i} x1="50" y1="6" x2="50" y2="20" stroke="currentColor" strokeWidth="3" strokeLinecap="round" transform={`rotate(${i * 30} 50 50)`} />)}
+            <circle cx="50" cy="50" r="18" fill="currentColor" />
+          </svg>
+          <div className="pointer-events-none absolute -bottom-20 -left-10 w-64 h-64 rounded-full bg-white/10 blur-2xl" />
+          <div className="pointer-events-none absolute inset-0 opacity-[0.07]" style={{ backgroundImage: 'linear-gradient(115deg, transparent 0 46%, #fff 46% 48%, transparent 48% 100%)', backgroundSize: '28px 28px' }} />
+
+          <div className="relative flex items-center gap-4">
+            <Link href="/staff/profile" title={profile?.avatar_url ? 'My profile' : 'Add your photo'} className="shrink-0">
+              <Avatar name={profile?.full_name} url={profile?.avatar_url} size={76} square className="border-4 border-white/80 shadow-xl" />
+            </Link>
+            <div className="min-w-0">
+              <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-50/90 bg-white/15 rounded-full px-2.5 py-0.5">
+                <GreetIcon size={12} /> {greeting}, {profile?.full_name?.split(' ')[0] ?? 'there'} 👋
+              </p>
+              <p className="staff-title text-xl sm:text-2xl font-extrabold truncate mt-1">{profile?.full_name}</p>
+              <p className="text-sm text-white/85 truncate">{isSuper ? 'Super Admin' : isCeo ? 'CEO' : (profile?.designation || 'Greenergy team') + (profile?.intern ? ' · Intern' : '')}</p>
+              <div className="flex flex-wrap items-center gap-2 mt-2.5">
+                {!isCeo && (
+                  <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold rounded-full px-2.5 py-1 ${isClockedIn ? 'bg-white text-emerald-700' : 'bg-amber-300 text-amber-950'}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${isClockedIn ? 'bg-emerald-500 animate-pulse' : 'bg-amber-700'}`} />
+                    {isClockedIn ? 'Clocked in' : attendance?.clock_out_time ? 'Day done' : 'Not clocked in'}
+                  </span>)}
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold rounded-full px-2.5 py-1 bg-white/15">
+                  <ListTodo size={12} /> {pendingTasks + inProgressTasks} open task{pendingTasks + inProgressTasks === 1 ? '' : 's'}
+                </span>
+                {!profile?.avatar_url && (
+                  <Link href="/staff/profile" className="inline-flex items-center gap-1.5 text-[11px] font-semibold bg-white/20 hover:bg-white/30 rounded-full px-2.5 py-1"><Camera size={12} /> Add your photo</Link>
+                )}
+              </div>
+            </div>
           </div>
         </div>
 
@@ -348,7 +377,7 @@ export default function EmployeeDashboard() {
         {!isCeo && (
         <div className={`rounded-xl p-4 flex items-center justify-between ${isClockedIn ? 'bg-green-50 border border-green-200' : 'bg-amber-50 border border-amber-200'}`}>
           <div className="flex items-center gap-3">
-            <MapPin size={20} className={isClockedIn ? 'text-green-600' : 'text-amber-600'} />
+            <span className={`grid place-items-center w-10 h-10 rounded-xl text-white shadow-md bg-gradient-to-br ${isClockedIn ? 'from-emerald-400 to-teal-600 shadow-emerald-500/30' : 'from-amber-400 to-orange-500 shadow-amber-500/30'}`}><MapPin size={18} /></span>
             <div>
               <p className={`text-sm font-semibold ${isClockedIn ? 'text-green-800' : 'text-amber-800'}`}>
                 {isClockedIn
@@ -373,10 +402,10 @@ export default function EmployeeDashboard() {
 
         {/* Stat cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard icon={AlertCircle}  label="Pending Tasks"   value={pendingTasks}     color="bg-amber-500"   href="/staff/tasks" />
-          <StatCard icon={TrendingUp}   label="In Progress"     value={inProgressTasks}  color="bg-blue-500"    href="/staff/tasks" />
-          <StatCard icon={Clock}        label="Hours This Month" value={`${monthHours}h`} color="bg-green-600"  />
-          <StatCard icon={FileText}     label="Active Job Cards" value={jobCards.length}  color="bg-slate-700"  href="/staff/job-cards" />
+          <StatCard icon={AlertCircle}  label="Pending Tasks"   value={pendingTasks}     color="from-amber-400 to-orange-500" href="/staff/tasks" />
+          <StatCard icon={TrendingUp}   label="In Progress"     value={inProgressTasks}  color="from-sky-400 to-blue-600" href="/staff/tasks" />
+          <StatCard icon={Clock}        label="Hours This Month" value={`${monthHours}h`} color="from-emerald-400 to-teal-600" />
+          <StatCard icon={HardHat}      label="Active Job Cards" value={jobCards.length}  color="from-violet-400 to-purple-600" href="/staff/job-cards" />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -384,14 +413,14 @@ export default function EmployeeDashboard() {
           <div className="bg-white rounded-xl border border-slate-100 shadow-sm">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
               <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2">
-                <CheckSquare size={16} className="text-green-600" /> My Active Tasks
+                <span className="grid place-items-center w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-md shadow-sky-500/30"><ListTodo size={15} /></span> My Active Tasks
               </h3>
               <Link href="/staff/tasks" className="text-xs text-green-600 hover:text-green-700">View all →</Link>
             </div>
             <div className="divide-y divide-slate-50">
               {tasks.length === 0 ? (
                 <div className="p-6 text-center text-slate-400 text-sm">
-                  🎉 No pending tasks! You&apos;re all caught up.
+                  <PartyPopper size={26} className="mx-auto mb-2 text-amber-400" />No pending tasks! You&apos;re all caught up.
                 </div>
               ) : tasks.map(task => (
                 <div key={task.id} className="px-5 py-3.5 hover:bg-slate-50 transition">
@@ -421,7 +450,7 @@ export default function EmployeeDashboard() {
           <div className="bg-white rounded-xl border border-slate-100 shadow-sm">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
               <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2">
-                <FileText size={16} className="text-green-600" /> Active Job Cards
+                <span className="grid place-items-center w-8 h-8 rounded-lg bg-gradient-to-br from-orange-400 to-red-500 text-white shadow-md shadow-orange-500/30"><HardHat size={15} /></span> Active Job Cards
               </h3>
               <Link href="/staff/job-cards" className="text-xs text-green-600 hover:text-green-700">View all →</Link>
             </div>
@@ -447,30 +476,34 @@ export default function EmployeeDashboard() {
 
         {/* Quick Actions */}
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-5">
-          <h3 className="font-semibold text-slate-900 text-sm mb-4">Quick Actions</h3>
+          <h3 className="font-semibold text-slate-900 text-sm mb-4 flex items-center gap-2"><span className="grid place-items-center w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md shadow-amber-500/30"><Zap size={15} /></span> Quick Actions</h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
               isCeo
-                ? { label: 'Team Attendance', href: '/staff/attendance', icon: '📍', color: 'bg-green-50 text-green-700 border-green-100' }
-                : { label: 'Clock In / Out', href: '/staff/attendance', icon: '📍', color: 'bg-green-50 text-green-700 border-green-100' },
-              ...(isMgr ? [{ label: 'Control room', href: '/staff/control', icon: '🚦', color: 'bg-red-50 text-red-700 border-red-100' },
-                { label: 'Sales insights', href: '/staff/insights', icon: '📈', color: 'bg-violet-50 text-violet-700 border-violet-100' }] : []),
-              { label: 'View Tasks',     href: '/staff/tasks',       icon: '✓',  color: 'bg-blue-50 text-blue-700 border-blue-100' },
-              { label: 'Job Cards',      href: '/staff/job-cards',   icon: '📋', color: 'bg-slate-50 text-slate-700 border-slate-200' },
+                ? { label: 'Team Attendance', href: '/staff/attendance', icon: Users, color: 'from-teal-400 to-cyan-600' }
+                : { label: 'Clock In / Out', href: '/staff/attendance', icon: Fingerprint, color: 'from-emerald-400 to-teal-600' },
+              ...(isMgr ? [{ label: 'Control room', href: '/staff/control', icon: Gauge, color: 'from-rose-400 to-pink-600' },
+                { label: 'Sales insights', href: '/staff/insights', icon: TrendingUp, color: 'from-green-400 to-emerald-600' }] : []),
+              { label: 'View Tasks',     href: '/staff/tasks',       icon: ListTodo, color: 'from-sky-400 to-blue-600' },
+              { label: 'Job Cards',      href: '/staff/job-cards',   icon: HardHat, color: 'from-orange-400 to-red-500' },
               ...(isCeo
-                ? [{ label: 'Leave approvals', href: '/staff/leave', icon: '📅', color: 'bg-amber-50 text-amber-700 border-amber-100' }]
-                : [{ label: 'Apply Leave',    href: '/staff/leave',       icon: '📅', color: 'bg-amber-50 text-amber-700 border-amber-100' },
-                   { label: 'Permission (hours)', href: '/staff/leave?apply=permission', icon: '⏱️', color: 'bg-violet-50 text-violet-700 border-violet-100' }]),
-            ].map(action => (
+                ? [{ label: 'Leave approvals', href: '/staff/leave', icon: Palmtree, color: 'from-pink-400 to-rose-500' }]
+                : [{ label: 'Apply Leave',    href: '/staff/leave',       icon: Palmtree, color: 'from-pink-400 to-rose-500' },
+                   { label: 'Permission (hours)', href: '/staff/leave?apply=permission', icon: Timer, color: 'from-violet-400 to-purple-600' }]),
+            ].map(action => {
+              const AIcon = action.icon
+              return (
               <Link
                 key={action.href}
                 href={action.href}
-                className={`flex flex-col items-center justify-center gap-2 p-4 rounded-xl border ${action.color} hover:shadow-sm transition text-center`}
+                className="group flex flex-col items-center justify-center gap-2.5 p-4 rounded-2xl border border-slate-100 bg-gradient-to-b from-white to-slate-50/80 hover:shadow-md hover:-translate-y-0.5 hover:border-slate-200 transition-all duration-200 text-center"
               >
-                <span className="text-2xl">{action.icon}</span>
-                <span className="text-xs font-semibold">{action.label}</span>
+                <span className={`grid place-items-center w-12 h-12 rounded-2xl bg-gradient-to-br ${action.color} text-white shadow-lg shadow-slate-900/10 group-hover:scale-110 group-hover:rotate-3 transition-transform duration-200`}>
+                  <AIcon size={21} strokeWidth={2.2} />
+                </span>
+                <span className="text-xs font-semibold text-slate-700">{action.label}</span>
               </Link>
-            ))}
+            )})}
           </div>
         </div>
 

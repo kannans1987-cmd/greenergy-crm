@@ -1,8 +1,8 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
 
 * {
   box-sizing: border-box;
@@ -13,11 +13,15 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+::selection { background: #a7f3d0; color: #064e3b; }
+
 /* Scrollbar */
-::-webkit-scrollbar        { width: 6px; height: 6px; }
-::-webkit-scrollbar-track  { background: #f1f5f9; }
-::-webkit-scrollbar-thumb  { background: #cbd5e1; border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+::-webkit-scrollbar        { width: 8px; height: 8px; }
+::-webkit-scrollbar-track  { background: transparent; }
+::-webkit-scrollbar-thumb  { background: #cbd5e1; border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; background-clip: padding-box; border: 2px solid transparent; }
+.staff-nav-scroll::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.12); background-clip: padding-box; }
+.staff-nav-scroll { scrollbar-color: rgb(255 255 255 / 0.15) transparent; scrollbar-width: thin; }
 
 /* Leaflet map override */
 .leaflet-container { z-index: 0; }
@@ -39,3 +43,74 @@ body {
 .badge-high       { @apply bg-red-100 text-red-700; }
 .badge-medium     { @apply bg-amber-100 text-amber-700; }
 .badge-low        { @apply bg-green-100 text-green-700; }
+
+/* ─────────────────────────────────────────────────────────────
+   Staff portal theme (app/staff/layout.tsx adds .staff-shell).
+   Lifts every page at once without touching each one.
+   :where() keeps these at zero specificity, so a page's own
+   Tailwind classes still win wherever they say something else.
+   ───────────────────────────────────────────────────────────── */
+
+/* A calm, sunny backdrop: soft emerald, sky and amber light */
+.staff-shell {
+  background-color: #f6f8fb;
+  background-image:
+    radial-gradient(1200px 600px at 100% -10%, rgb(16 185 129 / 0.10), transparent 60%),
+    radial-gradient(900px 500px at -10% 10%, rgb(14 165 233 / 0.08), transparent 60%),
+    radial-gradient(800px 500px at 60% 110%, rgb(251 191 36 / 0.08), transparent 60%);
+  background-attachment: fixed;
+}
+/* Pages paint their own slate-50 wrapper: let the backdrop show through */
+:where(.staff-shell) :where(.min-h-screen.bg-slate-50, .min-h-screen.bg-gray-50) { background-color: transparent; }
+
+/* Room for the mobile tab bar (only where it shows) */
+@media (max-width: 1023px) { .staff-shell:has(.staff-tabbar) > main { padding-bottom: 5.5rem; } }
+
+/* Each page eases in */
+.staff-shell > main > * { animation: fadeIn 0.35s ease both; }
+
+/* Headings in a friendlier display face */
+:where(.staff-shell) :where(h1, h2, .staff-title) { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; letter-spacing: -0.01em; }
+
+/* Cards: rounder light border, a soft lift on clickable ones */
+:where(.staff-shell) :where(.bg-white.rounded-xl, .bg-white.rounded-2xl) { border-color: rgb(226 232 240 / 0.75); }
+:where(.staff-shell) :where(a.bg-white.rounded-xl, a.bg-white.rounded-2xl, a > .bg-white.rounded-xl) {
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+:where(.staff-shell) :where(a.bg-white.rounded-xl:hover, a.bg-white.rounded-2xl:hover, a:hover > .bg-white.rounded-xl) {
+  transform: translateY(-2px);
+}
+
+/* Primary (green) buttons: a sunlit emerald-to-teal gradient with a soft glow */
+.staff-shell :is(button, a).bg-green-600:not(:disabled) {
+  background-image: linear-gradient(135deg, #22c55e 0%, #059669 55%, #0d9488 100%);
+  box-shadow: 0 6px 16px -8px rgb(5 150 105 / 0.65);
+}
+.staff-shell :is(button, a).bg-green-600:not(:disabled):hover {
+  background-image: linear-gradient(135deg, #16a34a 0%, #047857 55%, #0f766e 100%);
+  box-shadow: 0 8px 20px -8px rgb(5 150 105 / 0.75);
+}
+.staff-shell :is(button, a).bg-green-600:not(:disabled):active { transform: translateY(1px); }
+
+/* Tables: a gentle tinted header row */
+:where(.staff-shell) :where(table thead tr) { background-color: rgb(248 250 252 / 0.9); }
+:where(.staff-shell) :where(table tbody tr) { transition: background-color .15s ease; }
+
+/* Form fields: rounded, with an emerald focus glow (pages that set their own ring keep it) */
+:where(.staff-shell) :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), select, textarea) {
+  transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+:where(.staff-shell) :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), select, textarea):focus {
+  outline: none;
+  border-color: #34d399;
+  box-shadow: 0 0 0 3px rgb(52 211 153 / 0.25);
+}
+:where(.staff-shell) :where(input[type=checkbox], input[type=radio]) { accent-color: #059669; }
+
+/* Keyboard users always see where they are */
+.staff-shell :is(a, button):focus-visible { outline: 2px solid #10b981; outline-offset: 2px; border-radius: 0.6rem; }
+
+/* Respect "reduce motion" */
+@media (prefers-reduced-motion: reduce) {
+  .staff-shell *, .staff-shell *::before, .staff-shell *::after { animation: none !important; transition: none !important; }
+}

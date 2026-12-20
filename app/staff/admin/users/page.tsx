@@ -37,12 +37,13 @@ const ageOf = (dob?: string) => {
   return t.getFullYear() - y - ((t.getMonth() + 1 < m || (t.getMonth() + 1 === m && t.getDate() < d)) ? 1 : 0)
 }
 const ROLE_LABEL: Record<string, string> = {
-  employee: 'Staff (sales / field)', intern: 'Intern (under 18 / trainee)', bdm: 'Business Development Manager (BDM)', project_mgr: 'Project Manager', jr_admin: 'Jr Admin Manager', sr_admin: 'Sr Admin Manager',
+  employee: 'Staff (sales / field)', office_assistant: 'Office Assistant', intern: 'Intern (under 18 / trainee)', bdm: 'Business Development Manager (BDM)', project_mgr: 'Project Manager', jr_admin: 'Jr Admin Manager', sr_admin: 'Sr Admin Manager',
   task_manager: 'Admin manager (full access)', super_admin: 'Super Admin (all CEO powers)', admin: 'CEO (admin)',
 }
 // What each role means, shown before the change is confirmed
 const ROLE_MEANS: Record<string, string> = {
   employee: 'Works on the tasks, quotations and jobs given to them.',
+  office_assistant: 'Staff with the designation Office Assistant: works on the tasks given to them, sends the Daily Report and fills the Office Assistant role checklist (filing, memos, dispatch register, attendance, job cards, vouchers, receipts, welfare documents), reviewed by the Sr Admin.',
   intern: 'An intern works on the tasks and jobs given to them, like staff, but cannot give work to others and gets no supplier-price, quotation or invoice access. Anyone under 18 becomes an intern automatically when their date of birth is saved. Change the role when they are taken on as staff.',
   project_mgr: 'Allocates work (tasks, site visits, service jobs) to anyone except a Sr Admin Manager: technicians and site crew, Jr Admin Managers, office assistants and other staff, and keeps work for themselves. Sees and runs every project from enquiry to closing, all quotations (not supplier cost or margin) and team attendance (view only).',
   bdm: 'Runs sales: sees every lead and quotation (not supplier cost or margin), logs enquiries, marks leads hot / cold, and allocates site visits, quotation work, follow-ups and tasks to the sales team (designation such as Sales Executive, BDE, Marketing or Telecaller), to anyone you tick "BDM\'s team" in the Gives work to column, and to themselves. Opens Sales insights and team attendance (view only). Changes to a quotation go to you for approval. Does not approve leave.',
@@ -58,7 +59,8 @@ const roleKey = (e: { role: string; allocation_level?: string | null; super_admi
     : e.role === 'employee' && e.allocation_level === 'senior' ? 'sr_admin' : e.role === 'employee' && e.allocation_level === 'junior' ? 'jr_admin'
     : e.role === 'employee' && e.allocation_level === 'project' ? 'project_mgr'
     : e.role === 'employee' && e.allocation_level === 'bdm' ? 'bdm'
-    : e.role === 'admin' && e.super_admin ? 'super_admin' : e.role
+    : e.role === 'admin' && e.super_admin ? 'super_admin'
+    : e.role === 'employee' && /^office\s*assistant$/i.test((e as { designation?: string | null }).designation ?? '') ? 'office_assistant' : e.role
 
 export default function UserManagementPage() {
   const supabase = createClient()
@@ -254,9 +256,9 @@ export default function UserManagementPage() {
       const lv = role === 'sr_admin' ? 'senior' as const : role === 'jr_admin' ? 'junior' as const : role === 'project_mgr' ? 'project' as const : role === 'bdm' ? 'bdm' as const : null
       const title = lv === 'senior' ? 'Sr Admin Manager' : lv === 'junior' ? 'Jr Admin Manager' : lv === 'project' ? 'Project Manager' : lv === 'bdm' ? 'Business Development Manager' : null
       setEmployees(prev => prev.map(e => e.id === emp.id ? {
-        ...e, role: lv || role === 'intern' ? 'employee' : role === 'super_admin' ? 'admin' : role, allocation_level: lv, super_admin: role === 'super_admin', intern: role === 'intern',
+        ...e, role: lv || role === 'intern' || role === 'office_assistant' ? 'employee' : role === 'super_admin' ? 'admin' : role, allocation_level: lv, super_admin: role === 'super_admin', intern: role === 'intern',
         ...(role === 'intern' ? { price_access: null, quotation_access: false, quotation_view: false, invoice_access: false } : {}),
-        designation: title ?? (['Sr Admin Manager', 'Jr Admin Manager', 'Business Development Manager'].includes(e.designation ?? '') ? (role === 'task_manager' ? 'Admin Manager' : null) : e.designation),
+        designation: role === 'office_assistant' ? 'Office Assistant' : title ?? (['Sr Admin Manager', 'Jr Admin Manager', 'Business Development Manager'].includes(e.designation ?? '') ? (role === 'task_manager' ? 'Admin Manager' : null) : e.designation),
       } : e))
       showToast(`✅ ${emp.full_name} is now ${ROLE_LABEL[role]}`)
     } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
@@ -520,6 +522,7 @@ ${a.link}`
                             aria-label={`Role of ${emp.full_name}`}
                             className="text-xs bg-transparent text-slate-700 border border-slate-200 rounded px-1 py-0.5 focus:outline-none cursor-pointer disabled:cursor-default disabled:border-transparent">
                             <option value="employee">Staff (sales / field)</option>
+                            <option value="office_assistant">Office Assistant</option>
                             <option value="intern">Intern (under 18 / trainee)</option>
                             <option value="bdm">Business Development Manager (BDM)</option>
                             <option value="project_mgr">Project Manager</option>

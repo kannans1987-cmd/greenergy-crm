@@ -63,6 +63,15 @@ export async function POST(req: NextRequest) {
         await audit('staff_role_changed', `${target.full_name} enrolled as an intern.`)
         return NextResponse.json({ ok: true, role: 'employee', allocation_level: null, intern: true })
       }
+      // Office Assistant: staff with that designation (role checklist and daily report follow it: role_work_v1.sql, dpr_v1.sql)
+      if (role === 'office_assistant') {
+        if (target.role === 'admin') return NextResponse.json({ error: 'The CEO cannot be an office assistant.' }, { status: 400 })
+        const { error } = await admin.from('profiles').update({ role: 'employee', designation: 'Office Assistant',
+          ...('allocation_level' in target ? { allocation_level: null } : {}), ...('intern' in target ? { intern: false } : {}), ...('super_admin' in target ? { super_admin: false } : {}) }).eq('id', user_id)
+        if (error) throw new Error(error.message)
+        await audit('staff_role_changed', `${target.full_name} set as Office Assistant (was ${target.designation ?? target.role}).`)
+        return NextResponse.json({ ok: true, role: 'employee', allocation_level: null, designation: 'Office Assistant' })
+      }
       if (!lvl && !ROLES.includes(role)) return NextResponse.json({ error: 'Unknown role.' }, { status: 400 })
       const before = target.role === 'employee' && target.allocation_level ? (LEVEL_NAME[target.allocation_level] ?? target.allocation_level)
         : target.role === 'admin' && target.super_admin ? 'Super Admin' : target.role

@@ -7,8 +7,7 @@ import {
   LayoutDashboard, CheckSquare, MapPin, Briefcase,
   FileText, Calendar, Users, BarChart3, Settings,
   LogOut, ChevronLeft, ChevronRight, Bell,
-  ClipboardList, UserCheck, Gauge, TrendingUp, IndianRupee, Wrench, Gift, SlidersHorizontal, ShieldCheck, MessageCircle, Receipt, NotebookPen, ClipboardCheck, LineChart
-} from 'lucide-react'
+  ClipboardList, UserCheck, Gauge, TrendingUp, IndianRupee, Wrench, Gift, SlidersHorizontal, ShieldCheck, MessageCircle, Receipt, NotebookPen, ClipboardCheck, LineChart, Calculator } from 'lucide-react'
 import Image from 'next/image'
 import { createClient } from '@/lib/supabase/client'
 import Avatar from '@/components/staff/Avatar'
@@ -31,6 +30,7 @@ interface NavItem {
   invoiceToo?: boolean     // also staff the CEO gave invoice access (invoice_access_v1.sql)
   dpr?: boolean            // staff who write daily reports, and their reviewers (dpr_v1.sql)
   roleWork?: boolean       // key-role checklists, their reviewers and the CEO (role_work_v1.sql)
+  marginViewers?: boolean  // the CEO, or staff with "prices and margin" access (jobcost_v1.sql)
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -50,6 +50,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Sales insights',   href: '/staff/insights',       icon: TrendingUp,   managerOnly: true, bdmToo: true },
   { label: 'Pipeline review',  href: '/staff/pipeline',       icon: LineChart,    managerOnly: true, bdmToo: true },
   { label: 'Money & subsidy',  href: '/staff/money',          icon: IndianRupee,  managerOnly: true },
+  { label: 'Job costing',      href: '/staff/costing',        icon: Calculator,   marginViewers: true },
   { label: 'Invoices & GST',   href: '/staff/invoices',       icon: Receipt,      managerOnly: true, invoiceToo: true },
   { label: 'Referrals & groups', href: '/staff/growth',       icon: Gift,         managerOnly: true },
   // Manager/Admin extras
@@ -104,6 +105,7 @@ export default function Sidebar() {
     if (item.chatViewers && role === 'employee' && profile?.allocation_level !== 'senior') return false
     if (item.managerOnly && role === 'employee' && !(item.bdmToo && profile?.allocation_level === 'bdm') && !(item.invoiceToo && profile?.invoice_access)) return false
     if (item.priceEditors && role !== 'admin' && !profile?.price_access) return false
+    if (item.marginViewers && role !== 'admin' && profile?.price_access !== 'prices_and_margin') return false
     return true
   })
 

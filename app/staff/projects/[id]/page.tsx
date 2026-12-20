@@ -8,6 +8,7 @@ import OngoingJobCardForm from '@/components/staff/OngoingJobCardForm'
 import DeleteProjectButton from '@/components/staff/DeleteProjectButton'
 import CommissioningChecklist from '@/components/staff/CommissioningChecklist'
 import ProjectInvoiceCard from '@/components/staff/ProjectInvoiceCard'
+import JobCosting from '@/components/staff/JobCosting'
 import { referralLink, daysBetween } from '@/lib/growth'
 import { STAGE_STATUS_LABELS, milestoneProgress, inr, todayIso, isManager, REGION_LABELS, whatsappLink, type Role } from '@/lib/workflow'
 
@@ -267,6 +268,9 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
 
         {p.job_number && <CommissioningChecklist projectId={p.id} canWork={canTrack || teamIds.includes(me.id)} isCeo={ceo} isMgr={isManager(me.role)}
           customerName={p.customer_name} customerMobile={p.customer_mobile} reportToken={p.report_token ?? null} referralCode={p.referral_code ?? null} />}
+
+        {/* Job costing + earned value (jobcost_v1.sql); hides itself for people without access */}
+        {p.status !== 'cancelled' && <JobCosting projectId={p.id} isCeo={ceo} />}
 
         {(isManager(me.role) || me.invoice_access) && p.status !== 'cancelled' && <ProjectInvoiceCard projectId={p.id} ready={commissioned || savedStatus === 'completed'}
           customerName={p.customer_name} siteAddress={p.site_address} projectType={p.project_type} orderValue={p.order_value} region={p.region}

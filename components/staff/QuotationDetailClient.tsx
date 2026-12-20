@@ -18,6 +18,8 @@ import CostingTable, { type Costing } from '@/components/staff/CostingTable'
 import HotColdPicker from '@/components/staff/HotColdPicker'
 import QuotationChangeRequests, { type ChangeRequest } from '@/components/staff/QuotationChangeRequests'
 import OrderCredit from '@/components/staff/OrderCredit'
+import Qualification from '@/components/staff/Qualification'
+import { GRADE, type Grade } from '@/lib/qualification'
 import PriceInput from '@/components/staff/PriceInput'
 import PanelInverterPicker, { type PickerValue } from '@/components/staff/PanelInverterPicker'
 import type { PriceMode } from '@/lib/workflow'
@@ -46,6 +48,7 @@ interface Q {
   total_cost_before_subsidy: number | null; net_cost_after_subsidy: number | null
   lead_temperature: string | null; next_follow_up_date: string | null; follow_up_count: number
   lead_temperature_note?: string | null; lead_temperature_at?: string | null
+  qual_grade?: Grade | null; qual_score?: number | null; qual_framework?: string | null
   valid_until: string | null; admin_remarks: string | null; rejection_reason: string | null; more_info_request: string | null; lost_reason: string | null
   approved_by_name: string | null; approved_at: string | null; sent_to_customer_at: string | null
   accepted_by_name: string | null; accepted_via: string | null; accepted_note: string | null; customer_response_at: string | null
@@ -329,6 +332,11 @@ Reason (e.g. duplicate, test, wrong customer):`)
               {q.lead_temperature === 'hot' ? '🔥 HOT' : '❄ COLD'}
             </span>
           )}
+          {q.qual_grade && (
+            <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${GRADE[q.qual_grade].chip}`} title={`${(q.qual_framework ?? '').toUpperCase()} score ${q.qual_score ?? '–'}/100 — ${GRADE[q.qual_grade].tip}`}>
+              Grade {q.qual_grade}
+            </span>
+          )}
           {q.job_number && q.project_id && (
             <Link href={`/staff/projects/${q.project_id}`} className={`${BTN} ml-auto bg-emerald-600 text-white hover:bg-emerald-700`}>
               <Zap size={13} /> Job card {q.job_number}
@@ -462,6 +470,9 @@ Reason (e.g. duplicate, test, wrong customer):`)
         <QuotationChangeRequests quotationId={q.id} current={q as unknown as Record<string, unknown>} requests={q.change_requests ?? []}
           meId={me.id} isCeo={me.role === 'admin'} notify={show} onDone={load}
           canRequest={!!me.quotation_view && !can.edit && !isManager(me.role) && !me.quotation_access && q.status !== 'project_created'} />
+
+        {/* BANT / MEDDIC lead qualification (qualification_v1.sql) */}
+        <Qualification quotationId={q.id} status={q.status} />
 
         {/* Who won the order and everyone who worked on it (order_credit_v1.sql) */}
         {(q.project_id || ['customer_accepted', 'advance_pending', 'sent_to_customer'].includes(q.status)) && (

@@ -14,6 +14,8 @@ create or replace function pg_temp.act(u text) returns void language sql as $$
   select set_config('request.jwt.claim.sub', u, true), set_config('request.jwt.claim.role', 'authenticated', true);
 $$;
 grant execute on all functions in schema pg_temp to authenticated, anon;
+-- The BANT / MEDDIC gate (qualification_v1.sql) is tested in qualification_v1_test.sql
+update business_settings set data = data || '{"gate": false}'::jsonb where key = 'qualification';
 
 insert into auth.users (id, email, invited_at, raw_user_meta_data) values
  ('00000000-0000-0000-0000-0000000a1c01', 'al-ceo@gss.test',     now(), '{"full_name":"AL CEO"}'),

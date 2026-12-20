@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { ArrowLeft, Loader2, Clock, AlertTriangle, List } from 'lucide-react'
 import Header from '@/components/staff/Header'
 import { inr } from '@/lib/workflow'
+import { GRADE, type Grade } from '@/lib/qualification'
 
 // Sales pipeline as a Kanban board: one column per stage, the value waiting in each, and how long
 // each quotation has sat there. Read-only: a quotation moves through its own steps on its page.
@@ -12,6 +13,7 @@ interface Q {
   id: string; quotation_number: string; customer_name: string; city: string | null; status: string
   admin_total_cost: number | null; total_cost_before_subsidy: number | null; admin_capacity_kw: number | null; recommended_capacity_kw: number | null
   lead_temperature: string | null; next_follow_up_date: string | null; updated_at: string; created_at: string
+  qual_grade?: string | null; qual_score?: number | null
   assigned_sales: { full_name: string } | null; assigned_engineer: { full_name: string } | null
 }
 
@@ -88,7 +90,8 @@ export default function QuotationBoard() {
                       <Link key={q.id} href={`/staff/quotations/${q.id}`}
                         className={`block bg-white rounded-lg border p-2 text-xs space-y-0.5 hover:shadow ${late ? 'border-amber-300' : 'border-slate-200'}`}>
                         <p className="font-semibold text-slate-800 text-[13px] flex items-center gap-1">
-                          {q.lead_temperature === 'hot' && <span title="Hot">🔥</span>}{q.lead_temperature === 'cold' && <span title="Cold">❄</span>}{q.customer_name}</p>
+                          {q.lead_temperature === 'hot' && <span title="Hot">🔥</span>}{q.lead_temperature === 'cold' && <span title="Cold">❄</span>}{q.customer_name}
+                          {q.qual_grade && <span title={`Qualification score ${q.qual_score ?? '–'}/100`} className={`ml-auto px-1.5 rounded text-[10px] font-bold ${GRADE[q.qual_grade as Grade]?.chip ?? ''}`}>{q.qual_grade}</span>}</p>
                         <p className="text-slate-500">{q.admin_capacity_kw ?? q.recommended_capacity_kw ?? '?'} kW · {inr(q.admin_total_cost ?? q.total_cost_before_subsidy)}{q.city ? ` · ${q.city}` : ''}</p>
                         <p className="flex items-center gap-2">
                           <span className={`flex items-center gap-0.5 ${late ? 'text-amber-700 font-semibold' : 'text-slate-400'}`}><Clock size={11} />{age}d here</span>

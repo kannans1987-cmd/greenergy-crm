@@ -14,6 +14,7 @@ interface Row {
   assigned_sales_id: string | null; assigned_engineer_id: string | null; follow_up_manager_id: string | null
   site_visit_at: string | null; site_visit_done_at: string | null
   lead_temperature_at?: string | null; lead_temperature_note?: string | null
+  qual_grade?: string | null; qual_score?: number | null
   source: string | null
 }
 
@@ -21,6 +22,7 @@ const SOURCE_TAG: Record<string, string> = { website: '🌐 Website', phone: '�
 
 // Hot first, then cold, then not set
 const HEAT: Record<string, number> = { hot: 0, cold: 2 }
+const GRADE_CHIP: Record<string, string> = { A: 'bg-emerald-100 text-emerald-800', B: 'bg-sky-100 text-sky-800', C: 'bg-amber-100 text-amber-800', D: 'bg-red-100 text-red-700' }
 const heat = (r: Row) => HEAT[r.lead_temperature ?? ''] ?? 1
 
 const first = (p: { full_name: string } | null) => p?.full_name.split(' ')[0] ?? '—'
@@ -54,13 +56,15 @@ export default async function QuotationsPage({ searchParams }: { searchParams: {
   // Row-level security limits staff to their own quotations; managers see all
   const COLS = `id, quotation_number, customer_name, mobile, city, source, status, lead_temperature, next_follow_up_date, job_number,
              admin_capacity_kw, recommended_capacity_kw, admin_total_cost, total_cost_before_subsidy, created_at, updated_at,
-             assigned_sales_id, assigned_engineer_id, follow_up_manager_id, site_visit_at, site_visit_done_at, lead_temperature_at, lead_temperature_note,
+             assigned_sales_id, assigned_engineer_id, follow_up_manager_id, site_visit_at, site_visit_done_at, lead_temperature_at, lead_temperature_note, qual_grade, qual_score,
              assigned_sales:assigned_sales_id ( full_name ), follow_up_manager:follow_up_manager_id ( full_name ),
              assigned_engineer:assigned_engineer_id ( full_name )`
   const run =(c: string) => supabase.from('quotation_requests').select(c).order('updated_at', { ascending: false }).limit(500)
   let { data, error } = await run(COLS)
   // Until supabase/quotation_allocation_v1.sql has been run, the site-visit columns do not exist yet
-  if (error) ({ data, error } = await run(COLS.replace(' site_visit_at, site_visit_done_at, lead_temperature_at, lead_temperature_note,', '')))
+  // Until supabase/qualification_v1.sql has been run, the grade columns do not exist yet
+  if (error) ({ data, error } = await run(COLS.replace(' qual_grade, qual_score,', '')))
+  if (error) ({ data, error } = await run(COLS.replace(' site_visit_at, site_visit_done_at, lead_temperature_at, lead_temperature_note, qual_grade, qual_score,', '')))
   const all = (data ?? []) as unknown as Row[]
 
   const t = todayIso()
@@ -157,6 +161,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: {
                       {view === 'mine' && <td className="px-4 py-3 text-xs font-semibold text-indigo-700 whitespace-nowrap">{myTask(r, uid)}</td>}
                       <td className="px-4 py-3 whitespace-nowrap">
                         <HotColdPicker id={r.id} value={r.lead_temperature} note={r.lead_temperature_note} since={r.lead_temperature_at} canSet={canHeat(r)} compact />
+                        {r.qual_grade && <span title={`Qualification score ${r.qual_score ?? '–'}/100`} className={`ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold ${GRADE_CHIP[r.qual_grade] ?? ''}`}>{r.qual_grade}</span>}
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">{first(r.assigned_engineer)}{r.site_visit_done_at ? ' ✓' : ''} · {first(r.assigned_sales)} · {first(r.follow_up_manager)}</td>
                       <td className="px-4 py-3 whitespace-nowrap text-xs">{f ? <span className={f === 'overdue' ? 'text-red-600 font-semibold' : f === 'today' ? 'text-amber-600 font-semibold' : 'text-slate-500'}>

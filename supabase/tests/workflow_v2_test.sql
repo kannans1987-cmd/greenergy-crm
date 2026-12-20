@@ -11,6 +11,8 @@ begin
   raise exception 'FAILED (should have been refused): %', what;
 end $$;
 grant execute on all functions in schema pg_temp to authenticated, anon;
+-- The BANT / MEDDIC gate (qualification_v1.sql) is tested in qualification_v1_test.sql
+update business_settings set data = data || '{"gate": false}'::jsonb where key = 'qualification';
 
 -- People
 insert into auth.users (id, email, invited_at, raw_user_meta_data) values

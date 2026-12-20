@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { inr, isManager } from '@/lib/workflow'
 import { LOST_REASONS, lostLabel, SOURCE_LABELS } from '@/lib/growth'
 import OrderWins from '@/components/staff/OrderWins'
+import QualificationInsights from '@/components/staff/QualificationInsights'
 
 // Sales insights: funnel, where the jobs come from, why deals are lost (Pareto), speed to lead, cycle time,
 // team hours. Numbers become meaningful after about 30 enquiries; until then the counts are the story.
@@ -183,6 +184,10 @@ export default function Insights() {
         {/* Who won the orders (order_credit_v1.sql) */}
         <OrderWins from={days ? new Date(Date.now() + 330 * 60000 - days * 86400000).toISOString().slice(0, 10) : '2000-01-01'}
           to={new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)} title={(PERIODS.find(p => p[1] === days) ?? ['All'])[0] === 'All' ? 'all time' : 'last ' + (PERIODS.find(p => p[1] === days) ?? ['All'])[0]} />
+
+        {/* Does the BANT / MEDDIC grade predict the win? (qualification_v1.sql) */}
+        <QualificationInsights from={days ? new Date(Date.now() + 330 * 60000 - days * 86400000).toISOString().slice(0, 10) : '2000-01-01'}
+          to={new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)} title={(PERIODS.find(p => p[1] === days) ?? ['All'])[0] === 'All' ? 'all time' : 'last ' + (PERIODS.find(p => p[1] === days) ?? ['All'])[0]} isCeo={role === 'admin'} />
 
         <div className={CARD}>
           <div className="px-5 py-4 border-b border-slate-100"><h2 className="font-semibold text-sm text-slate-900">Team hours this month</h2>

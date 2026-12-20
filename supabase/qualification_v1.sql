@@ -277,7 +277,9 @@ begin
   end loop;
 
   ev := qual_evaluate(v_fw, v_ans);
+  -- Only the checklist fields change here, so the per-role field checks are skipped (as for a customer rename)
   perform set_config('greenergy.qualifying', 'on', true);
+  perform set_config('greenergy.converting', 'on', true);
   update quotation_requests set
     qual_framework  = v_fw,
     qual_answers    = v_ans,
@@ -292,6 +294,7 @@ begin
     qualified_at    = case when (ev->>'complete')::boolean then coalesce(qualified_at, now()) else null end
   where id = p_quotation;
   perform set_config('greenergy.qualifying', '', true);
+  perform set_config('greenergy.converting', '', true);
 
   insert into quotation_qualification_log (quotation_id, framework, answers, notes, next_step, score, grade, complete, saved_by, saved_by_name)
   values (p_quotation, v_fw, v_ans, v_notes, v_next, (ev->>'score')::int, ev->>'grade', (ev->>'complete')::boolean, auth.uid(), my_name());

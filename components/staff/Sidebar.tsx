@@ -7,7 +7,7 @@ import {
   LayoutDashboard, CheckSquare, MapPin, Briefcase,
   FileText, Calendar, Users, BarChart3, Settings,
   LogOut, ChevronLeft, ChevronRight, Bell,
-  ClipboardList, UserCheck, Gauge, TrendingUp, IndianRupee, Wrench, Gift, SlidersHorizontal, ShieldCheck, MessageCircle, Receipt, NotebookPen, ClipboardCheck
+  ClipboardList, UserCheck, Gauge, TrendingUp, IndianRupee, Wrench, Gift, SlidersHorizontal, ShieldCheck, MessageCircle, Receipt, NotebookPen, ClipboardCheck, LineChart
 } from 'lucide-react'
 import Image from 'next/image'
 import { createClient } from '@/lib/supabase/client'
@@ -48,6 +48,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Control room',     href: '/staff/control',        icon: Gauge,        managerOnly: true },
   { label: 'Website chats',    href: '/staff/website-chats',  icon: MessageCircle, chatViewers: true },
   { label: 'Sales insights',   href: '/staff/insights',       icon: TrendingUp,   managerOnly: true, bdmToo: true },
+  { label: 'Pipeline review',  href: '/staff/pipeline',       icon: LineChart,    managerOnly: true, bdmToo: true },
   { label: 'Money & subsidy',  href: '/staff/money',          icon: IndianRupee,  managerOnly: true },
   { label: 'Invoices & GST',   href: '/staff/invoices',       icon: Receipt,      managerOnly: true, invoiceToo: true },
   { label: 'Referrals & groups', href: '/staff/growth',       icon: Gift,         managerOnly: true },

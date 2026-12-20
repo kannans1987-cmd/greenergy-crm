@@ -19,6 +19,7 @@ import HotColdPicker from '@/components/staff/HotColdPicker'
 import QuotationChangeRequests, { type ChangeRequest } from '@/components/staff/QuotationChangeRequests'
 import OrderCredit from '@/components/staff/OrderCredit'
 import Qualification from '@/components/staff/Qualification'
+import DealForecast from '@/components/staff/DealForecast'
 import { GRADE, type Grade } from '@/lib/qualification'
 import PriceInput from '@/components/staff/PriceInput'
 import PanelInverterPicker, { type PickerValue } from '@/components/staff/PanelInverterPicker'
@@ -473,6 +474,9 @@ Reason (e.g. duplicate, test, wrong customer):`)
 
         {/* BANT / MEDDIC lead qualification (qualification_v1.sql) */}
         <Qualification quotationId={q.id} status={q.status} />
+
+        {/* Value before GST, win chance, weighted value and expected close date (pipeline_forecast_v1.sql) */}
+        <DealForecast quotationId={q.id} status={q.status} />
 
         {/* Who won the order and everyone who worked on it (order_credit_v1.sql) */}
         {(q.project_id || ['customer_accepted', 'advance_pending', 'sent_to_customer'].includes(q.status)) && (

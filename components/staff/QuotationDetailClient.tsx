@@ -17,6 +17,7 @@ import { getBestFix, mapLink } from '@/lib/geo'
 import CostingTable, { type Costing } from '@/components/staff/CostingTable'
 import HotColdPicker from '@/components/staff/HotColdPicker'
 import QuotationChangeRequests, { type ChangeRequest } from '@/components/staff/QuotationChangeRequests'
+import OrderCredit from '@/components/staff/OrderCredit'
 import PriceInput from '@/components/staff/PriceInput'
 import PanelInverterPicker, { type PickerValue } from '@/components/staff/PanelInverterPicker'
 import type { PriceMode } from '@/lib/workflow'
@@ -461,6 +462,11 @@ Reason (e.g. duplicate, test, wrong customer):`)
         <QuotationChangeRequests quotationId={q.id} current={q as unknown as Record<string, unknown>} requests={q.change_requests ?? []}
           meId={me.id} isCeo={me.role === 'admin'} notify={show} onDone={load}
           canRequest={!!me.quotation_view && !can.edit && !isManager(me.role) && !me.quotation_access && q.status !== 'project_created'} />
+
+        {/* Who won the order and everyone who worked on it (order_credit_v1.sql) */}
+        {(q.project_id || ['customer_accepted', 'advance_pending', 'sent_to_customer'].includes(q.status)) && (
+          <OrderCredit quotationId={q.id} canEdit={isManager(me.role)} staff={staff} />
+        )}
 
         <div className="flex flex-col lg:flex-row gap-5">
           {/* LEFT */}

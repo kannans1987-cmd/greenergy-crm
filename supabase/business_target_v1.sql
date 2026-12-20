@@ -30,6 +30,7 @@ declare
   n_prev  int;
   kw      numeric;
   best    int;
+  leaders jsonb;
 begin
   if not is_staff() then raise exception 'Staff only.'; end if;
   select data into cfg from business_settings where key = 'business_target';
@@ -37,18 +38,28 @@ begin
 
   with won as (
     select p.id, p.job_number, coalesce(p.customer_name, p.name) as customer, p.capacity_kwp, p.project_type,
-           (job_card_won_at(p) at time zone 'Asia/Kolkata') as at_ist
+           (job_card_won_at(p) at time zone 'Asia/Kolkata') as at_ist,
+           -- who won it (order_credit_v1.sql); null until that update has run
+           (select pr.full_name from order_credits oc join profiles pr on pr.id = oc.won_by where oc.quotation_id = p.quotation_id) as won_by
       from projects p
      where p.job_number is not null and p.onboarded_at is null
   )
   select coalesce(jsonb_agg(jsonb_build_object('id', id, 'job_number', job_number, 'customer', customer, 'kw', capacity_kwp,
-                                               'type', project_type, 'at', at_ist) order by at_ist desc)
+                                               'type', project_type, 'at', at_ist, 'won_by', won_by) order by at_ist desc)
                     filter (where at_ist >= m_start and at_ist < m_end), '[]'::jsonb),
          count(*) filter (where at_ist >= m_start and at_ist < m_end),
          count(*) filter (where at_ist >= p_start and at_ist < m_start),
          coalesce(sum(capacity_kwp) filter (where at_ist >= m_start and at_ist < m_end), 0)
     into jobs, n_now, n_prev, kw
     from won;
+
+  -- top performers this month (orders won)
+  select coalesce(jsonb_agg(jsonb_build_object('name', n, 'won', c) order by c desc, n), '[]'::jsonb) into leaders from (
+    select pr.full_name n, count(*) c
+      from projects p join order_credits oc on oc.quotation_id = p.quotation_id join profiles pr on pr.id = oc.won_by
+     where p.job_number is not null and p.onboarded_at is null and job_card_won_at(p) is not null
+       and (job_card_won_at(p) at time zone 'Asia/Kolkata') >= m_start and (job_card_won_at(p) at time zone 'Asia/Kolkata') < m_end
+     group by pr.full_name order by count(*) desc, pr.full_name limit 5) t;
 
   -- best month so far (for "new record" messages)
   select coalesce(max(c), 0) into best from (
@@ -62,7 +73,7 @@ begin
     'days_in_month', (m_end - m_start), 'day_of_month', least(greatest(today - m_start + 1, 0), m_end - m_start),
     'min', coalesce((cfg->>'min')::int, 30), 'max', coalesce((cfg->>'max')::int, 50),
     'enabled', coalesce((cfg->>'enabled')::boolean, true), 'message', coalesce(cfg->>'message', ''),
-    'count', n_now, 'kw', kw, 'last_month', n_prev, 'best_month', best, 'jobs', jobs,
+    'count', n_now, 'kw', kw, 'last_month', n_prev, 'best_month', best, 'jobs', jobs, 'leaders', leaders,
     -- pipeline: what can still become a job card this month
     'accepted', (select count(*) from quotation_requests where status in ('customer_accepted', 'advance_pending') and project_id is null),
     'hot',      (select count(*) from quotation_requests where lead_temperature = 'hot' and project_id is null

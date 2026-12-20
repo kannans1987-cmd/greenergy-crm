@@ -9,12 +9,13 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Target, ChevronDown, ChevronUp, Trophy, Flame, Rocket, TrendingUp, Settings2, X } from 'lucide-react'
 
-interface Job { id: string; job_number: string; customer: string; kw: number | null; type: string | null; at: string }
+interface Job { id: string; job_number: string; customer: string; kw: number | null; type: string | null; at: string; won_by?: string | null }
 interface Progress {
   month: string; today: string; days_in_month: number; day_of_month: number
   min: number; max: number; enabled: boolean; message: string
   count: number; kw: number; last_month: number; best_month: number; jobs: Job[]
   accepted: number; hot: number; sent: number
+  leaders?: { name: string; won: number }[]   // order_credit_v1.sql
 }
 
 const HIDE_ON = ['/staff/login', '/staff/register', '/staff/forgot-password', '/staff/reset-password']
@@ -146,7 +147,7 @@ export default function TargetBanner() {
         <p className="mt-1 text-sm font-medium">{headline(p, s)}</p>
         {p.message && <p className="mt-0.5 text-sm font-semibold text-white">📣 {p.message}</p>}
         {latest && !open && (
-          <p className="mt-0.5 text-xs text-white/85">Latest win: <b>{latest.job_number}</b> · {latest.customer}{latest.kw ? ` · ${kwText(latest.kw)}` : ''} · {ago(latest.at)} 👏</p>
+          <p className="mt-0.5 text-xs text-white/85">Latest win: <b>{latest.job_number}</b> · {latest.customer}{latest.kw ? ` · ${kwText(latest.kw)}` : ''}{latest.won_by ? <> · won by <b>{latest.won_by}</b></> : ''} · {ago(latest.at)} 👏</p>
         )}
         {!p.enabled && <p className="text-xs mt-1">Banner is switched off for staff (only you see it).</p>}
 
@@ -172,6 +173,14 @@ export default function TargetBanner() {
                 🔑 The next job cards are already in the pipeline: <b>{p.accepted}</b> accepted quotation{p.accepted === 1 ? '' : 's'} waiting for a job card, <b>{p.hot}</b> hot lead{p.hot === 1 ? '' : 's'} and <b>{p.sent}</b> quotation{p.sent === 1 ? '' : 's'} with customers. <Link href="/staff/quotations" className="text-green-700 font-semibold hover:underline">Follow them up →</Link>
               </p>
             )}
+            {!!p.leaders?.length && (
+              <div className="flex flex-wrap items-center gap-2 mb-3">
+                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">🏆 Top closers this month</span>
+                {p.leaders.map((l, i) => (
+                  <span key={l.name} className={`text-xs rounded-full px-2.5 py-1 font-semibold ${i === 0 ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-700'}`}>{['🥇', '🥈', '🥉'][i] ?? '⭐'} {l.name} · {l.won}</span>
+                ))}
+              </div>
+            )}
             <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">🏁 {monthName(p.month)} achievements: projects that got a job card</p>
             {p.jobs.length === 0 ? (
               <p className="text-sm text-slate-500">No job cards yet this month. Be the first to bring one in! 🚀</p>
@@ -182,6 +191,7 @@ export default function TargetBanner() {
                     <span className="w-7 h-7 shrink-0 rounded-full bg-green-100 text-green-800 text-xs font-bold flex items-center justify-center">{p.jobs.length - i}</span>
                     <span className="font-semibold text-slate-900 whitespace-nowrap">{j.job_number}</span>
                     <span className="flex-1 truncate text-slate-700">{j.customer}</span>
+                    {j.won_by && <span className="text-xs bg-amber-50 text-amber-900 rounded px-1.5 py-0.5 whitespace-nowrap" title="Won by">🏆 {j.won_by}</span>}
                     {j.kw ? <span className="text-xs bg-emerald-50 text-emerald-800 rounded px-1.5 py-0.5 whitespace-nowrap">{kwText(j.kw)}</span> : null}
                     {j.type && <span className="hidden sm:inline text-xs text-slate-500 capitalize">{j.type.replace('_', ' ')}</span>}
                     <span className="text-xs text-slate-400 whitespace-nowrap">{dayLabel(j.at)}</span>

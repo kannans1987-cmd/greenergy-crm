@@ -457,7 +457,10 @@ export default function EmployeeDashboard() {
                 { label: 'Sales insights', href: '/staff/insights', icon: '📈', color: 'bg-violet-50 text-violet-700 border-violet-100' }] : []),
               { label: 'View Tasks',     href: '/staff/tasks',       icon: '✓',  color: 'bg-blue-50 text-blue-700 border-blue-100' },
               { label: 'Job Cards',      href: '/staff/job-cards',   icon: '📋', color: 'bg-slate-50 text-slate-700 border-slate-200' },
-              { label: 'Apply Leave',    href: '/staff/leave',       icon: '📅', color: 'bg-amber-50 text-amber-700 border-amber-100' },
+              ...(isCeo
+                ? [{ label: 'Leave approvals', href: '/staff/leave', icon: '📅', color: 'bg-amber-50 text-amber-700 border-amber-100' }]
+                : [{ label: 'Apply Leave',    href: '/staff/leave',       icon: '📅', color: 'bg-amber-50 text-amber-700 border-amber-100' },
+                   { label: 'Permission (hours)', href: '/staff/leave?apply=permission', icon: '⏱️', color: 'bg-violet-50 text-violet-700 border-violet-100' }]),
             ].map(action => (
               <Link
                 key={action.href}

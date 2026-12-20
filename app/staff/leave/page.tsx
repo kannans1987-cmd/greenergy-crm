@@ -57,6 +57,7 @@ export default function LeavePage() {
   const supabase = createClient()
   const [me, setMe] = useState<Me | null>(null)
   const [rules, setRules] = useState<Rules>(DEFAULT_RULES)
+  const [office, setOffice] = useState({ start: '09:40', end: '18:00' })
   const [leaves, setLeaves] = useState<Leave[]>([])
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState<'mine' | 'decide' | 'forwarded' | 'all' | 'absences' | 'month'>('mine')
@@ -70,11 +71,14 @@ export default function LeavePage() {
   const load = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
-    const [{ data: prof }, { data: st }, { data: ls }] = await Promise.all([
+    const [{ data: prof }, { data: st }, { data: ls }, { data: oh }] = await Promise.all([
       supabase.from('profiles').select('*').eq('id', user.id).single(),
       supabase.from('business_settings').select('data').eq('key', 'leave').maybeSingle(),
       supabase.from('leaves').select(SELECT).order('from_date', { ascending: false }).limit(500),
+      supabase.from('business_settings').select('data').eq('key', 'office_hours').maybeSingle(),
     ])
+    const hm = (v: unknown, d: string) => typeof v === 'string' && /^\d{1,2}:\d{2}/.test(v) ? v.slice(0, 5).padStart(5, '0') : d
+    setOffice({ start: hm(oh?.data?.start, '09:40'), end: hm(oh?.data?.end, '18:00') })
     setMe(prof as Me)
     if (st?.data) setRules({ ...DEFAULT_RULES, ...st.data })
     setLeaves((ls as unknown as Leave[]) ?? [])
@@ -83,6 +87,11 @@ export default function LeavePage() {
   }, [])
   useEffect(() => { load() }, [load])
   useEffect(() => { if (reviewer) setTab('decide') }, [reviewer])
+  useEffect(() => {
+    if (!me || ceo) return
+    if (new URLSearchParams(window.location.search).get('apply') === 'permission') openForm('permission')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me, ceo])
 
   const mine = leaves.filter(l => l.employee_id === me?.id)
   const toDecide = leaves.filter(l => l.employee_id !== me?.id && (ceo ? ['pending', 'sr_approved'].includes(l.status) : first && l.status === 'pending'))
@@ -104,10 +113,16 @@ export default function LeavePage() {
     const m = minsBetween(form.pfrom, form.pto)
     if (m <= 0) return 'The end time must be after the start time.'
     if (m > rules.permission_max_minutes) return `A permission can be at most ${rules.permission_max_minutes} minutes. For longer, apply for a half day.`
+    if (form.from < today) return 'A permission is applied for today or a later day.'
+    if (rules.week_off.includes(new Date(form.from + 'T00:00:00').getDay())) return 'That day is a weekly off — choose a working day.'
+    if (form.pfrom < office.start || form.pto > office.end) return `A permission must be inside office hours (${t12(office.start)} – ${t12(office.end)}).`
+    const clash = mine.find(l => !['rejected', 'cancelled'].includes(l.status) && l.from_date <= form.from && l.to_date >= form.from
+      && (l.duration !== 'permission' || ((l.perm_from ?? '').slice(0, 5) < form.pto && form.pfrom < (l.perm_to ?? '').slice(0, 5))))
+    if (clash && clash.duration !== 'half') return clash.type === 'permission' ? 'You already have a permission at that time.' : 'You already have leave on that day.'
     if (rules.permissions_per_month > 0 && permsThisMonth(form.from) >= rules.permissions_per_month) return `You have already used ${rules.permissions_per_month} permission(s) this month. Apply for a half day instead.`
     return ''
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form, rules, leaves])
+  }, [form, rules, leaves, office])
   const preview = useMemo(() => {
     if (form.kind === 'permission' || !form.from || !form.to || form.to < form.from) return null
     const days = workingDays(form.from, form.kind === 'half' ? form.from : form.to, rules.week_off) * (form.kind === 'half' ? 0.5 : 1)
@@ -128,7 +143,7 @@ export default function LeavePage() {
   const apply = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!me) return
-    setBusy(true)
+    setBusy(true); setFormErr('')
     try {
       const certificate_path = form.kind !== 'permission' && form.type === 'sick' && file ? await upload(file) : null
       const perm = form.kind === 'permission'
@@ -144,10 +159,14 @@ export default function LeavePage() {
       say(perm ? 'Permission applied. The Sr Admin Manager forwards it to the CEO for approval.' : 'Leave applied. The Sr Admin Manager forwards it to the CEO for approval.')
       setForm(blankForm); setFile(null); setShowForm(false)
       load()
-    } catch (err) { say(err instanceof Error ? err.message : 'Could not apply.', false) }
+    } catch (err) { const m = err instanceof Error ? err.message : 'Could not apply.'; setFormErr(m); say(m, false) }
     finally { setBusy(false) }
   }
   const [showForm, setShowForm] = useState(false)
+  const [formErr, setFormErr] = useState('')
+  const openForm = (kind: 'full' | 'permission') => {
+    setForm({ ...blankForm, kind }); setFile(null); setFormErr(''); setShowForm(true); setTab('mine')
+  }
 
   // ── Applicant actions ──
   const attach = async (l: Leave, f: File) => {
@@ -235,14 +254,17 @@ Why are you cancelling it?`)
               </button>
             ))}
           </div>
-          <button onClick={() => { setShowForm(!showForm); setTab('mine') }} className="ml-auto flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-xl text-sm font-semibold hover:bg-green-700"><Plus size={16} /> Leave / half day / permission</button>
+          {!ceo && <div className="ml-auto flex gap-2">
+            <button onClick={() => showForm && form.kind === 'permission' ? setShowForm(false) : openForm('permission')} className="flex items-center gap-2 px-4 py-2 bg-violet-600 text-white rounded-xl text-sm font-semibold hover:bg-violet-700"><Clock size={16} /> Permission (hours)</button>
+            <button onClick={() => showForm && form.kind !== 'permission' ? setShowForm(false) : openForm('full')} className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-xl text-sm font-semibold hover:bg-green-700"><Plus size={16} /> Leave / half day</button>
+          </div>}
         </div>
 
         <Policy rules={rules} />
 
-        {showForm && (
+        {showForm && !ceo && (
           <form onSubmit={apply} className={`${CARD} p-5 space-y-3`}>
-            <h3 className="font-semibold text-sm flex items-center gap-2"><Calendar size={16} className="text-green-600" /> Apply for leave</h3>
+            <h3 className="font-semibold text-sm flex items-center gap-2">{form.kind === 'permission' ? <Clock size={16} className="text-violet-600" /> : <Calendar size={16} className="text-green-600" />} {form.kind === 'permission' ? 'Apply for permission' : 'Apply for leave'}</h3>
             <div className="flex gap-1 bg-slate-100 rounded-xl p-1 w-fit" role="radiogroup" aria-label="What do you need">
               {([['full', 'Full day(s)'], ['half', 'Half day'], ['permission', `Permission (up to ${rules.permission_max_minutes} min)`]] as const).map(([k, label]) => (
                 <button key={k} type="button" role="radio" aria-checked={form.kind === k}
@@ -254,9 +276,9 @@ Why are you cancelling it?`)
                 <label className="block"><span className="text-xs text-slate-500 mb-1 block">Day</span>
                   <input type="date" required className={INPUT} value={form.from} min={today} onChange={e => setForm({ ...form, from: e.target.value, to: e.target.value })} /></label>
                 <label className="block"><span className="text-xs text-slate-500 mb-1 block">From</span>
-                  <input type="time" required className={INPUT} value={form.pfrom} onChange={e => setForm({ ...form, pfrom: e.target.value, pto: e.target.value ? addMin(e.target.value, rules.permission_max_minutes) : '' })} /></label>
+                  <input type="time" required className={INPUT} value={form.pfrom} min={office.start} max={office.end} onChange={e => { const v = e.target.value; const end = v ? addMin(v, rules.permission_max_minutes) : ''; setForm({ ...form, pfrom: v, pto: end && end > office.end ? office.end : end }) }} /></label>
                 <label className="block"><span className="text-xs text-slate-500 mb-1 block">To</span>
-                  <input type="time" required className={INPUT} value={form.pto} onChange={e => setForm({ ...form, pto: e.target.value })} /></label>
+                  <input type="time" required className={INPUT} value={form.pto} min={form.pfrom || office.start} max={office.end} onChange={e => setForm({ ...form, pto: e.target.value })} /></label>
               </div>
             ) : (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -285,7 +307,7 @@ Why are you cancelling it?`)
             {form.kind === 'permission' && (
               <div className={`rounded-lg px-3 py-2 text-sm ${permIssue && form.pfrom ? 'bg-red-50 text-red-800' : 'bg-blue-50 text-blue-900'}`}>
                 {permIssue && form.pfrom ? permIssue : <>
-                  {form.pfrom && form.pto ? <b>{t12(form.pfrom)} – {t12(form.pto)} ({minsBetween(form.pfrom, form.pto)} min)</b> : <>Up to {rules.permission_max_minutes} minutes, inside office hours.</>}
+                  {form.pfrom && form.pto ? <b>{t12(form.pfrom)} – {t12(form.pto)} ({minsBetween(form.pfrom, form.pto)} min)</b> : <>Up to {rules.permission_max_minutes} minutes, inside office hours ({t12(office.start)} – {t12(office.end)}).</>}
                   {' '}Not counted as leave or loss of pay. The Sr Admin Manager forwards it to the CEO for approval.
                   {rules.permissions_per_month > 0 && form.from && <> Used this month: {permsThisMonth(form.from)} of {rules.permissions_per_month}.</>}
                   {form.pfrom && <span className="block text-xs mt-0.5">If it covers the start of the day, you are not marked late until it ends.</span>}
@@ -309,6 +331,7 @@ Why are you cancelling it?`)
                 {preview.days > rules.termination_days && <span className="block text-xs mt-1">More than {rules.termination_days} days: the CEO needs a proper explanation before approving.</span>}
               </div>
             )}
+            {formErr && <p role="alert" className="rounded-lg px-3 py-2 text-sm bg-red-50 text-red-800 border border-red-200 flex gap-2"><AlertTriangle size={16} className="shrink-0 mt-0.5" /> Not applied: {formErr}</p>}
             <div className="flex gap-2 justify-end">
               <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">Cancel</button>
               <button type="submit" disabled={busy || (form.kind === 'permission' ? !!permIssue : (!preview || preview.days === 0))} className="px-5 py-2 bg-green-600 text-white text-sm rounded-lg font-semibold disabled:opacity-50">{busy ? 'Applying…' : 'Apply'}</button>
@@ -339,7 +362,7 @@ function Policy({ rules }: { rules: Rules }) {
           <li><b>Sick leave</b> is paid only with a medical certificate. It can be applied up to {rules.sick_backdate_days} days after it started; attach the certificate as soon as you have it.</li>
           <li><b>More than {rules.termination_days} days</b> away without a proper explanation starts the termination process (written explanation, then a show-cause notice).</li>
           <li><b>Half-day leave</b> (casual or sick, morning or afternoon) counts as ½ day; the same paid / loss-of-pay rules apply. With a morning half day you are on time until the afternoon starts.</li>
-          <li><b>Permission</b>: up to {rules.permission_max_minutes} minutes inside office hours{rules.permissions_per_month > 0 ? `, at most ${rules.permissions_per_month} a month` : ''}. It is not leave or loss of pay. The Sr Admin Manager forwards it to the CEO, who approves it. A permission at the start of the day means you are not marked late until it ends.</li>
+          <li><b>Permission</b> (everyone except the CEO and Super Admin; use the “Permission (hours)” button): up to {rules.permission_max_minutes} minutes inside office hours{rules.permissions_per_month > 0 ? `, at most ${rules.permissions_per_month} a month` : ''}. It is not leave or loss of pay. The Sr Admin Manager forwards it to the CEO, who approves it. A permission at the start of the day means you are not marked late until it ends.</li>
           <li><b>Approval:</b> leave and permission requests go to the Sr Admin Manager, who forwards them to the CEO for the final approval. Weekly offs are not counted.</li>
           <li><b>Changed your plan?</b> Withdraw a request that is still waiting, or cancel an approved leave, half day or permission yourself until it starts (say why). The CEO and the Sr Admin Manager are told, and you can apply for another date. A leave that has already started can only be cancelled by the CEO.</li>
         </ul>

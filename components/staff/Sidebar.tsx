@@ -7,13 +7,14 @@ import {
   LayoutDashboard, CheckSquare, MapPin, Briefcase,
   FileText, Calendar, Users, BarChart3, Settings,
   LogOut, ChevronLeft, ChevronRight, Bell,
-  ClipboardList, UserCheck, Gauge, TrendingUp, IndianRupee, Wrench, Gift, SlidersHorizontal, ShieldCheck, MessageCircle, Receipt, NotebookPen
+  ClipboardList, UserCheck, Gauge, TrendingUp, IndianRupee, Wrench, Gift, SlidersHorizontal, ShieldCheck, MessageCircle, Receipt, NotebookPen, ClipboardCheck
 } from 'lucide-react'
 import Image from 'next/image'
 import { createClient } from '@/lib/supabase/client'
 import Avatar from '@/components/staff/Avatar'
 import { PHOTO_EVENT } from '@/lib/staff-photo'
 import { dprNeeded, dprReviewer } from '@/lib/dpr'
+import { roleWorkVisible } from '@/lib/role-work'
 
 type Role = 'admin' | 'task_manager' | 'employee'
 
@@ -29,6 +30,7 @@ interface NavItem {
   chatViewers?: boolean    // CEO, admin manager, Sr Admin Manager (website_chat_v1.sql)
   invoiceToo?: boolean     // also staff the CEO gave invoice access (invoice_access_v1.sql)
   dpr?: boolean            // staff who write daily reports, and their reviewers (dpr_v1.sql)
+  roleWork?: boolean       // key-role checklists, their reviewers and the CEO (role_work_v1.sql)
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -36,6 +38,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'My Tasks',         href: '/staff/tasks',          icon: CheckSquare },
   { label: 'Attendance',       href: '/staff/attendance',     icon: MapPin },
   { label: 'Daily Report',     href: '/staff/daily-report',   icon: NotebookPen,  dpr: true },
+  { label: 'Role Checklist',   href: '/staff/role-work',      icon: ClipboardCheck, roleWork: true },
   { label: 'Quotations',       href: '/staff/quotations',     icon: ClipboardList },
   { label: 'Projects & Milestones', href: '/staff/projects',  icon: Briefcase },
   { label: 'Job Cards',        href: '/staff/job-cards',      icon: FileText },
@@ -66,13 +69,16 @@ export default function Sidebar() {
 
   const [collapsed,  setCollapsed]  = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [profile,    setProfile]    = useState<{ full_name: string; role: Role; designation?: string; price_access?: string | null; avatar_url?: string | null; super_admin?: boolean; allocation_level?: string | null; invoice_access?: boolean; dpr_required?: boolean | null; dpr_reviews?: boolean | null } | null>(null)
+  const [rolePeople, setRolePeople] = useState<Record<string, string> | null>(null)
+  const [profile,    setProfile]    = useState<{ id?: string; full_name: string; role: Role; designation?: string; price_access?: string | null; avatar_url?: string | null; super_admin?: boolean; allocation_level?: string | null; invoice_access?: boolean; dpr_required?: boolean | null; dpr_reviews?: boolean | null } | null>(null)
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (!user) return
+      supabase.from('business_settings').select('data').eq('key', 'role_work').maybeSingle()
+        .then(({ data }) => setRolePeople(((data?.data as { people?: Record<string, string> } | null)?.people) ?? {}))
       supabase.from('profiles').select('*').eq('id', user.id).single()
-        .then(({ data }) => { if (data) setProfile(data as { full_name: string; role: Role; designation?: string; price_access?: string | null; avatar_url?: string | null; super_admin?: boolean; allocation_level?: string | null; invoice_access?: boolean; dpr_required?: boolean | null; dpr_reviews?: boolean | null }) })
+        .then(({ data }) => { if (data) setProfile(data as { id?: string; full_name: string; role: Role; designation?: string; price_access?: string | null; avatar_url?: string | null; super_admin?: boolean; allocation_level?: string | null; invoice_access?: boolean; dpr_required?: boolean | null; dpr_reviews?: boolean | null }) })
     })
   }, [])
   useEffect(() => {
@@ -91,6 +97,7 @@ export default function Sidebar() {
 
   const visibleItems = NAV_ITEMS.filter(item => {
     if (item.dpr && !dprNeeded(profile) && !dprReviewer(profile)) return false
+    if (item.roleWork && !roleWorkVisible(profile, rolePeople)) return false
     if (item.adminOnly   && role !== 'admin') return false
     if (item.ceoOnly     && (role !== 'admin' || profile?.super_admin)) return false
     if (item.chatViewers && role === 'employee' && profile?.allocation_level !== 'senior') return false

@@ -126,6 +126,7 @@ export default function EmployeeDashboard() {
   const [noDob,       setNoDob]       = useState(false)   // ask me to add my date of birth
   const [dprDue,      setDprDue]      = useState<'today' | 'yesterday' | null>(null)   // my daily report not sent (dpr_v1.sql)
   const [dprToReview, setDprToReview] = useState(0)
+  const [roleDue,     setRoleDue]     = useState<{ open: number; overdue: number; review: number } | null>(null)   // role checklist (role_work_v1.sql)
 
   const today = format(new Date(), 'yyyy-MM-dd')
 
@@ -174,6 +175,18 @@ export default function EmployeeDashboard() {
           supabase.from('daily_reports').select('id', { count: 'exact', head: true }).is('review_status', null).neq('employee_id', user.id).gte('report_date', addDays(td, -2))
             .then(({ count, error }) => { if (!error) setDprToReview(count ?? 0) })
         }
+        // Role checklist: daily items still open (after 5 PM), weekly / monthly items overdue, and entries waiting for my review
+        Promise.all([supabase.rpc('my_role_work'), supabase.rpc('role_review_queue')]).then(([{ data: m, error }, { data: q }]) => {
+          if (error) return
+          const mm = m as { work_role: string | null; checks?: { frequency: string; due_date: string; entry: unknown }[] } | null
+          const checks = mm?.work_role ? mm.checks ?? [] : []
+          const h = new Date(Date.now() + 330 * 60000).getUTCHours()
+          const sunday = new Date(td + 'T00:00:00').getDay() === 0
+          const open = !sunday && h >= 17 ? checks.filter(c => c.frequency === 'daily' && !c.entry).length : 0
+          const overdue = checks.filter(c => c.frequency !== 'daily' && !c.entry && c.due_date <= td).length
+          const review = ((q as unknown[] | null) ?? []).length
+          if (open || overdue || review) setRoleDue({ open, overdue, review })
+        })
         // Birthdays: send today's alerts (each goes once), then list them. CEO looks 30 days ahead, staff 7.
         const ceo = (prof as { role?: string }).role === 'admin'
         supabase.rpc('birthday_alerts').then(() => {}, () => {})
@@ -280,6 +293,16 @@ export default function EmployeeDashboard() {
             className="block rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 hover:bg-amber-100">
             📝 <b>{dprDue === 'today' ? "Send today's daily report" : "Yesterday's daily report was not sent"}</b>{dprDue === 'today' ? ' (due by 8:00 PM)' : '. You can still send it today'} → Daily Report
           </Link>)}
+        {roleDue && (roleDue.open > 0 || roleDue.overdue > 0) && (
+          <Link href="/staff/role-work" className="block rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm text-orange-900 hover:bg-orange-100">
+            ✅ <b>Role checklist:</b>{roleDue.open > 0 && ` ${roleDue.open} item${roleDue.open > 1 ? 's' : ''} for today not filled (due by 8:00 PM)`}{roleDue.open > 0 && roleDue.overdue > 0 && ' ·'}{roleDue.overdue > 0 && ` ${roleDue.overdue} weekly / monthly item${roleDue.overdue > 1 ? 's' : ''} due or overdue`} → Role Checklist
+          </Link>
+        )}
+        {roleDue && roleDue.review > 0 && (
+          <Link href="/staff/role-work?tab=review" className="block rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 hover:bg-blue-100">
+            🔎 <b>{roleDue.review} checklist item{roleDue.review > 1 ? 's' : ''}</b> waiting for your review → Role Checklist
+          </Link>
+        )}
         {dprToReview > 0 && (
           <Link href="/staff/daily-report?tab=team" className="block rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 hover:bg-blue-100">
             📋 <b>{dprToReview} daily report{dprToReview > 1 ? 's' : ''}</b> waiting for your review → Daily Report

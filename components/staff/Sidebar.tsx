@@ -7,7 +7,7 @@ import {
   LayoutDashboard, CheckSquare, MapPin, Briefcase,
   FileText, Calendar, Users, BarChart3, Settings,
   LogOut, ChevronLeft, ChevronRight, Bell,
-  ClipboardList, UserCheck, Gauge, TrendingUp, IndianRupee, Wrench, Gift, SlidersHorizontal, ShieldCheck, MessageCircle, Receipt, NotebookPen, ClipboardCheck, LineChart, Calculator, CalendarCheck } from 'lucide-react'
+  ClipboardList, UserCheck, Gauge, TrendingUp, IndianRupee, Wrench, Gift, SlidersHorizontal, ShieldCheck, MessageCircle, Receipt, NotebookPen, ClipboardCheck, LineChart, Calculator, CalendarCheck, Lightbulb } from 'lucide-react'
 import Image from 'next/image'
 import { createClient } from '@/lib/supabase/client'
 import Avatar from '@/components/staff/Avatar'
@@ -45,6 +45,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Service & AMC',    href: '/staff/service',        icon: Wrench },
   { label: 'Weekly planning',  href: '/staff/planning',       icon: CalendarCheck },
   { label: 'Quality',          href: '/staff/quality',        icon: ShieldCheck },
+  { label: 'Improve',          href: '/staff/improve',        icon: Lightbulb },
   { label: 'Leave',            href: '/staff/leave',          icon: Calendar },
   // CEO and admin manager
   { label: 'Control room',     href: '/staff/control',        icon: Gauge,        managerOnly: true },

@@ -282,6 +282,7 @@ function NcrCard({ n, open, toggle, me, planner, people, reload }: { n: Ncr; ope
             </div>
           )}
           {n.status === 'verify' && isOwner && me.role !== 'admin' && <p className="text-xs text-slate-500">Waiting for someone else to verify your action.</p>}
+          <Link href={`/staff/improve?tab=kaizen&ncr=${n.id}&title=${encodeURIComponent(('Prevent: ' + n.description).slice(0, 110))}`} className="inline-block text-xs text-green-700 font-semibold hover:underline mr-3">Suggest an improvement (Kaizen)</Link>
           {['open', 'action', 'verify'].includes(n.status) && (me.role === 'admin' || me.role === 'task_manager') && (
             <button onClick={() => { const r = window.prompt('Why cancel this NCR? (it stays in the record)'); if (r !== null) call('ncr_cancel', { p_id: n.id, p_reason: r }) }} className="text-xs text-slate-400 hover:text-red-600">Cancel NCR</button>
           )}

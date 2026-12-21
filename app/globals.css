@@ -114,3 +114,19 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .staff-shell *, .staff-shell *::before, .staff-shell *::after { animation: none !important; transition: none !important; }
 }
+
+/* Live sky on the dashboard welcome card */
+@keyframes skyDrift   { from { transform: translateX(-28px); } to { transform: translateX(28px); } }
+@keyframes skyTwinkle { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+@keyframes skyRain    { from { transform: translateY(-40px) rotate(12deg); } to { transform: translateY(260px) rotate(12deg); } }
+@keyframes skyFlash   { 0%, 89%, 95%, 100% { opacity: 0; } 90%, 93% { opacity: .6; } 91.5% { opacity: .1; } }
+@keyframes skyShoot   { 0%, 86% { opacity: 0; transform: translate(0, 0) rotate(-28deg); } 88% { opacity: 1; } 95%, 100% { opacity: 0; transform: translate(-180px, 95px) rotate(-28deg); } }
+@keyframes skyGlow    { 0%, 100% { transform: scale(1); opacity: .9; } 50% { transform: scale(1.12); opacity: 1; } }
+@keyframes skyMist    { from { transform: translateX(-12%); } to { transform: translateX(12%); } }
+.sky-drift   { animation: skyDrift var(--d, 40s) ease-in-out infinite alternate; }
+.sky-twinkle { animation: skyTwinkle var(--d, 3s) ease-in-out infinite; }
+.sky-rain    { animation: skyRain var(--d, .9s) linear infinite; }
+.sky-flash   { animation: skyFlash 9s linear infinite; }
+.sky-shoot   { animation: skyShoot 13s ease-in infinite; }
+.sky-glow    { animation: skyGlow 6s ease-in-out infinite; }
+.sky-mist    { animation: skyMist 18s ease-in-out infinite alternate; }

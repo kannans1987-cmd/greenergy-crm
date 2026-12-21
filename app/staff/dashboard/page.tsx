@@ -5,11 +5,12 @@ import { createClient } from '@/lib/supabase/client'
 import Header from '@/components/staff/Header'
 import Link from 'next/link'
 import Avatar from '@/components/staff/Avatar'
+import SkyHero from '@/components/staff/SkyHero'
 import { appliedAt, shortNotice } from '@/lib/leave-notice'
 import { format } from 'date-fns'
 import { dprNeeded, dprReviewer, istToday, addDays } from '@/lib/dpr'
 import {
-  MapPin, Clock, TrendingUp, AlertCircle, Calendar, Sunrise, Sun, Moon, Camera,
+  MapPin, Clock, TrendingUp, AlertCircle, Calendar, Camera,
   ListTodo, HardHat, Fingerprint, Palmtree, Timer, Gauge, Users, ArrowRight, PartyPopper, Zap,
 } from 'lucide-react'
 
@@ -258,7 +259,6 @@ export default function EmployeeDashboard() {
 
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
-  const GreetIcon = hour < 12 ? Sunrise : hour < 17 ? Sun : Moon
 
   if (loading) {
     return (
@@ -277,24 +277,15 @@ export default function EmployeeDashboard() {
 
       <div className="flex-1 p-4 sm:p-6 space-y-6 max-w-6xl mx-auto w-full">
 
-        {/* Welcome, with my photo */}
-        <div className="relative overflow-hidden rounded-3xl p-5 sm:p-6 text-white shadow-xl shadow-emerald-900/15 bg-gradient-to-br from-emerald-600 via-teal-600 to-sky-700">
-          {/* sun and light */}
-          <div className="pointer-events-none absolute -top-16 -right-10 w-56 h-56 rounded-full bg-gradient-to-br from-amber-200 to-yellow-400 opacity-30 blur-2xl" />
-          <svg className="pointer-events-none absolute -top-10 right-4 sm:right-10 w-44 h-44 text-amber-200/40 animate-spinSlow" viewBox="0 0 100 100" aria-hidden="true">
-            {Array.from({ length: 12 }).map((_, i) => <line key={i} x1="50" y1="6" x2="50" y2="20" stroke="currentColor" strokeWidth="3" strokeLinecap="round" transform={`rotate(${i * 30} 50 50)`} />)}
-            <circle cx="50" cy="50" r="18" fill="currentColor" />
-          </svg>
-          <div className="pointer-events-none absolute -bottom-20 -left-10 w-64 h-64 rounded-full bg-white/10 blur-2xl" />
-          <div className="pointer-events-none absolute inset-0 opacity-[0.07]" style={{ backgroundImage: 'linear-gradient(115deg, transparent 0 46%, #fff 46% 48%, transparent 48% 100%)', backgroundSize: '28px 28px' }} />
-
-          <div className="relative flex items-center gap-4">
+        {/* Welcome, with my photo, under a live sky (sun / clouds / moon / weather) */}
+        <SkyHero>{sky => (
+          <div className="flex items-center gap-4">
             <Link href="/staff/profile" title={profile?.avatar_url ? 'My profile' : 'Add your photo'} className="shrink-0">
               <Avatar name={profile?.full_name} url={profile?.avatar_url} size={76} square className="border-4 border-white/80 shadow-xl" />
             </Link>
             <div className="min-w-0">
-              <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-50/90 bg-white/15 rounded-full px-2.5 py-0.5">
-                <GreetIcon size={12} /> {greeting}, {profile?.full_name?.split(' ')[0] ?? 'there'} 👋
+              <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/95 bg-white/15 backdrop-blur-sm rounded-full px-2.5 py-0.5">
+                <sky.GreetIcon size={12} /> {greeting}, {profile?.full_name?.split(' ')[0] ?? 'there'} 👋
               </p>
               <p className="staff-title text-xl sm:text-2xl font-extrabold truncate mt-1">{profile?.full_name}</p>
               <p className="text-sm text-white/85 truncate">{isSuper ? 'Super Admin' : isCeo ? 'CEO' : (profile?.designation || 'Greenergy team') + (profile?.intern ? ' · Intern' : '')}</p>
@@ -304,16 +295,17 @@ export default function EmployeeDashboard() {
                     <span className={`w-1.5 h-1.5 rounded-full ${isClockedIn ? 'bg-emerald-500 animate-pulse' : 'bg-amber-700'}`} />
                     {isClockedIn ? 'Clocked in' : attendance?.clock_out_time ? 'Day done' : 'Not clocked in'}
                   </span>)}
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold rounded-full px-2.5 py-1 bg-white/15">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold rounded-full px-2.5 py-1 bg-white/15 backdrop-blur-sm">
                   <ListTodo size={12} /> {pendingTasks + inProgressTasks} open task{pendingTasks + inProgressTasks === 1 ? '' : 's'}
                 </span>
+                {sky.chips}
                 {!profile?.avatar_url && (
                   <Link href="/staff/profile" className="inline-flex items-center gap-1.5 text-[11px] font-semibold bg-white/20 hover:bg-white/30 rounded-full px-2.5 py-1"><Camera size={12} /> Add your photo</Link>
                 )}
               </div>
             </div>
           </div>
-        </div>
+        )}</SkyHero>
 
         <BirthdayPanel rows={birthdays} meId={userId} isCeo={isCeo} noDob={noDob} />
 

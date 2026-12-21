@@ -20,7 +20,7 @@ interface AttendanceRecord {
   employee_id: string
   date: string
   session_no?: number | null
-  work_type: 'office' | 'site' | 'outside' | null
+  work_type: 'office' | 'site' | 'outside' | 'anywhere' | null
   clock_in_time: string
   clock_out_time: string | null
   clock_in_address: string | null
@@ -52,8 +52,8 @@ const PURPOSES: [Purpose, string][] = [
 const purposeLabel = (p?: string | null) => PURPOSES.find(([k]) => k === p)?.[1] ?? 'Out on work'
 interface Lead { id: string; quotation_number: string | null; customer_name: string; city: string | null }
 interface Ticket { id: string; ticket_number: string; customer_name: string; site_address: string | null; kind: string }
-interface Staff { id: string; full_name: string; designation: string | null; role: string; attendance_mode?: 'office' | 'field' | null; avatar_url?: string | null }
-type Mode = 'office' | 'field'
+interface Staff { id: string; full_name: string; designation: string | null; role: string; attendance_mode?: 'office' | 'field' | 'anywhere' | null; avatar_url?: string | null }
+type Mode = 'office' | 'field' | 'anywhere'
 
 const SELECT = '*,projects(name),office_locations(name)'
 
@@ -172,7 +172,7 @@ export default function AttendancePage() {
   const [allocLevel,      setAllocLevel]      = useState<string | null>(null)
   const [projects,        setProjects]        = useState<Project[]>([])
   const [offices,         setOffices]         = useState<Office[]>([])
-  const [workType,        setWorkType]        = useState<'office' | 'site' | 'service' | 'outside'>('office')
+  const [workType,        setWorkType]        = useState<'office' | 'site' | 'service' | 'outside' | 'anywhere'>('office')
   const [purpose,         setPurpose]         = useState<Purpose | ''>('')
   const [purposeNote,     setPurposeNote]     = useState('')
   const [selectedLead,    setSelectedLead]    = useState('')
@@ -288,7 +288,7 @@ export default function AttendancePage() {
   const lastRec     = todayRecs[todayRecs.length - 1] ?? null
   const todayRecord = openRec ?? lastRec
   const todayHours  = todayRecs.reduce((t, r) => t + Number(r.total_hours ?? 0), 0)
-  const multi       = mode === 'field'
+  const multi       = mode === 'field' || mode === 'anywhere'
   // Office staff: clock out for lunch and clock in again at the office (attendance_lunch_v1.sql)
   const breaksPerDay = Math.max(0, Math.min(3, Math.round(hours.breaks ?? 1)))
   const lunchMin     = hours.lunch ?? 60
@@ -322,9 +322,10 @@ export default function AttendancePage() {
     ])
     if (me?.role) setRole(me.role)
     setAllocLevel(me?.allocation_level ?? null)
-    const m: Mode = me?.attendance_mode === 'field' ? 'field' : 'office'
+    const m: Mode = me?.attendance_mode === 'field' ? 'field' : me?.attendance_mode === 'anywhere' ? 'anywhere' : 'office'
     setMode(m)
     if (m === 'field') setWorkType(w => w === 'office' ? 'site' : w)
+    if (m === 'anywhere') setWorkType(w => w === 'office' ? 'anywhere' : w)
     loadDevices(uid, me?.role === 'admin')
     const proj = ((myProjects ?? []) as unknown as { projects: Project | null }[]).map(r => r.projects).filter(Boolean) as Project[]
     setProjects(proj)
@@ -465,7 +466,7 @@ export default function AttendancePage() {
       const { data: newId, error } = await rpcSignedIn('attendance_clock_in', {
         p_device:    deviceKey?.id ?? null,
         p_secret:    deviceKey?.secret ?? null,
-        p_work_type: workType === 'office' ? 'office' : workType === 'outside' ? 'outside' : 'site',
+        p_work_type: workType === 'office' ? 'office' : workType === 'outside' ? 'outside' : workType === 'anywhere' ? 'anywhere' : 'site',
         p_project:   workType === 'site' ? selectedProject : workType === 'outside' && purpose !== 'site_visit' && outProject ? outProject : null,
         p_lat:       fix.latitude,
         p_lng:       fix.longitude,
@@ -474,6 +475,7 @@ export default function AttendancePage() {
         // only sent for a service job, so clock-in keeps working before service_v1.sql is run
         ...(workType === 'service' ? { p_ticket: selectedTicket } : {}),
         // only sent for "Out on work", so the other choices keep working before attendance_outside_v1.sql is run
+        ...(workType === 'anywhere' ? { p_note: purposeNote.trim() || null } : {}),
         ...(workType === 'outside' ? {
           p_purpose: purpose, p_note: purposeNote.trim() || null,
           p_quotation: purpose === 'site_visit' && selectedLead ? selectedLead : null,
@@ -616,7 +618,7 @@ export default function AttendancePage() {
     const { error } = await supabase.from('profiles').update({ attendance_mode: m }).eq('id', p.id)
     if (error) setModeMsg(/attendance_mode|schema cache/i.test(error.message)
       ? '❌ The database update for site / O&M attendance has not been run yet (supabase/attendance_multi_v1.sql).' : `❌ ${error.message}`)
-    else setModeMsg(`✅ ${p.full_name}: ${m === 'field' ? 'can clock in and out several times a day' : breaksPerDay > 0 ? `clocks in at the office, with ${breaksPerDay} lunch break${breaksPerDay > 1 ? 's' : ''} a day` : 'clocks in once a day'}`)
+    else setModeMsg(`✅ ${p.full_name}: ${m === 'field' ? 'can clock in and out several times a day' : m === 'anywhere' ? 'can clock in from anywhere (location recorded, no distance limit), several times a day' : breaksPerDay > 0 ? `clocks in at the office, with ${breaksPerDay} lunch break${breaksPerDay > 1 ? 's' : ''} a day` : 'clocks in once a day'}`)
     loadTeam(teamDate)
   }
 
@@ -679,6 +681,7 @@ export default function AttendancePage() {
   const leadName = (id?: string | null) => (id && leadNames[id]) || leads.find(x => x.id === id)?.customer_name || 'lead'
   const placeOf = (r: AttendanceRecord) =>
     r.work_type === 'office' ? `🏢 ${r.office_locations?.name ?? 'Office'}`
+      : r.work_type === 'anywhere' ? `📍 ${r.purpose_note || (r.clock_in_address ? r.clock_in_address.split(',').slice(0, 2).join(',') : 'Anywhere')}`
       : r.work_type === 'outside' ? `🚗 ${purposeLabel(r.purpose)}${r.quotation_id ? ' · ' + leadName(r.quotation_id) : ''}${r.projects?.name ? ' · ' + r.projects.name : ''}${r.purpose_note ? ' · ' + r.purpose_note : ''}`
       : r.service_ticket_id ? `🔧 Service job${r.projects?.name ? ' · ' + r.projects.name : ''}` : (r.projects?.name ?? '—')
 
@@ -721,7 +724,7 @@ export default function AttendancePage() {
   // Office staff out between sessions today (lunch / break), with how long so far
   const breakSince = (p: Staff): string | null => {
     const rs = byEmp.get(p.id) ?? []
-    if (teamDate !== today || p.attendance_mode === 'field' || !rs.length || rs.length > breaksPerDay) return null
+    if (teamDate !== today || (p.attendance_mode ?? 'office') !== 'office' || !rs.length || rs.length > breaksPerDay) return null
     if (!rs.every(r => r.clock_out_time) || nowIst >= endFor(p.id)) return null
     return rs[rs.length - 1].clock_out_time!
   }
@@ -818,8 +821,8 @@ export default function AttendancePage() {
                   <>
                     <div>
                       <p className="block text-sm font-medium text-slate-700 mb-1.5">{onBreak ? 'Back from your break? Clock in again at the office' : multi && todayRecs.length ? 'Where are you now?' : 'Where are you working today?'}</p>
-                      <div className={`grid gap-2 grid-cols-2 ${tickets.length ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
-                        {([['office', 'At the office', Building2], ['site', 'Project site', HardHat], ['outside', 'Out on work', Car], ...(tickets.length ? [['service', 'Service job', Wrench]] as const : [])] as const).filter(([v]) => !onBreak || v === 'office').map(([v, label, Icon]) => (
+                      <div className={`grid gap-2 grid-cols-2 ${(tickets.length ? 1 : 0) + (mode === 'anywhere' ? 1 : 0) === 1 ? 'sm:grid-cols-4' : (tickets.length && mode === 'anywhere') ? 'sm:grid-cols-5' : 'sm:grid-cols-3'}`}>
+                        {([...(mode === 'anywhere' ? [['anywhere', 'Where I am now', MapPin]] as const : []), ['office', 'At the office', Building2], ['site', 'Project site', HardHat], ['outside', 'Out on work', Car], ...(tickets.length ? [['service', 'Service job', Wrench]] as const : [])] as const).filter(([v]) => !onBreak || v === 'office').map(([v, label, Icon]) => (
                           <button key={v} type="button" onClick={() => { setWorkType(v); setStatus('') }}
                             className={`flex items-center justify-center gap-2 py-3 rounded-xl border text-sm font-semibold transition ${
                               workType === v ? 'border-green-600 bg-green-50 text-green-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
@@ -829,7 +832,17 @@ export default function AttendancePage() {
                       </div>
                     </div>
 
-                    {workType === 'outside' ? (
+                    {workType === 'anywhere' ? (
+                      <div className="space-y-2">
+                        <label htmlFor="anywhere-note" className="block text-sm font-medium text-slate-700">Where / what are you working on? <span className="text-slate-400 font-normal">(optional)</span></label>
+                        <input id="anywhere-note" value={purposeNote} onChange={e => setPurposeNote(e.target.value)} maxLength={300}
+                          placeholder="e.g. Villianur site, then supplier visit"
+                          className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-green-500" />
+                        <p className="text-xs text-slate-500 bg-slate-50 border border-slate-100 rounded-lg p-3">
+                          📍 You can clock in from any place. Your GPS location and address are saved with the time, so the CEO can see where you were. Clock out when you finish; you can clock in again later today.
+                        </p>
+                      </div>
+                    ) : workType === 'outside' ? (
                       <div className="space-y-3">
                         <div>
                           <p className="block text-sm font-medium text-slate-700 mb-1.5">Going out for <span className="text-red-500">*</span></p>
@@ -1085,7 +1098,7 @@ export default function AttendancePage() {
                   {staff.map(p => {
                     const rs = byEmp.get(p.id) ?? []
                     const dayTotal = rs.reduce((t, r) => t + Number(r.total_hours ?? 0), 0)
-                    const pMode: Mode = p.attendance_mode === 'field' ? 'field' : 'office'
+                    const pMode: Mode = p.attendance_mode === 'field' ? 'field' : p.attendance_mode === 'anywhere' ? 'anywhere' : 'office'
                     const nameCell = (
                       <td className="px-4 py-3 align-top" rowSpan={Math.max(rs.length, 1) + (rs.length > 1 ? 1 : 0)}>
                         <div className="flex items-center gap-2.5">
@@ -1102,8 +1115,9 @@ export default function AttendancePage() {
                             className="mt-1 text-xs border border-slate-200 rounded-md px-1.5 py-0.5 bg-white text-slate-600">
                             <option value="office">{breaksPerDay > 0 ? 'Office · lunch break' : 'Office · once a day'}</option>
                             <option value="field">Field · several a day</option>
+                            <option value="anywhere">Anywhere · no location limit</option>
                           </select>
-                        ) : pMode === 'field' && <p className="text-[11px] text-slate-400">Field · several a day</p>}
+                        ) : pMode !== 'office' && <p className="text-[11px] text-slate-400">{pMode === 'field' ? 'Field · several a day' : 'Anywhere · no location limit'}</p>}
                         {isCeo && (
                           <button onClick={() => setAddFor({ id: p.id, full_name: p.full_name, absence: (teamLeave.get(p.id) ?? []).some(l => l.type === 'absence') })}
                             className="block mt-1 text-xs text-green-700 underline">{rs.length ? '+ Add a session' : '+ Add attendance'}</button>)}

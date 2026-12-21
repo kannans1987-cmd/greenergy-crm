@@ -48,7 +48,7 @@ export default function PortalPage() {
       {/* Header */}
       <header className="px-6 py-5 flex items-center justify-between max-w-5xl mx-auto w-full">
         <div className="flex items-center gap-3">
-          <Image src="/logo.png" alt="Greenergy Solar Solutions" width={110} height={46} className="rounded-lg" />
+          <Image src="/logo-web.png" alt="Greenergy Solar Solutions" width={110} height={64} className="rounded-lg" />
         </div>
         <a
           href="tel:+919943256109"

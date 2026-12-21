@@ -77,7 +77,7 @@ function LoginContent() {
           {/* Logo on white card */}
           <div className="mb-8 flex justify-center">
             <div className="bg-white rounded-2xl px-8 py-5 shadow-2xl">
-              <Image src="/logo.png" alt="Greenergy Solar Solutions" width={200} height={110} />
+              <Image src="/logo-web.png" alt="Greenergy Solar Solutions" width={200} height={116} priority />
             </div>
           </div>
 
@@ -127,7 +127,7 @@ function LoginContent() {
 
           {/* Mobile logo */}
           <div className="lg:hidden flex items-center gap-3 mb-8">
-            <Image src="/logo.png" alt="Greenergy Solar Solutions" width={120} height={60} />
+            <Image src="/logo-web.png" alt="Greenergy Solar Solutions" width={120} height={70} />
           </div>
 
           {/* Error banners */}

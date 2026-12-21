@@ -313,10 +313,10 @@ export default function QuotePage() {
         <div className="max-w-3xl mx-auto text-center">
           <div className="flex justify-center mb-5">
             <Image
-              src="/logo.png"
+              src="/logo-web.png"
               alt="Greenergy Solar Solutions"
               width={140}
-              height={60}
+              height={81}
               className="rounded-xl"
               priority
             />

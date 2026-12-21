@@ -53,7 +53,7 @@ function ResetPasswordContent() {
       <div className="w-full max-w-md bg-white rounded-2xl shadow-lg p-8">
 
         <div className="flex justify-center mb-6">
-          <Image src="/logo.png" alt="Greenergy Solar Solutions" width={140} height={70} />
+          <Image src="/logo-web.png" alt="Greenergy Solar Solutions" width={140} height={81} />
         </div>
 
         <h1 className="text-2xl font-bold text-slate-900 text-center mb-1">Set New Password</h1>

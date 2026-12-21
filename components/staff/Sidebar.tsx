@@ -133,8 +133,8 @@ export default function Sidebar() {
       <div className={`relative px-3 pt-4 pb-3 ${wide ? '' : 'flex justify-center'}`}>
         <Link href="/staff/dashboard" className={`flex items-center justify-center rounded-2xl bg-white shadow-lg shadow-black/20 ring-1 ring-white/40 ${wide ? 'px-4 py-2.5' : 'p-1.5'}`}>
           {wide
-            ? <Image src="/logo.png" alt="Greenergy Solar Solutions" width={128} height={54} priority />
-            : <Image src="/logo.png" alt="Greenergy" width={36} height={36} className="object-contain" />}
+            ? <Image src="/logo-web.png" alt="Greenergy Solar Solutions" width={160} height={93} priority />
+            : <Image src="/logo-mark.png" alt="Greenergy" width={36} height={36} className="object-contain" />}
         </Link>
         {mobileOpen && (
           <button onClick={() => setMobileOpen(false)} aria-label="Close menu"

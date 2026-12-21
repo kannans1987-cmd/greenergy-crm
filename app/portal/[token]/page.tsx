@@ -170,7 +170,7 @@ export default function CustomerPortal() {
         <div className="max-w-3xl mx-auto px-4 py-6">
           <div className="flex items-center gap-3 mb-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="Greenergy" className="h-10 bg-white rounded-lg px-2 py-1 object-contain" />
+            <img src="/logo-web.png" alt="Greenergy" className="h-10 bg-white rounded-lg px-2 py-1 object-contain" />
             <div>
               <p className="text-xs text-green-400 font-semibold tracking-widest uppercase">greENERGY Solar Solutions</p>
               <p className="text-[10px] text-slate-400">Pondicherry • Since 2011 • MNRE Certified</p>

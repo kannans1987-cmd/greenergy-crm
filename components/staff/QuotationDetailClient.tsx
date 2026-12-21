@@ -13,6 +13,7 @@ import {
   REGION_LABELS, GST_NOTE, whatsappLink, suggestNextFollowUp, followUpState, isEditable, ROLE_LABELS, type Role,
   JOBS, PRE_VISIT, isManager,
 } from '@/lib/workflow'
+import { createClient } from '@/lib/supabase/client'
 import { getBestFix, mapLink } from '@/lib/geo'
 import CostingTable, { type Costing } from '@/components/staff/CostingTable'
 import HotColdPicker from '@/components/staff/HotColdPicker'
@@ -104,6 +105,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 export default function QuotationDetailClient({ id }: { id: string }) {
   const router = useRouter()
   const [q, setQ] = useState<Q | null>(null)
+  // job card confirm panel: who closed the order (order_credit_v2.sql)
+  const [jc, setJc] = useState<{ won: string; suggested: string | null; name: string | null; reason: string | null; picker: boolean } | null>(null)
   const [staff, setStaff] = useState<(Person & { role: string; allocation_level?: AllocationLevel })[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -448,10 +451,35 @@ Reason (e.g. duplicate, test, wrong customer):`)
               onClick={() => { const r = window.prompt('How did the customer accept? (signed copy, WhatsApp message…)'); if (r && r.trim()) act('accept', { remarks: r.trim(), mark_hot: window.confirm('Also mark this quotation HOT? (needed for the job card)') }, 'Acceptance recorded') }}>
               <ClipboardCheck size={12} /> Customer accepted</button>}
             {can.convert && <button className={`${BTN} bg-emerald-700 text-white hover:bg-emerald-800`} disabled={!!busy || !!why} title={why}
-              onClick={async () => { if (!window.confirm(`Create the numbered job card for ${q.customer_name}? The quotation is then locked.`)) return
-                const r = await call(`/api/quotations/${id}/convert`, 'POST', {}, 'convert', 'Job card created'); if (r?.project_id) router.push(`/staff/projects/${r.project_id}`) }}>
+              onClick={async () => {
+                // Ask who closed the order (order_credit_v2.sql); the automatic choice is pre-selected
+                const { data: sg, error: sgErr } = await createClient().rpc('order_credit_suggest', { p_quotation: id })
+                const s = sg as { won_by: string | null; name: string | null; reason: string | null } | null
+                setJc({ won: s?.won_by ?? '', suggested: s?.won_by ?? null, name: s?.name ?? null, reason: s?.reason ?? null, picker: !sgErr })
+              }}>
               {busy === 'convert' ? <Loader2 size={12} className="animate-spin" /> : <Zap size={12} />} Create numbered job card</button>}
             {can.convert && why && <span className="text-xs text-slate-500 self-center">{why}</span>}
+            {can.convert && jc && (
+              <div className="basis-full rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 text-sm space-y-2">
+                <p className="font-semibold text-slate-900">Create the numbered job card for {q.customer_name}? The quotation is then locked.</p>
+                {jc.picker && (
+                  <label className="block text-xs text-slate-600">🏆 Who closed (won) this order?
+                    <select value={jc.won} onChange={e => setJc({ ...jc, won: e.target.value })}
+                      className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm min-w-[16rem] bg-white">
+                      <option value="">Automatic{jc.name ? ` (${jc.name})` : ''}</option>
+                      {staff.map(p => <option key={p.id} value={p.id}>{p.full_name}{p.id === jc.suggested ? ' (automatic choice)' : ''}</option>)}
+                    </select>
+                    {jc.name && <span className="block mt-1 text-[11px] text-slate-500">Automatic choice: <b>{jc.name}</b> ({jc.reason}). Change it if someone else closed the deal; only that person is credited and told.</span>}
+                  </label>)}
+                <div className="flex gap-2">
+                  <button className={`${BTN} bg-emerald-700 text-white hover:bg-emerald-800`} disabled={!!busy}
+                    onClick={async () => {
+                      const r = await call(`/api/quotations/${id}/convert`, 'POST', jc.picker ? { won_by: jc.won || null } : {}, 'convert', 'Job card created')
+                      if (r?.project_id) { setJc(null); router.push(`/staff/projects/${r.project_id}`) } }}>
+                    {busy === 'convert' ? <Loader2 size={12} className="animate-spin" /> : <Zap size={12} />} Create job card</button>
+                  <button className={`${BTN} bg-white text-slate-700 border border-slate-200`} onClick={() => setJc(null)}>Cancel</button>
+                </div>
+              </div>)}
             {can.revise && <button className={`${BTN} bg-slate-100 text-slate-700 hover:bg-slate-200`} disabled={!!busy}
               onClick={() => { if (window.confirm('Revise this quotation? It returns to draft, the customer link stops working and the CEO must approve it again.')) act('revise', {}, 'Revision started') }}>
               <RotateCcw size={12} /> Revise</button>}

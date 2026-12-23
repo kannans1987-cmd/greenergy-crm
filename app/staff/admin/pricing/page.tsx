@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import Header from '@/components/staff/Header'
 import { Loader2, CheckCircle, AlertTriangle, Settings, Zap } from 'lucide-react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // ─── TYPES ───────────────────────────────────────────────────────────────────
 
@@ -141,6 +142,7 @@ export default function PricingSettingsPage() {
   }, [])
 
   useEffect(() => { loadData() }, [loadData])
+  useAutoRefresh(loadData)
 
   // ── TAB RULES ───────────────────────────────────────────────
   const tabRules = editState.filter(r => {

@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import Header from '@/components/staff/Header'
 import { format } from 'date-fns'
 import { ShieldCheck, CheckCircle } from 'lucide-react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // CEO only: everything the Super Admin changed (super_admin_v1.sql). Nobody can edit or delete these
 // records; the CEO marks them reviewed.
@@ -91,6 +92,7 @@ export default function SuperAdminActivityPage() {
     })
   }, [])
   useEffect(() => { if (allowed) load() }, [allowed, load])
+  useAutoRefresh(() => { if (allowed) return load() })
 
   const review = async (ids: number[], done: boolean) => {
     if (!ids.length) return

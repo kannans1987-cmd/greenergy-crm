@@ -16,6 +16,7 @@ import { ROLE_LABELS } from '@/lib/workflow'
 import Link from 'next/link'
 import { quotationWork, type QuotationWorkItem } from '@/lib/quotation-work'
 import { FileText, ExternalLink } from 'lucide-react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 interface Task {
   id: string
@@ -376,6 +377,11 @@ export default function TasksPage() {
     }
     init()
   }, [loadTasks])
+  useAutoRefresh(() => {
+    if (!profile) return
+    const all = canAllocate(profile.role, profile.allocation_level ?? null)
+    return Promise.all([loadTasks(profile.id, all ? 'manager' : profile.role), loadQuotationWork(profile.id, all)])
+  })
 
   const handleUpdateTask = async (id: string, status: string, notes?: string) => {
     const updates: Record<string, unknown> = { status, updated_at: new Date().toISOString() }

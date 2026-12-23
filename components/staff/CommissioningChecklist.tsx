@@ -5,6 +5,7 @@ import { Camera, CheckCircle, Loader2, AlertTriangle, ExternalLink, MessageSquar
 import { createClient } from '@/lib/supabase/client'
 import { whatsappLink } from '@/lib/workflow'
 import { COMM_PHOTOS, COMM_VALUES, COMM_OPTIONAL, COMM_CHECKS, referralLink } from '@/lib/growth'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Mistake-proof commissioning: the "Commissioning certificate issued" milestone cannot be ticked until
 // every photo, test value and hand-over check is in and the customer has signed (the database checks it).
@@ -71,6 +72,7 @@ export default function CommissioningChecklist({ projectId, canWork, isCeo, isMg
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   if (missingDb) return null
   const done = !!r?.completed_at

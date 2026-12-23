@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Trophy, Pencil, X } from 'lucide-react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 interface Step { step: string; who: string | null; given_by?: string | null; at: string | null; detail?: string | null }
 interface Trail {
@@ -32,6 +33,7 @@ export default function OrderCredit({ quotationId, canEdit, staff }: { quotation
     if (!error && data) setT(data as Trail)
   }, [quotationId])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
   if (!t) return null
 
   const save = async () => {

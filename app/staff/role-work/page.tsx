@@ -9,6 +9,7 @@ import { ClipboardCheck, ListChecks, Users, Settings2, CheckCircle2, XCircle, Mi
   ChevronLeft, AlertTriangle, RotateCcw, Lock, Plus, Save } from 'lucide-react'
 import { ROLE_LABEL, ROLES, REVIEWER_LABEL, WEEKDAYS, type WorkRole } from '@/lib/role-work'
 import { istToday, addDays } from '@/lib/dpr'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 type Status = 'done' | 'na' | 'not_done'
 interface Entry { id: string; status: Status; proof: string | null; note: string | null; done_on: string; late: boolean; submitted_at: string; review_status: 'ok' | 'redo' | null; review_note: string | null }
@@ -126,6 +127,7 @@ function MyChecklist({ flash }: { flash: (m: string) => void }) {
     setDraft(d)
   }, [day])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   if (!data) return err ? <p className="text-sm text-red-600">{err}</p> : null
   const groups = (['daily', 'weekly', 'monthly'] as const).map(f => [f, data.checks.filter(c => c.frequency === f)] as const).filter(([, l]) => l.length)
@@ -237,6 +239,7 @@ function ReviewQueue({ flash, onCount }: { flash: (m: string) => void; onCount: 
     const r = (data ?? []) as QItem[]; setRows(r); onCount(r.length)
   }, [])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
   const review = async (ids: string[], status: 'ok' | 'redo') => {
     setBusy(true)
     for (const id of ids) {
@@ -323,6 +326,7 @@ function TrackerDay({ flash }: { flash: (m: string) => void }) {
     setRows((data ?? []) as TPerson[])
   }, [day])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
   const review = async (id: string, status: 'ok' | 'redo') => {
     const note = status === 'redo' ? prompt('What needs to be corrected?') ?? '' : ''
     if (status === 'redo' && !note.trim()) return
@@ -508,6 +512,7 @@ function Setup({ flash }: { flash: (m: string) => void }) {
     setPeople((p ?? []) as PersonRow[]); setItems((it ?? []) as Item[])
   }, [])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   const setWho = async (id: string, v: string) => {
     const { error } = await supabase.rpc('set_work_role', { p_user: id, p_role: v })

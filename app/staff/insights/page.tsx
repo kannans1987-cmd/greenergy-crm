@@ -8,6 +8,7 @@ import { inr, isManager } from '@/lib/workflow'
 import { LOST_REASONS, lostLabel, SOURCE_LABELS } from '@/lib/growth'
 import OrderWins from '@/components/staff/OrderWins'
 import QualificationInsights from '@/components/staff/QualificationInsights'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Sales insights: funnel, where the jobs come from, why deals are lost (Pareto), speed to lead, cycle time,
 // team hours. Numbers become meaningful after about 30 enquiries; until then the counts are the story.
@@ -62,6 +63,7 @@ export default function Insights() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   const m = useMemo(() => {
     const since = days ? Date.now() - days * 86400000 : 0

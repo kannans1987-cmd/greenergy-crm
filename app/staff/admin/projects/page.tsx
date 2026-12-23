@@ -6,6 +6,7 @@ import Header from '@/components/staff/Header'
 import Link from 'next/link'
 import { Plus, Briefcase, MapPin, Calendar, FileText, X, Loader2, ChevronRight } from 'lucide-react'
 import { format } from 'date-fns'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 interface Project {
   id: string; project_number: string; name: string; customer_name: string | null
@@ -92,6 +93,7 @@ export default function ProjectsPage() {
   }, [])
 
   useEffect(() => { loadData() }, [loadData])
+  useAutoRefresh(loadData)
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault(); setCreating(true)

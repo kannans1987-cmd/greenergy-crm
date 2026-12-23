@@ -10,6 +10,7 @@ import Avatar from '@/components/staff/Avatar'
 import { PHOTO_EVENT } from '@/lib/staff-photo'
 import { navFor } from '@/components/staff/nav'
 import { format } from 'date-fns'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 interface Note { id: string; title: string; message: string | null; link: string | null; is_read: boolean | null; created_at: string }
 
@@ -64,6 +65,14 @@ export default function Header({ title, subtitle }: Props) {
         .then(({ count }) => setUnread(count ?? 0))
     })
   }, [])
+  // keep the bell's count current along with the page
+  useAutoRefresh(async () => {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return
+    const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true })
+      .eq('user_id', user.id).eq('is_read', false)
+    setUnread(count ?? 0)
+  })
   useEffect(() => {
     const on = (e: Event) => setProfile(p => p ? { ...p, avatar_url: (e as CustomEvent<string | null>).detail } : p)
     window.addEventListener(PHOTO_EVENT, on)

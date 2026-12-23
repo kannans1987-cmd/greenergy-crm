@@ -8,6 +8,7 @@ import { setStaffPhoto, removeStaffPhoto, announceMyPhoto } from '@/lib/staff-ph
 import { isSalesStaff } from '@/lib/allocation'
 import { dprAuto } from '@/lib/dpr'
 import { UserCheck, UserX, Shield, Users, Clock, KeyRound, Trash2 } from 'lucide-react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 interface Registration {
   id: string; full_name: string; email: string; phone: string | null
@@ -129,6 +130,7 @@ export default function UserManagementPage() {
   }, [])
 
   useEffect(() => { loadData() }, [loadData])
+  useAutoRefresh(loadData)
 
   const handleApprove = async (reg: Registration) => {
     setActionId(reg.id)

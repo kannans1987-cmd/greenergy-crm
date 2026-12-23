@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/client'
 import { GST_RATES, type MasterItem } from '@/lib/invoice'
 import { planImport, gstOf, numOf } from '@/lib/material-import'
 import { readXlsx, type SheetText } from '@/lib/xlsx-lite'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Materials list for the invoice maker (item_invoice_v1.sql): picking an item on an invoice fills HSN, unit, rate and GST.
 // Import: paste rows copied from Excel, or choose an .xlsx / CSV file. Columns are found by their headings
@@ -35,6 +36,7 @@ export default function MaterialsPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   const say = (t: string) => { setMsg(t); setTimeout(() => setMsg(''), 5000) }
   const clean = (x: { name: string; hsn: string; unit: string; rate: string; gst_pct: string }) => ({

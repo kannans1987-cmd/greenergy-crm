@@ -6,6 +6,7 @@ import Header from '@/components/staff/Header'
 import Link from 'next/link'
 import { FileText, Clock, CheckCircle, ChevronDown, ArrowRight, Briefcase, AlertTriangle } from 'lucide-react'
 import { format } from 'date-fns'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 interface NumberedJob {
   id: string; job_number: string; name: string; customer_name: string | null
@@ -69,6 +70,7 @@ export default function JobCardsPage() {
     }
     init()
   }, [loadCards])
+  useAutoRefresh(() => { if (profile) return loadCards(profile.id, profile.role, profile.allocation_level === 'project') })
 
   const handleSaveNotes = async (cardId: string) => {
     setSaving(cardId)

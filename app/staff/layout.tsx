@@ -1,5 +1,6 @@
 import Sidebar from '@/components/staff/Sidebar'
 import TargetBanner from '@/components/staff/TargetBanner'
+import AutoRefresh from '@/components/staff/AutoRefresh'
 
 export default function StaffLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -9,6 +10,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
         <TargetBanner />
         {children}
       </main>
+      <AutoRefresh />
     </div>
   )
 }

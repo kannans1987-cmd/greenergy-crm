@@ -9,6 +9,7 @@ import { createClient } from '@/lib/supabase/client'
 import { inr, todayIso, isManager } from '@/lib/workflow'
 import { SERVICE_KINDS, SERVICE_STATUS, SERVICE_STATUS_COLORS, daysBetween } from '@/lib/growth'
 import { canAllocate, allocatable, type AllocationLevel } from '@/lib/allocation'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Service after installation: breakdown / cleaning / inspection jobs and yearly maintenance contracts (AMC).
 // Technicians see the jobs given to them; the CEO and admin manager see everything and sell / renew AMCs.
@@ -58,6 +59,7 @@ function ServicePage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
   // "Offer an AMC" from a project page opens the form filled in for that customer
   useEffect(() => {
     const pid = params.get('new_amc')

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { CalendarClock, Pencil, X, Loader2 } from 'lucide-react'
 import { STAGE_LABEL, lakh, shortDate } from '@/lib/pipeline'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 interface F {
   stage: string; value: number; estimated: boolean; default_prob: number | null; override: number | null; override_note: string | null
@@ -27,6 +28,7 @@ export default function DealForecast({ quotationId, status }: { quotationId: str
     if (!error && data) setF(data as F)
   }, [quotationId])
   useEffect(() => { load() }, [load, status])
+  useAutoRefresh(load)
   if (!f || !f.open) return null
 
   const save = async () => {

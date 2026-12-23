@@ -10,6 +10,7 @@ import { createClient } from '@/lib/supabase/client'
 import { isManager } from '@/lib/workflow'
 import { lostLabel, SOURCE_LABELS } from '@/lib/growth'
 import { STAGES, STAGE_LABEL, SEGMENT_LABEL, lakh, monthName, shortDate, type DealRow } from '@/lib/pipeline'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 type Tab = 'week' | 'forecast' | 'kpis'
 const CARD = 'bg-white rounded-xl border border-slate-100 shadow-sm'
@@ -122,6 +123,7 @@ export default function PipelinePage() {
     setErr('')
     if (tab === 'week') loadWeek(); else if (tab === 'forecast') loadForecast(); else loadKpis()
   }, [ok, tab, loadWeek, loadForecast, loadKpis])
+  useAutoRefresh(() => { if (ok) return tab === 'week' ? loadWeek() : tab === 'forecast' ? loadForecast() : loadKpis() })
 
   const saveReview = async () => {
     if (!rv) return

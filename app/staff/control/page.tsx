@@ -7,6 +7,7 @@ import Header from '@/components/staff/Header'
 import { createClient } from '@/lib/supabase/client'
 import { inr, todayIso, isManager, STATUS_LABELS, whatsappLink } from '@/lib/workflow'
 import { hoursAgo, daysBetween } from '@/lib/growth'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Andon board: everything that is stuck today, for the CEO and the admin manager. Each line links to where it is fixed.
 
@@ -71,6 +72,7 @@ export default function ControlRoom() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   if (loading) return <div className="flex items-center justify-center h-screen"><Loader2 className="animate-spin text-green-600" /></div>
   if (!isManager(role)) return <div className="p-10 text-center text-slate-500">The Control room is for the CEO and the admin manager.</div>

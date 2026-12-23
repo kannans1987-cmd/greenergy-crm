@@ -10,6 +10,7 @@ import {
   type Kaizen, type RaciPosition, type RaciProcess, type TocStage,
 } from '@/lib/improve'
 import { Loader2, Lightbulb, ThumbsUp, Plus, Printer, AlertTriangle, Info, Settings2 } from 'lucide-react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Continuous improvement (supabase/improve_v1.sql): Kaizen ideas (PDCA), RACI "who does what", and the
 // Theory of Constraints bottleneck finder.
@@ -73,6 +74,7 @@ function KaizenTab({ me, planner, prefill, clearPrefill }: { me: Me; planner: bo
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filter])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get('idea')
     if (id) { setOpenId(id); setFilter('all') }
@@ -259,6 +261,7 @@ function RaciTab() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
   const run = async (fn: string, args: Record<string, unknown>) => {
     const { error } = await supabase.rpc(fn, args)
     if (error) setErr(needsUpdate(error.message)); else { setErr(''); load() }

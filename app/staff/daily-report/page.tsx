@@ -9,6 +9,7 @@ import { NotebookPen, CheckCircle2, AlertTriangle, Clock, ChevronLeft, ChevronRi
 import { format } from 'date-fns'
 import { dprNeeded, dprReviewer, dprAuto, dprReviewAuto, istToday, addDays, pastDeadline } from '@/lib/dpr'
 import { personTitle, type AllocationLevel } from '@/lib/allocation'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 interface Me { id: string; full_name: string; role: string; allocation_level?: string | null; designation?: string | null; dpr_required?: boolean | null; dpr_reviews?: boolean | null; status?: string | null }
 interface Report {
@@ -155,6 +156,7 @@ function MyReport({ me, flash }: { me: Me; flash: (m: string) => void }) {
     setAtt(a as typeof att)
   }, [day, me.id])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   const locked = current?.review_status === 'ok'
   const set = (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLTextAreaElement>) => setForm(f => ({ ...f, [k]: e.target.value }))
@@ -291,6 +293,7 @@ function TeamDay({ me, flash }: { me: Me; flash: (m: string) => void }) {
     setReports(Object.fromEntries(((rs ?? []) as Report[]).map(r => [r.employee_id, r])))
   }, [day])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   const sunday = new Date(day + 'T00:00:00').getDay() === 0
   const state = (r: DayRow): [string, string] => {

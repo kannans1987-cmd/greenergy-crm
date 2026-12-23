@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { CONSTRAINT_KINDS, CONSTRAINT_LABEL, shortDay, type Cpm, type CpmStage } from '@/lib/planning'
 import { GitBranch, Loader2, AlertTriangle, CheckCircle2, Plus, Info } from 'lucide-react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Critical path (CPM) and the constraints log on a job card (supabase/planning_v1.sql)
 const CARD = 'bg-white rounded-xl border border-slate-100 shadow-sm'
@@ -29,6 +30,7 @@ export default function CriticalPath({ projectId }: { projectId: string }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
   const say = (t: string, ok = true) => { setMsg({ t, ok }); setTimeout(() => setMsg(null), 5000) }
 
   if (hidden) return null

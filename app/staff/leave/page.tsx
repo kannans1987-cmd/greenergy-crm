@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import Header from '@/components/staff/Header'
 import { format } from 'date-fns'
 import { Calendar, Plus, Clock, CheckCircle, XCircle, AlertTriangle, FileText, Upload, ShieldAlert, Info } from 'lucide-react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Leave policy and two-level approval: Sr Admin Manager → CEO (supabase/leave_policy_v1.sql).
 // Permissions too: the Sr Admin Manager forwards them to the CEO (supabase/leave_forward_v1.sql).
@@ -86,6 +87,7 @@ export default function LeavePage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
   useEffect(() => { if (reviewer) setTab('decide') }, [reviewer])
   useEffect(() => {
     if (!me || ceo) return
@@ -465,6 +467,7 @@ function Absences({ supabase, onDone, say }: { supabase: SB; onDone: () => void;
     else setRows(data ?? [])
   }, [supabase])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   // Group each person's consecutive days into one absence
   const groups = useMemo(() => {

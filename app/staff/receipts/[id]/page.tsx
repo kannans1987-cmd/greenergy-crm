@@ -8,6 +8,7 @@ import { ArrowLeft, Printer, MessageSquare, XCircle, Loader2 } from 'lucide-reac
 import { createClient } from '@/lib/supabase/client'
 import { dmyDash, inrWords } from '@/lib/invoice'
 import { whatsappLink } from '@/lib/workflow'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 interface Receipt { id: string; receipt_number: string | null; payment_id: string; project_id: string; amount: number; mode: string | null
   reference: string | null; received_on: string; recorded_by_name: string | null; created_at: string
@@ -54,6 +55,7 @@ export default function ReceiptPage({ params }: { params: { id: string } }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.id])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   if (loading) return <div className="flex items-center justify-center h-screen"><Loader2 className="animate-spin text-green-600" /></div>
   if (err || !r || !proj) return <div className="p-8 text-sm text-red-600">{err || 'Receipt not found.'}</div>

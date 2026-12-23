@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { inr, STAGES } from '@/lib/workflow'
 import { FLAG, CATEGORY_LABEL, indexTone, fmtIndex, type JobSummary } from '@/lib/jobcost'
 import { Loader2, Settings2, Info } from 'lucide-react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Job costing + Earned Value Management across all job cards (supabase/jobcost_v1.sql).
 // For the CEO and staff with "prices and margin" access. Money is in rupees before GST.
@@ -47,6 +48,7 @@ export default function CostingPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scope])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   const t = d?.totals
   const rows = [...(d?.rows ?? [])].sort((a, b) => (FLAG_ORDER[a.flag] - FLAG_ORDER[b.flag]) || ((a.cpi ?? 9) - (b.cpi ?? 9)))

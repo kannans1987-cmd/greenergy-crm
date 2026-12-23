@@ -3,6 +3,7 @@
 // BANT / MEDDIC lead qualification on a quotation (supabase/qualification_v1.sql).
 // The people working on the quotation fill it in; the database scores it and keeps every save.
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 import { createClient } from '@/lib/supabase/client'
 import { Target, Pencil, X, AlertTriangle, History, Loader2 } from 'lucide-react'
 import {
@@ -66,6 +67,7 @@ export default function Qualification({ quotationId, status }: { quotationId: st
     if (!error && data) setF(data as Form)
   }, [quotationId])
   useEffect(() => { load() }, [load, status])
+  useAutoRefresh(load)
 
   const preview = useMemo(() => f ? evaluate(fw, f.questions, ans) : null, [f, fw, ans])
   if (!f) return null

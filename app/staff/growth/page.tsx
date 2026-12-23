@@ -7,6 +7,7 @@ import Header from '@/components/staff/Header'
 import { createClient } from '@/lib/supabase/client'
 import { inr, isManager, whatsappLink } from '@/lib/workflow'
 import { referralLink, groupLink } from '@/lib/growth'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Cheapest new leads: happy customers and neighbours. Every customer has a referral code; each lead from their
 // link is tracked, and the reward is due when that lead becomes a job. Neighbour groups get a shared link and
@@ -50,6 +51,7 @@ export default function Growth() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   if (loading) return <div className="flex items-center justify-center h-screen"><Loader2 className="animate-spin text-green-600" /></div>
   if (!isManager(role)) return <div className="p-10 text-center text-slate-500">This page is for the CEO and the admin manager.</div>

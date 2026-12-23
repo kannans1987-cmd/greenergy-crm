@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { inr, todayIso, STAGES } from '@/lib/workflow'
 import { NCR_STATUS, SEVERITY, NCR_SOURCE_LABEL, NCR_CATEGORY_LABEL, NCR_CATEGORIES, CAUSES, CAUSE_LABEL, NCR_SOURCES, type Ncr, type CheckItem } from '@/lib/quality'
 import { Loader2, Settings2, Info, Plus } from 'lucide-react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Quality (supabase/quality_v1.sql): non-conformance reports with 5-Whys and verification (ISO 9001 10.2),
 // and the Six Sigma dashboard (first-time-right, DPMO / sigma, p-chart, Pareto, cost of poor quality).
@@ -160,6 +161,7 @@ function NcrList({ me, planner }: { me: { id: string; role: string }; planner: b
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get('ncr')
     if (id) { setOpenId(id); setStatus('all') }

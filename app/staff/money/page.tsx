@@ -7,6 +7,7 @@ import Header from '@/components/staff/Header'
 import { createClient } from '@/lib/supabase/client'
 import { inr, todayIso, isManager, whatsappLink } from '@/lib/workflow'
 import { daysBetween } from '@/lib/growth'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Cash: what customers owe and when, reminders by WhatsApp, money received this month,
 // and where each net-meter and subsidy file is waiting (the slowest part of a solar job).
@@ -49,6 +50,7 @@ export default function Money() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   if (loading) return <div className="flex items-center justify-center h-screen"><Loader2 className="animate-spin text-green-600" /></div>
   if (!isManager(role)) return <div className="p-10 text-center text-slate-500">This page is for the CEO and the admin manager.</div>

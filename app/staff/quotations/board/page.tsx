@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Loader2, Clock, AlertTriangle, List } from 'lucide-react'
 import Header from '@/components/staff/Header'
 import { inr } from '@/lib/workflow'
 import { GRADE, type Grade } from '@/lib/qualification'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Sales pipeline as a Kanban board: one column per stage, the value waiting in each, and how long
 // each quotation has sat there. Read-only: a quotation moves through its own steps on its page.
@@ -35,10 +36,12 @@ export default function QuotationBoard() {
   const [error, setError] = useState('')
   const [hot, setHot] = useState(false)
 
-  useEffect(() => {
+  const load = useCallback(() =>
     fetch('/api/quotations').then(async r => { const d = await r.json(); if (!r.ok) throw new Error(d.error ?? 'Could not load'); setRows(d) })
       .catch(e => setError(e instanceof Error ? e.message : 'Could not load'))
-  }, [])
+  , [])
+  useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   const cols = useMemo(() => STAGES.map(st => {
     const items = (rows ?? []).filter(q => st.statuses.includes(q.status) && (!hot || q.lead_temperature === 'hot'))

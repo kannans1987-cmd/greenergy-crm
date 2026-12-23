@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 import { createClient } from '@/lib/supabase/client'
 import Header from '@/components/staff/Header'
 import Link from 'next/link'
@@ -131,6 +132,9 @@ export default function EmployeeDashboard() {
   const [roleDue,     setRoleDue]     = useState<{ open: number; overdue: number; review: number } | null>(null)   // role checklist (role_work_v1.sql)
 
   const today = format(new Date(), 'yyyy-MM-dd')
+  // bumped by auto-refresh to re-run the load below
+  const [refreshTick, setRefreshTick] = useState(0)
+  useAutoRefresh(() => setRefreshTick(t => t + 1))
 
   useEffect(() => {
     const load = async () => {
@@ -251,7 +255,8 @@ export default function EmployeeDashboard() {
       setLoading(false)
     }
     load()
-  }, [])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshTick])
 
   const isClockedIn   = !!attendance?.clock_in_time && !attendance?.clock_out_time
   const pendingTasks  = tasks.filter(t => t.status === 'pending').length

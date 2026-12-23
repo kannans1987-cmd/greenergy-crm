@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/client'
 import { inr, isManager } from '@/lib/workflow'
 import { halves, r2, downloadCsv, type ProjectInvoice } from '@/lib/invoice'
 import PastInvoiceForm, { type PickProject } from '@/components/staff/PastInvoiceForm'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Monthly invoice register for the GST return: project tax invoices (project_invoice_v1.sql) and service / AMC
 // invoices (service_v1.sql), with the GSTR-1 style summaries: B2B, B2C large (inter-state, unregistered, over
@@ -109,6 +110,7 @@ export default function InvoiceRegister() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [month])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   const v = useMemo(() => {
     if (!lines) return null

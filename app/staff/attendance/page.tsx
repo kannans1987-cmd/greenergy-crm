@@ -9,6 +9,7 @@ import Avatar from '@/components/staff/Avatar'
 import AttendanceReport from '@/components/staff/AttendanceReport'
 import AddAttendance from '@/components/staff/AddAttendance'
 import { MapPin, Clock, CheckCircle, AlertTriangle, LogIn, LogOut, Building2, HardHat, Users, Settings, Trash2, Smartphone, Wrench, Car } from 'lucide-react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Office staff clock in at the office (GPS must be inside the office radius — the database checks it).
 // Site staff clock in on their project. Managers see everyone's day; the CEO sets the office location.
@@ -392,6 +393,7 @@ export default function AttendancePage() {
   }, [loadData])
 
   useEffect(() => { if (seesTeam) loadTeam(teamDate) }, [seesTeam, teamDate, loadTeam])
+  useAutoRefresh(() => Promise.all([userId ? loadData(userId) : null, seesTeam ? loadTeam(teamDate) : null]))
   useEffect(() => {
     if (!seesTeam || teamDate !== format(new Date(), 'yyyy-MM-dd')) return
     const t = setInterval(() => { if (document.visibilityState === 'visible') loadTeam(teamDate) }, 120000)

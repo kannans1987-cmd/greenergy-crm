@@ -6,6 +6,7 @@ import { Loader2, Printer, ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { SYSTEM_TYPES, bomFromLineItems, systemTypeOf, hsnGuess, type BomLine, type ProjectInvoice } from '@/lib/invoice'
 import InvoiceSheet from '@/components/staff/InvoiceSheet'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // The company's tax invoice layout (print → "Save as PDF"). Amounts come from the database as issued;
 // print details (ship to, mode of payment, bill of materials …) can be filled in here (project_invoice_format_v1.sql).
@@ -37,6 +38,7 @@ export default function InvoicePage({ params }: { params: { id: string } }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.id])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   if (err) return <div className="p-10 text-center text-slate-500">{err} <Link href="/staff/invoices" className="text-green-700 underline">Back</Link></div>
   if (!i) return <div className="flex items-center justify-center h-screen"><Loader2 className="animate-spin text-green-600" /></div>

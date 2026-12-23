@@ -6,6 +6,7 @@ import { ArrowLeft, Loader2, Printer, MessageSquare, Phone } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { inr, todayIso, isManager, whatsappLink } from '@/lib/workflow'
 import { SERVICE_KINDS, SERVICE_STATUS, SERVICE_STATUS_COLORS } from '@/lib/growth'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 type Row = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
 const CARD = 'bg-white rounded-xl border border-slate-100 shadow-sm'
@@ -39,6 +40,7 @@ export default function ServiceJob({ params }: { params: { id: string } }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.id])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   if (loading) return <div className="flex items-center justify-center h-screen"><Loader2 className="animate-spin text-green-600" /></div>
   if (!t || !me) return <div className="p-10 text-center text-slate-500">Service job not found, or it is not given to you. <Link href="/staff/service" className="text-green-700 underline">Back</Link></div>

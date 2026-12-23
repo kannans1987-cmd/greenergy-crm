@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 import { createClient } from '@/lib/supabase/client'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
@@ -130,6 +131,7 @@ export default function JobCardDetailPage() {
   }, [id])
 
   useEffect(() => { loadAll() }, [loadAll])
+  useAutoRefresh(loadAll)
 
   // The Project Manager moves stages and signs off like a manager; approving expenses stays with managers
   const realManager = profile?.role !== 'employee'

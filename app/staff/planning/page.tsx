@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { STAGES, todayIso } from '@/lib/workflow'
 import { REASONS, REASON_LABEL, CONSTRAINT_LABEL, dayLabel, shortDay, addDays, ppcTone, type Commitment } from '@/lib/planning'
 import { Loader2, ChevronLeft, ChevronRight, Plus, CheckCircle2, XCircle, AlertTriangle, Settings2, Info } from 'lucide-react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Last Planner System across all jobs (supabase/planning_v1.sql):
 // weekly work plan (promises) · crew load · 6-week look-ahead with constraints · PPC and reasons.
@@ -50,6 +51,7 @@ export default function PlanningPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [week])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
   useEffect(() => { (async () => {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return

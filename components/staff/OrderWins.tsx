@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { Trophy, Pencil, X } from 'lucide-react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 interface P { id: string; name: string; designation: string | null; won: number; kw: number; value: number | null; leads: number; site_visits: number; quotations: number; follow_ups: number }
 interface O { quotation_id: string; job_number: string | null; customer: string; kw: number | null; value: number | null; at: string; source: string | null; auto: boolean; won_by: string | null; lead_by: string | null; won_by_id?: string | null; why?: string | null }
@@ -33,6 +34,7 @@ export default function OrderWins({ from, to, title }: { from: string; to: strin
     })
   }, [from, to])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
   useEffect(() => {
     if (!fix || staff.length) return
     supabase.from('profiles').select('id, full_name').eq('status', 'active').order('full_name').then(({ data }) => setStaff(data ?? []))

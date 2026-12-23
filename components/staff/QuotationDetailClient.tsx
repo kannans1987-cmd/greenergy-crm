@@ -27,6 +27,7 @@ import PanelInverterPicker, { type PickerValue } from '@/components/staff/PanelI
 import type { PriceMode } from '@/lib/workflow'
 import { LOST_REASONS, lostLabel, hoursAgo, groupLink } from '@/lib/growth'
 import { canAllocate, allocatable, personTitle, type AllocationLevel } from '@/lib/allocation'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // ─── TYPES ───────────────────────────────────────────────────────────────────
 
@@ -166,6 +167,7 @@ export default function QuotationDetailClient({ id }: { id: string }) {
     } finally { setLoading(false) }
   }, [id])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   const set = (k: string, v: string) => { setForm(f => ({ ...f, [k]: v })); setDirty(true) }
 

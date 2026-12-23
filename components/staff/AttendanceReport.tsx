@@ -9,6 +9,7 @@ import { createClient } from '@/lib/supabase/client'
 import { attendanceWorkbook } from '@/lib/attendance-xlsx'
 import { downloadBlob } from '@/lib/xlsx-write'
 import { CalendarRange, ChevronLeft, ChevronRight, Download, Settings2, UsersRound, Sunrise, Moon, AlarmClock, IndianRupee } from 'lucide-react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 interface Day {
   employee_id: string; full_name: string; designation: string | null; attendance_mode: string; day: string
@@ -106,6 +107,7 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
     setRules(r); setDraft(r); setPick(new Set(r.staff ?? []))
   }, [from, to])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   // The CEO's chosen staff (welfare setting 'staff'; empty = everyone). Team viewers can still show everyone.
   const chosen = useMemo(() => new Set(rules.staff ?? []), [rules.staff])

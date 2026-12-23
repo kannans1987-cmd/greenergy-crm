@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { inr, todayIso } from '@/lib/workflow'
 import { COST_CATEGORIES, CATEGORY_LABEL, FLAG, BAC_SOURCE, indexTone, fmtIndex, type CostLine, type JobSummary, type CostCategory } from '@/lib/jobcost'
 import { Calculator, Plus, Loader2, Info } from 'lucide-react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Job costing + earned value on a job card (supabase/jobcost_v1.sql).
 // Budget, margin and CPI / SPI only for the CEO and staff with "prices and margin" access;
@@ -33,6 +34,7 @@ export default function JobCosting({ projectId, isCeo }: { projectId: string; is
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   if (hidden) return null
   if (!d) return <div className={`${CARD} p-5 text-sm text-slate-400 flex items-center gap-2`}><Loader2 size={14} className="animate-spin" /> Job costing…</div>

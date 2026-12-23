@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { NCR_SOURCES, NCR_CATEGORIES, NCR_STATUS, SEVERITY, NCR_SOURCE_LABEL, shrinkPhoto, type CheckItem, type Inspection, type Ncr } from '@/lib/quality'
 import { ShieldCheck, Loader2, CheckCircle2, XCircle, Camera, Plus, AlertTriangle } from 'lucide-react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Stage inspections (ISO 9001 release) and non-conformance reports on a job card (supabase/quality_v1.sql)
 const CARD = 'bg-white rounded-xl border border-slate-100 shadow-sm'
@@ -35,6 +36,7 @@ export default function QualityBox({ projectId }: { projectId: string }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   if (hidden) return null
   if (!d) return <div className={`${CARD} p-5 text-sm text-slate-400 flex items-center gap-2`}><Loader2 size={14} className="animate-spin" /> Quality…</div>

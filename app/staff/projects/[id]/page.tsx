@@ -13,6 +13,7 @@ import CriticalPath from '@/components/staff/CriticalPath'
 import QualityBox from '@/components/staff/QualityBox'
 import { referralLink, daysBetween } from '@/lib/growth'
 import { STAGE_STATUS_LABELS, milestoneProgress, inr, todayIso, isManager, REGION_LABELS, whatsappLink, type Role } from '@/lib/workflow'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 interface Stage { id: string; stage_code: string; stage_name: string; phase: string | null; sort_order: number; status: string
   planned_date: string | null; actual_date: string | null; notes: string | null; is_subsidy: boolean; updated_by_name: string | null; updated_at: string }
@@ -92,6 +93,7 @@ export default function ProjectDetailPage({ params }: { params: { id: string } }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.id])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   if (loading) return <div className="flex items-center justify-center h-screen"><Loader2 className="animate-spin text-green-600" /></div>
   if (!p || !me) return <div className="p-10 text-center text-slate-500">Project not found, or you do not have access to it. <Link href="/staff/projects" className="text-green-700 underline">Back</Link></div>

@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import { inr, todayIso } from '@/lib/workflow'
 import { splitInclusive, GSTIN_RE, bomFromLineItems, systemTypeOf, type BomLine, type ProjectInvoice } from '@/lib/invoice'
 import PastInvoiceForm, { type PickProject } from '@/components/staff/PastInvoiceForm'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Tax invoice for a finished project (project_invoice_v1.sql): CEO and admin manager, after commissioning.
 // A project without a job card can be invoiced once confirmed as commissioned, and an invoice already issued
@@ -42,6 +43,7 @@ export default function ProjectInvoiceCard(props: Props) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.projectId])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   const open = async () => {
     setErr('')

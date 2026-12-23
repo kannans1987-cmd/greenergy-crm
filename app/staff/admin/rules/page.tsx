@@ -5,6 +5,7 @@ import { Loader2, Save } from 'lucide-react'
 import Header from '@/components/staff/Header'
 import { createClient } from '@/lib/supabase/client'
 import { formatInvoiceNumber, invoiceNumberProblem, fyOf } from '@/lib/invoice'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // The CEO's rules: when a quotation may be approved without the CEO, referral reward, neighbour-group
 // discounts, alert timing, and the company details printed on invoices, reports and reminders.
@@ -36,6 +37,7 @@ export default function Rules() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   const set = (key: string, k: string, v: unknown) => setS(x => ({ ...x, [key]: { ...(x[key] ?? {}), [k]: v } }))
   async function save(key: string) {

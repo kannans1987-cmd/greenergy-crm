@@ -6,6 +6,7 @@ import { format, formatDistanceToNow } from 'date-fns'
 import { createClient } from '@/lib/supabase/client'
 import Header from '@/components/staff/Header'
 import { MessageCircle, Phone, Mail, CheckCircle, Clock, AlertTriangle } from 'lucide-react'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 // Conversations from the website's chat assistant (website_chat_v1.sql). CEO / Super Admin,
 // admin manager and Sr Admin Manager. Visitor messages are shown exactly as typed (as text, never as HTML).
@@ -51,6 +52,7 @@ export default function WebsiteChatsPage() {
     if (id) { setOpenId(id); setTab('all') }
   }, [])
   useEffect(() => { if (allowed) load() }, [allowed, load])
+  useAutoRefresh(() => { if (allowed) return load() })
 
   useEffect(() => {
     if (!openId) { setLines(null); return }

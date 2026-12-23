@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Target } from 'lucide-react'
 import { GRADE, type Grade } from '@/lib/qualification'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 interface Data {
   total: number; scored: number; complete: number; open: number; open_unqualified: number; bant: number; meddic: number
@@ -29,6 +30,7 @@ export default function QualificationInsights({ from, to, title, isCeo }: { from
     setErr(''); setD(data as Data); setGate(s.data ? (s.data.data as { gate?: boolean }).gate !== false : null)
   }, [from, to])
   useEffect(() => { load() }, [load])
+  useAutoRefresh(load)
 
   const flip = async () => {
     if (gate === null) return

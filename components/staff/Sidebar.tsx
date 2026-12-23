@@ -147,7 +147,7 @@ export default function Sidebar() {
       {wide ? (
         <div className="relative px-3 pb-2">
           <Search size={14} className="absolute left-6 top-1/2 -translate-y-[calc(50%+4px)] text-slate-400" />
-          <input ref={searchRef} value={query} onChange={e => setQuery(e.target.value)}
+          <input ref={searchRef} data-autorefresh-ignore value={query} onChange={e => setQuery(e.target.value)}
             onKeyDown={e => {
               if (e.key === 'Escape') { setQuery(''); (e.target as HTMLInputElement).blur() }
               if (e.key === 'Enter' && grouped[0]?.items[0]) { router.push(grouped[0].items[0].href); setMobileOpen(false) }

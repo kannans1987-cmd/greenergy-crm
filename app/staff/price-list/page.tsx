@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Loader2, Plus, CheckCircle, AlertTriangle } from 'lucide-react'
 import Header from '@/components/staff/Header'
 import type { Catalogue, CostModel } from '@/lib/pricing-engine'
+import { useAutoRefresh } from '@/lib/auto-refresh'
 
 type Row<T> = T & { id: string }
 const INPUT = 'border border-slate-200 rounded px-2 py-1 text-sm w-full bg-white'
@@ -31,6 +32,7 @@ export default function PriceListPage() {
     setCat(c.data); setModel(m.data); setVersions({ catalogue: c.version, cost_model: m.version }); setHistory(d.history); setMarginOk(!!d.canEditMargin); setDirty(false); setModelDirty(false)
   }
   useEffect(() => { load() }, [])
+  useAutoRefresh(load)
 
   if (loadErr) return <div className="p-10 text-center text-slate-600">{loadErr}</div>
   if (!cat || !model) return <div className="flex items-center justify-center h-screen"><Loader2 className="animate-spin text-green-600" /></div>

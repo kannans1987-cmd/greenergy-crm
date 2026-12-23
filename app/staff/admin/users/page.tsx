@@ -22,6 +22,7 @@ interface Employee {
   quotation_access?: boolean
   quotation_view?: boolean
   invoice_access?: boolean
+  attendance_monitor?: boolean   // attendance_monitor_v1.sql
   bdm_team?: boolean
   pm_team?: boolean
   dpr_required?: boolean | null
@@ -190,6 +191,15 @@ export default function UserManagementPage() {
       await manage({ user_id: emp.id, action: 'invoice_access', value: on })
       setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, invoice_access: on } : e))
       showToast(on ? `✅ ${emp.full_name} can now raise and see invoices (they sign out and in once)` : `${emp.full_name} no longer has invoice access`)
+    } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
+  }
+
+  // "Attendance: view all" — see everyone's attendance, read only (attendance_monitor_v1.sql)
+  const handleAttendanceMonitor = async (emp: Employee, on: boolean) => {
+    try {
+      await manage({ user_id: emp.id, action: 'attendance_monitor', value: on })
+      setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, attendance_monitor: on } : e))
+      showToast(on ? `✅ ${emp.full_name} can now see everyone's attendance (view only)` : `${emp.full_name} no longer sees everyone's attendance`)
     } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
   }
 
@@ -591,6 +601,13 @@ ${a.link}`
                             <input type="checkbox" checked={!!emp.invoice_access} onChange={e => handleInvoiceAccess(emp, e.target.checked)}
                               className="accent-green-600" aria-label={`Invoices for ${emp.full_name}`} />
                             Invoices
+                          </label>
+                        )}
+                        {emp.role === 'employee' && !emp.intern && !emp.allocation_level && !lockedRow(emp) && (
+                          <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer whitespace-nowrap" title="See everyone's attendance, leave and late marks, and the monthly attendance report. View only: corrections stay with you.">
+                            <input type="checkbox" checked={!!emp.attendance_monitor} onChange={e => handleAttendanceMonitor(emp, e.target.checked)}
+                              className="accent-green-600" aria-label={`Attendance view all for ${emp.full_name}`} />
+                            Attendance · view all
                           </label>
                         )}
                       </td>

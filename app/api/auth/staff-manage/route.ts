@@ -120,6 +120,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, allocation_level: lv })
     }
 
+    if (action === 'attendance_monitor') {
+      const on = value === true
+      const { error } = await admin.from('profiles').update({ attendance_monitor: on }).eq('id', user_id)
+      if (error) throw new Error(/attendance_monitor/.test(error.message)
+        ? 'The database needs the attendance monitor update first (supabase/attendance_monitor_v1.sql).' : error.message)
+      await audit('staff_attendance_monitor', `${target.full_name} ${on ? "can now see everyone's attendance (view only)" : "no longer sees everyone's attendance"}.`)
+      return NextResponse.json({ ok: true, attendance_monitor: on })
+    }
+
     if (action === 'invoice_access') {
       const on = value === true
       const { error } = await admin.from('profiles').update({ invoice_access: on }).eq('id', user_id)

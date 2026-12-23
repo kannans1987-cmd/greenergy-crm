@@ -171,6 +171,7 @@ export default function AttendancePage() {
   const [userId,          setUserId]          = useState<string | null>(null)
   const [role,            setRole]            = useState<string>('employee')
   const [allocLevel,      setAllocLevel]      = useState<string | null>(null)
+  const [monitor,         setMonitor]         = useState(false)   // attendance_monitor_v1.sql
   const [projects,        setProjects]        = useState<Project[]>([])
   const [offices,         setOffices]         = useState<Office[]>([])
   const [workType,        setWorkType]        = useState<'office' | 'site' | 'service' | 'outside' | 'anywhere'>('office')
@@ -228,8 +229,9 @@ export default function AttendancePage() {
 
   const today     = format(new Date(), 'yyyy-MM-dd')
   const isManager = role === 'admin' || role === 'task_manager'
-  // Sr / Jr Admin Manager: see the team's attendance, read only (attendance_view_v1.sql)
-  const seesTeam  = isManager || (role === 'employee' && !!allocLevel)
+  // Sr / Jr Admin Manager, or an attendance monitor the CEO chose: see the team's attendance, read only
+  // (attendance_view_v1.sql, attendance_monitor_v1.sql)
+  const seesTeam  = isManager || (role === 'employee' && (!!allocLevel || monitor))
   const isCeo     = role === 'admin'
   const activeOffices = offices.filter(o => o.active)
 
@@ -323,6 +325,7 @@ export default function AttendancePage() {
     ])
     if (me?.role) setRole(me.role)
     setAllocLevel(me?.allocation_level ?? null)
+    setMonitor(!!me?.attendance_monitor)
     const m: Mode = me?.attendance_mode === 'field' ? 'field' : me?.attendance_mode === 'anywhere' ? 'anywhere' : 'office'
     setMode(m)
     if (m === 'field') setWorkType(w => w === 'office' ? 'site' : w)

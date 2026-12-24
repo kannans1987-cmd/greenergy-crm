@@ -10,6 +10,7 @@ import AttendanceReport from '@/components/staff/AttendanceReport'
 import AddAttendance from '@/components/staff/AddAttendance'
 import { MapPin, Clock, CheckCircle, AlertTriangle, LogIn, LogOut, Building2, HardHat, Users, Settings, Trash2, Smartphone, Wrench, Car } from 'lucide-react'
 import { useAutoRefresh } from '@/lib/auto-refresh'
+import { useI18n } from '@/lib/i18n'
 
 // Office staff clock in at the office (GPS must be inside the office radius — the database checks it).
 // Site staff clock in on their project. Managers see everyone's day; the CEO sets the office location.
@@ -58,9 +59,6 @@ type Mode = 'office' | 'field' | 'anywhere'
 
 const SELECT = '*,projects(name),office_locations(name)'
 
-function formatHHMM(minutes: number) {
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`
-}
 
 function distanceM(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
   const r = (d: number) => (d * Math.PI) / 180
@@ -78,7 +76,6 @@ const hm = (t: string) => { const m = /^(\d{1,2}):(\d{2})/.exec(t); return m ? +
 const hmLabel = (mins: number) => { const h = Math.floor(mins / 60) % 24, m = mins % 60; return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 // Minutes after midnight in India time
 const istMinutes = (iso: string) => { const d = new Date(new Date(iso).getTime() + 330 * 60000); return d.getUTCHours() * 60 + d.getUTCMinutes() }
-const lateText = (m: number) => m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`
 
 const mapLink = (lat: number, lng: number) => `https://www.google.com/maps?q=${lat},${lng}`
 
@@ -167,6 +164,10 @@ async function phoneLabel() {
 
 export default function AttendancePage() {
   const supabase = createClient()
+  const { t, dfLocale } = useI18n()
+  const formatHHMM = (minutes: number) => t('{h}h {m}m', { h: Math.floor(minutes / 60), m: minutes % 60 })
+  const lateText = (m: number) => m >= 60 ? t('{h}h {m}m', { h: Math.floor(m / 60), m: m % 60 }) : t('{n} min', { n: m })
+  const fmtT = (x: string) => format(new Date(x), 'hh:mm a')
 
   const [userId,          setUserId]          = useState<string | null>(null)
   const [role,            setRole]            = useState<string>('employee')
@@ -257,7 +258,7 @@ export default function AttendancePage() {
   useEffect(() => { setDeviceKey(readDeviceKey()); setOnPhone(isPhone()) }, [])
 
   const registerPhone = async () => {
-    if (approvedElse && !window.confirm(`Your approved attendance phone is "${approvedElse.label}". Register THIS phone instead? Once the CEO approves it, the old phone stops working for attendance.`)) return
+    if (approvedElse && !window.confirm(t('Your approved attendance phone is "{label}". Register THIS phone instead? Once the CEO approves it, the old phone stops working for attendance.', { label: approvedElse.label ?? '' }))) return
     setDevBusy(true); setDevMsg('')
     try {
       const secret = newSecret()
@@ -266,10 +267,10 @@ export default function AttendancePage() {
       if (error) throw new Error(friendly(error.message))
       const k = { id: data as string, secret }
       saveDeviceKey(k); setDeviceKey(k)
-      setDevMsg('✅ Sent to the CEO for approval. You can clock in from this phone once it is approved.')
+      setDevMsg(`✅ ${t('Sent to the CEO for approval. You can clock in from this phone once it is approved.')}`)
       if (userId) loadDevices(userId, isCeo)
     } catch (err: unknown) {
-      setDevMsg(`❌ ${err instanceof Error ? err.message : 'Failed'}`)
+      setDevMsg(`❌ ${t(err instanceof Error ? err.message : 'Failed')}`)
     } finally { setDevBusy(false) }
   }
 
@@ -297,7 +298,7 @@ export default function AttendancePage() {
   const lunchMin     = hours.lunch ?? 60
   // The lunch break is counted from the clock-out: back by clock-out + the allowed minutes
   const backBy       = (out: string) => hmLabel(istMinutes(out) + lunchMin)
-  const lunchText    = lunchMin % 60 === 0 ? `${lunchMin / 60} hr` : `${lunchMin} min`
+  const lunchText    = lunchMin % 60 === 0 ? t('{n} hr', { n: lunchMin / 60 }) : t('{n} min', { n: lunchMin })
   const nowIst       = istMinutes(new Date().toISOString())
   const onBreak      = !multi && !openRec && !!lastRec?.clock_out_time && lastRec.date === today
     && todayRecs.length <= breaksPerDay && nowIst < hm(hours.end)
@@ -446,15 +447,15 @@ export default function AttendancePage() {
   const outsideNeedsNote = purpose === 'other' || (purpose === 'site_visit' ? !selectedLead : !outProject)
 
   const handleClockIn = async () => {
-    if (workType === 'site' && !selectedProject) { say('Please select the project / site before clocking in.', 'error'); return }
-    if (workType === 'service' && !selectedTicket) { say('Choose the service job you are at.', 'error'); return }
-    if (workType === 'outside' && !purpose) { say('Choose what you are going out for.', 'error'); return }
-    if (workType === 'outside' && outsideNeedsNote && purposeNote.trim().length < 3) { say('Write where you are going and why.', 'error'); return }
+    if (workType === 'site' && !selectedProject) { say(t('Please select the project / site before clocking in.'), 'error'); return }
+    if (workType === 'service' && !selectedTicket) { say(t('Choose the service job you are at.'), 'error'); return }
+    if (workType === 'outside' && !purpose) { say(t('Choose what you are going out for.'), 'error'); return }
+    if (workType === 'outside' && outsideNeedsNote && purposeNote.trim().length < 3) { say(t('Write where you are going and why.'), 'error'); return }
     if (workType === 'office' && activeOffices.length === 0) {
-      say('The office location has not been set yet. Ask the CEO to set it (Attendance → Office location).', 'error'); return
+      say(t('The office location has not been set yet. Ask the CEO to set it (Attendance → Office location).'), 'error'); return
     }
     setLoading(true)
-    say('Getting your GPS location… keep the phone still for a few seconds.', 'info')
+    say(t('Getting your GPS location… keep the phone still for a few seconds.'), 'info')
     try {
       if (!(await ensureSignedIn())) throw new Error(SIGNED_OUT)
       const fix = await getBestFix()
@@ -463,10 +464,10 @@ export default function AttendancePage() {
         const nearest = activeOffices.map(o => ({ o, d: distanceM(here, o) })).sort((a, b) => a.d - b.d)[0]
         if (nearest.d > nearest.o.radius_m + Math.min(fix.accuracy, 100)) {
           if (fix.accuracy >= COARSE_M) throw new Error(coarseHelp(fix.accuracy))
-          throw new Error(`You are about ${Math.round(nearest.d)} m from ${nearest.o.name} (GPS accuracy ±${fix.accuracy} m). Office clock-in works within ${nearest.o.radius_m} m. Go to the office, or stand near a window / outside for a better signal, and try again.`)
+          throw new Error(t('You are about {d} m from {office} (GPS accuracy ±{acc} m). Office clock-in works within {r} m. Go to the office, or stand near a window / outside for a better signal, and try again.', { d: Math.round(nearest.d), office: nearest.o.name, acc: fix.accuracy, r: nearest.o.radius_m }))
         }
       }
-      say('Capturing address…', 'info')
+      say(t('Capturing address…'), 'info')
       const address = await reverseGeocode(fix.latitude, fix.longitude)
       const { data: newId, error } = await rpcSignedIn('attendance_clock_in', {
         p_device:    deviceKey?.id ?? null,
@@ -493,12 +494,15 @@ export default function AttendancePage() {
       const late = Number(rec.late_minutes ?? 0)
       const prevOut = !multi ? todayRecs.filter(r => r.id !== rec.id && r.clock_out_time).map(r => r.clock_out_time!).sort().pop() : undefined
       const brk = prevOut ? Math.max(0, Math.round((new Date(rec.clock_in_time).getTime() - new Date(prevOut).getTime()) / 60000)) : 0
-      say(`Clocked in at ${format(new Date(rec.clock_in_time), 'hh:mm a')}${prevOut ? ` · welcome back, ${lateText(brk)} break${brk > lunchMin ? ` (${lateText(brk - lunchMin)} over the ${lunchText})` : ''}` : ''}${multi && (rec.session_no ?? 1) > 1 ? ` (session ${rec.session_no})` : ''}${rec.work_type === 'office' && rec.clock_in_distance_m != null ? ` · ${rec.clock_in_distance_m} m from the office` : ''}`
-        + (late > 0 ? ` · Late today by ${lateText(late)} (office starts ${hmLabel(hm(hours.start))}, on time until ${hmLabel(hm(hours.start) + hours.grace)}).` : ''), late > 0 ? 'error' : 'success')
+      say(t('Clocked in at {time}', { time: format(new Date(rec.clock_in_time), 'hh:mm a') })
+        + (prevOut ? ` · ${t('welcome back, {brk} break', { brk: lateText(brk) })}${brk > lunchMin ? ` (${t('{over} over the {lunch}', { over: lateText(brk - lunchMin), lunch: lunchText })})` : ''}` : '')
+        + (multi && (rec.session_no ?? 1) > 1 ? ` (${t('session {n}', { n: rec.session_no ?? 1 })})` : '')
+        + (rec.work_type === 'office' && rec.clock_in_distance_m != null ? ` · ${t('{n} m from the office', { n: rec.clock_in_distance_m })}` : '')
+        + (late > 0 ? ` · ${t('Late today by {late} (office starts {start}, on time until {until}).', { late: lateText(late), start: hmLabel(hm(hours.start)), until: hmLabel(hm(hours.start) + hours.grace) })}` : ''), late > 0 ? 'error' : 'success')
       if (seesTeam) loadTeam(teamDate)
       setPurpose(''); setPurposeNote(''); setSelectedLead(''); setOutProject('')
     } catch (err: unknown) {
-      say(err instanceof Error ? err.message : 'Clock-in failed', 'error')
+      say(t(err instanceof Error ? err.message : 'Clock-in failed'), 'error')
     } finally {
       setLoading(false)
     }
@@ -508,16 +512,16 @@ export default function AttendancePage() {
     if (!openRec) return
     const breakLeft = !multi && todayRecs.length <= breaksPerDay
     if (!window.confirm(multi
-      ? 'Clock out of this session? You can clock in again when you reach the next site.'
-      : breakLeft ? `Clock out now?\n\nGoing for lunch: you have ${lunchText}, counted from now (back by ${hmLabel(nowIst + lunchMin)}). Clock in again at the office when you are back.\nLeaving for the day: that is fine too.`
-      : 'Clock out now? You cannot clock in again today.')) return
+      ? t('Clock out of this session? You can clock in again when you reach the next site.')
+      : breakLeft ? t('Clock out now?\n\nGoing for lunch: you have {lunch}, counted from now (back by {back}). Clock in again at the office when you are back.\nLeaving for the day: that is fine too.', { lunch: lunchText, back: hmLabel(nowIst + lunchMin) })
+      : t('Clock out now? You cannot clock in again today.'))) return
     setLoading(true)
-    say('Getting your GPS location…', 'info')
+    say(t('Getting your GPS location…'), 'info')
     try {
       if (!(await ensureSignedIn())) throw new Error(SIGNED_OUT)
       let fix: Fix | null = null
       try { fix = await getBestFix() } catch (e) {
-        if (!window.confirm(`${e instanceof Error ? e.message : 'No location'}\n\nClock out without location? It will be marked for the CEO to check.`)) throw e
+        if (!window.confirm(`${t(e instanceof Error ? e.message : 'No location')}\n\n${t('Clock out without location? It will be marked for the CEO to check.')}`)) throw e
       }
       const address = fix ? await reverseGeocode(fix.latitude, fix.longitude) : null
       const { data: recId, error } = await rpcSignedIn('attendance_clock_out', {
@@ -533,13 +537,13 @@ export default function AttendancePage() {
       const rec = data as AttendanceRecord
       setTodayRecs(rs => rs.map(r => r.id === rec.id ? rec : r))
       say(multi
-        ? `Clocked out. This session: ${Number(rec.total_hours ?? 0).toFixed(1)} hrs. Clock in again at the next site.`
-        : breakLeft ? `Clocked out at ${fmtT(rec.clock_out_time!)}. This session: ${Number(rec.total_hours ?? 0).toFixed(1)} hrs. Enjoy your lunch — back by ${backBy(rec.clock_out_time!)}, then clock in again at the office.`
-        : `Clocked out. Total: ${Number(rec.total_hours ?? 0).toFixed(1)} hrs worked.`, 'success')
+        ? t('Clocked out. This session: {h} hrs. Clock in again at the next site.', { h: Number(rec.total_hours ?? 0).toFixed(1) })
+        : breakLeft ? t('Clocked out at {time}. This session: {h} hrs. Enjoy your lunch — back by {back}, then clock in again at the office.', { time: fmtT(rec.clock_out_time!), h: Number(rec.total_hours ?? 0).toFixed(1), back: backBy(rec.clock_out_time!) })
+        : t('Clocked out. Total: {h} hrs worked.', { h: Number(rec.total_hours ?? 0).toFixed(1) }), 'success')
       loadData(userId!)
       if (seesTeam) loadTeam(teamDate)
     } catch (err: unknown) {
-      say(err instanceof Error ? err.message : 'Clock-out failed', 'error')
+      say(t(err instanceof Error ? err.message : 'Clock-out failed'), 'error')
     } finally {
       setLoading(false)
     }
@@ -683,12 +687,12 @@ export default function AttendancePage() {
   // Office staff: the day is complete after the last allowed clock-out (or after closing time).
   // Site / O&M staff can always start another session.
   const isClockedOut = !openRec && !multi && !!lastRec?.clock_out_time && !onBreak
-  const leadName = (id?: string | null) => (id && leadNames[id]) || leads.find(x => x.id === id)?.customer_name || 'lead'
+  const leadName = (id?: string | null) => (id && leadNames[id]) || leads.find(x => x.id === id)?.customer_name || t('lead')
   const placeOf = (r: AttendanceRecord) =>
-    r.work_type === 'office' ? `🏢 ${r.office_locations?.name ?? 'Office'}`
-      : r.work_type === 'anywhere' ? `📍 ${r.purpose_note || (r.clock_in_address ? r.clock_in_address.split(',').slice(0, 2).join(',') : 'Anywhere')}`
-      : r.work_type === 'outside' ? `🚗 ${purposeLabel(r.purpose)}${r.quotation_id ? ' · ' + leadName(r.quotation_id) : ''}${r.projects?.name ? ' · ' + r.projects.name : ''}${r.purpose_note ? ' · ' + r.purpose_note : ''}`
-      : r.service_ticket_id ? `🔧 Service job${r.projects?.name ? ' · ' + r.projects.name : ''}` : (r.projects?.name ?? '—')
+    r.work_type === 'office' ? `🏢 ${r.office_locations?.name ?? t('Office')}`
+      : r.work_type === 'anywhere' ? `📍 ${r.purpose_note || (r.clock_in_address ? r.clock_in_address.split(',').slice(0, 2).join(',') : t('Anywhere'))}`
+      : r.work_type === 'outside' ? `🚗 ${t(purposeLabel(r.purpose))}${r.quotation_id ? ' · ' + leadName(r.quotation_id) : ''}${r.projects?.name ? ' · ' + r.projects.name : ''}${r.purpose_note ? ' · ' + r.purpose_note : ''}`
+      : r.service_ticket_id ? `🔧 ${t('Service job')}${r.projects?.name ? ' · ' + r.projects.name : ''}` : (r.projects?.name ?? '—')
 
   if (pageLoading) {
     return (
@@ -700,15 +704,14 @@ export default function AttendancePage() {
 
   const byEmp = new Map<string, AttendanceRecord[]>()
   for (const r of teamRows) byEmp.set(r.employee_id, [...(byEmp.get(r.employee_id) ?? []), r])
-  const fmtT = (t: string) => format(new Date(t), 'hh:mm a')
   const endMin     = hm(hours.end)
   const LEAVE_LABEL: Record<string, string> = { casual: 'Casual leave', sick: 'Sick leave', earned: 'Earned leave', absence: 'Absent (recorded)', permission: 'Permission' }
   const halfMin = hours.half ? hm(hours.half) : Math.round((hm(hours.start) + hm(hours.end)) / 2)
-  const leaveText = (l: LeaveDay) => l.type === 'permission' ? `Permission ${t12(l.perm_from)} – ${t12(l.perm_to)}`
-    : `${LEAVE_LABEL[l.type] ?? 'Leave'}${l.duration === 'half' ? ` · half day (${l.half_session === 'first' ? 'morning' : 'afternoon'})` : ''}`
+  const leaveText = (l: LeaveDay) => l.type === 'permission' ? `${t('Permission')} ${t12(l.perm_from)} – ${t12(l.perm_to)}`
+    : `${t(LEAVE_LABEL[l.type] ?? 'Leave')}${l.duration === 'half' ? ` · ${t(l.half_session === 'first' ? 'half day, morning' : 'half day, afternoon')}` : ''}`
   const leaveChips = (id: string) => (teamLeave.get(id) ?? []).map((l, i) => (
     <span key={i} className={`inline-block mt-1 mr-1 text-[11px] rounded-full px-2 py-0.5 ${l.type === 'permission' ? 'bg-violet-50 text-violet-700' : l.type === 'absence' ? 'bg-red-50 text-red-700' : 'bg-blue-50 text-blue-700'}`}>
-      {leaveText(l)}{l.status === 'approved' ? '' : l.status === 'sr_approved' ? ' · forwarded, with the CEO' : ' · with the Sr Admin Manager'}</span>))
+      {leaveText(l)}{l.status === 'approved' ? '' : ` · ${t(l.status === 'sr_approved' ? 'forwarded, with the CEO' : 'with the Sr Admin Manager')}`}</span>))
   // When the person's day ends (for "left early"): an approved afternoon half day or a permission to the close
   const endFor = (id: string) => {
     let e = endMin
@@ -740,7 +743,7 @@ export default function AttendancePage() {
 
   return (
     <div className="flex flex-col min-h-screen bg-slate-50">
-      <Header title="Attendance" subtitle={isCeo ? "Team attendance, phones and office location" : "GPS Clock-In / Clock-Out"} />
+      <Header title="Attendance" subtitle={isCeo ? 'Team attendance, phones and office location' : 'GPS Clock-In / Clock-Out'} />
 
       <div className="flex-1 p-4 sm:p-6 max-w-4xl mx-auto w-full space-y-6">
 
@@ -751,26 +754,26 @@ export default function AttendancePage() {
             <Smartphone size={22} className={`shrink-0 mt-0.5 ${phoneState === 'approved' ? 'text-green-600' : phoneState === 'pending' ? 'text-blue-600' : 'text-amber-600'}`} />
             <div className="flex-1 text-sm space-y-2">
               {phoneState === 'approved' && (
-                <p className="text-green-800"><b>This is your approved attendance phone</b> ({thisDevice?.label}).</p>
+                <p className="text-green-800"><b>{t('This is your approved attendance phone')}</b> ({thisDevice?.label}).</p>
               )}
               {phoneState === 'pending' && (
-                <p className="text-blue-800"><b>Waiting for the CEO to approve this phone</b> ({thisDevice?.label}). You can clock in here once it is approved.</p>
+                <p className="text-blue-800"><b>{t('Waiting for the CEO to approve this phone')}</b> ({thisDevice?.label}). {t('You can clock in here once it is approved.')}</p>
               )}
               {phoneState === 'computer' && (
-                <p className="text-amber-800"><b>Attendance can only be marked from your registered mobile phone.</b> Open the CRM on your phone to clock in or out.</p>
+                <p className="text-amber-800"><b>{t('Attendance can only be marked from your registered mobile phone.')}</b> {t('Open the CRM on your phone to clock in or out.')}</p>
               )}
               {phoneState === 'none' && (<>
                 <p className="text-amber-800">
-                  <b>{approvedElse ? 'This is not your approved attendance phone.' : 'Register this phone for attendance.'}</b>{' '}
+                  <b>{t(approvedElse ? 'This is not your approved attendance phone.' : 'Register this phone for attendance.')}</b>{' '}
                   {approvedElse
-                    ? `Your approved phone is "${approvedElse.label}". If you changed phones, register this one and the CEO will approve it.`
-                    : 'You can only clock in from one phone, approved by the CEO. Do this on the phone you carry to work every day.'}
+                    ? t('Your approved phone is "{label}". If you changed phones, register this one and the CEO will approve it.', { label: approvedElse.label ?? '' })
+                    : t('You can only clock in from one phone, approved by the CEO. Do this on the phone you carry to work every day.')}
                 </p>
                 <button onClick={registerPhone} disabled={devBusy}
                   className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold hover:bg-green-700 disabled:opacity-50">
-                  {devBusy ? 'Registering…' : 'Register this phone'}
+                  {t(devBusy ? 'Registering…' : 'Register this phone')}
                 </button>
-                <p className="text-xs text-amber-700">Always open the CRM in the same browser on this phone. Clearing the browser’s history / website data means registering again.</p>
+                <p className="text-xs text-amber-700">{t('Always open the CRM in the same browser on this phone. Clearing the browser’s history / website data means registering again.')}</p>
               </>)}
               {devMsg && !isCeo && <p className="text-slate-700">{devMsg}</p>}
             </div>
@@ -781,8 +784,8 @@ export default function AttendancePage() {
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 flex gap-3">
             <AlertTriangle size={20} className="shrink-0 text-amber-600 mt-0.5" />
             <p>
-              <b>You did not clock out on {format(new Date(pastForgot.date + 'T12:00:00'), 'dd MMM')}</b> (clocked in at {fmtT(pastForgot.clock_in_time)}).
-              The CEO has been told and will set the time you left. You can clock in for today as normal.
+              <b>{t('You did not clock out on {day}', { day: format(new Date(pastForgot.date + 'T12:00:00'), 'dd MMM', { locale: dfLocale }) })}</b> ({t('clocked in at {time}', { time: fmtT(pastForgot.clock_in_time) })}).
+              {' '}{t('The CEO has been told and will set the time you left. You can clock in for today as normal.')}
             </p>
           </div>
         )}
@@ -794,20 +797,20 @@ export default function AttendancePage() {
             <MapPin size={20} className="text-white shrink-0" />
             <div>
               <p className="text-white font-semibold text-sm">
-                {isClockedIn ? `Clocked In${multi ? ` · session ${openRec!.session_no ?? 1}` : ''} — ${elapsed || '…'} so far`
-                  : isClockedOut ? `Day Complete — ${todayHours.toFixed(1)} hrs worked`
-                  : onBreak ? `On a break · ${todayHours.toFixed(1)} hrs worked so far today`
-                  : multi && todayRecs.length ? `Not clocked in · ${todayHours.toFixed(1)} hrs today in ${todayRecs.length} session${todayRecs.length > 1 ? 's' : ''}`
-                  : 'Not Clocked In Today'}
+                {isClockedIn ? `${t('Clocked In')}${multi ? ` · ${t('session {n}', { n: openRec!.session_no ?? 1 })}` : ''} — ${t('{time} so far', { time: elapsed || '…' })}`
+                  : isClockedOut ? t('Day Complete — {h} hrs worked', { h: todayHours.toFixed(1) })
+                  : onBreak ? t('On a break · {h} hrs worked so far today', { h: todayHours.toFixed(1) })
+                  : multi && todayRecs.length ? t('Not clocked in · {h} hrs today in {n} session(s)', { h: todayHours.toFixed(1), n: todayRecs.length })
+                  : t('Not Clocked In Today')}
               </p>
               <p className="text-white/70 text-xs">
-                {isClockedIn ? `Since ${fmtT(openRec!.clock_in_time)} · ${placeOf(openRec!)}`
+                {isClockedIn ? `${t('Since {time}', { time: fmtT(openRec!.clock_in_time) })} · ${placeOf(openRec!)}`
                   : isClockedOut ? `${fmtT(lastRec!.clock_in_time)} → ${fmtT(lastRec!.clock_out_time!)}`
                   : onBreak ? (nowIst - istMinutes(lastRec!.clock_out_time!) > lunchMin
-                      ? `Out since ${fmtT(lastRec!.clock_out_time!)} · ${lateText(nowIst - istMinutes(lastRec!.clock_out_time!) - lunchMin)} past your ${lunchText} lunch — clock in at the office`
-                      : `Out at ${fmtT(lastRec!.clock_out_time!)} · ${lunchText} lunch, back by ${backBy(lastRec!.clock_out_time!)}`)
-                  : multi && todayRecs.length ? 'Clock in again when you reach the next site'
-                  : format(new Date(), 'EEEE, dd MMMM yyyy')}
+                      ? t('Out since {time} · {over} past your {lunch} lunch — clock in at the office', { time: fmtT(lastRec!.clock_out_time!), over: lateText(nowIst - istMinutes(lastRec!.clock_out_time!) - lunchMin), lunch: lunchText })
+                      : t('Out at {time} · {lunch} lunch, back by {back}', { time: fmtT(lastRec!.clock_out_time!), lunch: lunchText, back: backBy(lastRec!.clock_out_time!) }))
+                  : multi && todayRecs.length ? t('Clock in again when you reach the next site')
+                  : format(new Date(), 'EEEE, dd MMMM yyyy', { locale: dfLocale })}
               </p>
             </div>
           </div>
@@ -816,8 +819,8 @@ export default function AttendancePage() {
             {myLate && (
               <p className={`text-sm rounded-xl p-3 border ${myLate.late_excused ? 'bg-slate-50 border-slate-100 text-slate-600' : 'bg-red-50 border-red-100 text-red-700'}`}>
                 {myLate.late_excused
-                  ? <>Late today ({lateText(Number(myLate.late_minutes))}) · <b>excused</b>{myLate.late_excuse_note ? `: ${myLate.late_excuse_note}` : ''}</>
-                  : <><b>Late today</b> by {lateText(Number(myLate.late_minutes))}: clocked in at {fmtT(myLate.clock_in_time)}, office starts {hmLabel(hm(hours.start))} (on time until {hmLabel(hm(hours.start) + hours.grace)}).</>}
+                  ? <>{t('Late today')} ({lateText(Number(myLate.late_minutes))}) · <b>{t('excused')}</b>{myLate.late_excuse_note ? `: ${myLate.late_excuse_note}` : ''}</>
+                  : <><b>{t('Late today')}</b> {t('by {late}: clocked in at {time}, office starts {start} (on time until {until}).', { late: lateText(Number(myLate.late_minutes)), time: fmtT(myLate.clock_in_time), start: hmLabel(hm(hours.start)), until: hmLabel(hm(hours.start) + hours.grace) })}</>}
               </p>
             )}
             {!isClockedOut && (
@@ -825,13 +828,13 @@ export default function AttendancePage() {
                 {!isClockedIn && (
                   <>
                     <div>
-                      <p className="block text-sm font-medium text-slate-700 mb-1.5">{onBreak ? 'Back from your break? Clock in again at the office' : multi && todayRecs.length ? 'Where are you now?' : 'Where are you working today?'}</p>
+                      <p className="block text-sm font-medium text-slate-700 mb-1.5">{t(onBreak ? 'Back from your break? Clock in again at the office' : multi && todayRecs.length ? 'Where are you now?' : 'Where are you working today?')}</p>
                       <div className={`grid gap-2 grid-cols-2 ${(tickets.length ? 1 : 0) + (mode === 'anywhere' ? 1 : 0) === 1 ? 'sm:grid-cols-4' : (tickets.length && mode === 'anywhere') ? 'sm:grid-cols-5' : 'sm:grid-cols-3'}`}>
                         {([...(mode === 'anywhere' ? [['anywhere', 'Where I am now', MapPin]] as const : []), ['office', 'At the office', Building2], ['site', 'Project site', HardHat], ['outside', 'Out on work', Car], ...(tickets.length ? [['service', 'Service job', Wrench]] as const : [])] as const).filter(([v]) => !onBreak || v === 'office').map(([v, label, Icon]) => (
                           <button key={v} type="button" onClick={() => { setWorkType(v); setStatus('') }}
                             className={`flex items-center justify-center gap-2 py-3 rounded-xl border text-sm font-semibold transition ${
                               workType === v ? 'border-green-600 bg-green-50 text-green-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
-                            <Icon size={18} /> {label}
+                            <Icon size={18} /> {t(label)}
                           </button>
                         ))}
                       </div>
@@ -839,43 +842,43 @@ export default function AttendancePage() {
 
                     {workType === 'anywhere' ? (
                       <div className="space-y-2">
-                        <label htmlFor="anywhere-note" className="block text-sm font-medium text-slate-700">Where / what are you working on? <span className="text-slate-400 font-normal">(optional)</span></label>
+                        <label htmlFor="anywhere-note" className="block text-sm font-medium text-slate-700">{t('Where / what are you working on?')} <span className="text-slate-400 font-normal">({t('optional')})</span></label>
                         <input id="anywhere-note" value={purposeNote} onChange={e => setPurposeNote(e.target.value)} maxLength={300}
-                          placeholder="e.g. Villianur site, then supplier visit"
+                          placeholder={t('e.g. Villianur site, then supplier visit')}
                           className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-green-500" />
                         <p className="text-xs text-slate-500 bg-slate-50 border border-slate-100 rounded-lg p-3">
-                          📍 You can clock in from any place. Your GPS location and address are saved with the time, so the CEO can see where you were. Clock out when you finish; you can clock in again later today.
+                          📍 {t('You can clock in from any place. Your GPS location and address are saved with the time, so the CEO can see where you were. Clock out when you finish; you can clock in again later today.')}
                         </p>
                       </div>
                     ) : workType === 'outside' ? (
                       <div className="space-y-3">
                         <div>
-                          <p className="block text-sm font-medium text-slate-700 mb-1.5">Going out for <span className="text-red-500">*</span></p>
+                          <p className="block text-sm font-medium text-slate-700 mb-1.5">{t('Going out for')} <span className="text-red-500">*</span></p>
                           <div className="flex flex-wrap gap-2">
                             {PURPOSES.map(([k, label]) => (
                               <button key={k} type="button" onClick={() => { setPurpose(k); setStatus('') }}
                                 className={`px-3 py-2 rounded-lg border text-sm font-medium ${purpose === k ? 'border-green-600 bg-green-50 text-green-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
-                                {label}
+                                {t(label)}
                               </button>
                             ))}
                           </div>
                         </div>
                         {purpose === 'site_visit' && (
                           <div>
-                            <label className="block text-sm font-medium text-slate-700 mb-1.5">For which lead? <span className="text-slate-400 font-normal">(optional)</span></label>
+                            <label className="block text-sm font-medium text-slate-700 mb-1.5">{t('For which lead?')} <span className="text-slate-400 font-normal">({t('optional')})</span></label>
                             <select value={selectedLead} onChange={e => setSelectedLead(e.target.value)}
                               className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-green-500 bg-white">
-                              <option value="">— Not in the list / new customer —</option>
+                              <option value="">— {t('Not in the list / new customer')} —</option>
                               {leads.map(l => <option key={l.id} value={l.id}>{l.customer_name}{l.city ? ' · ' + l.city : ''}{l.quotation_number ? ' · ' + l.quotation_number : ''}</option>)}
                             </select>
                           </div>
                         )}
                         {purpose && purpose !== 'site_visit' && purpose !== 'other' && allProjects.length > 0 && (
                           <div>
-                            <label className="block text-sm font-medium text-slate-700 mb-1.5">For which project? <span className="text-slate-400 font-normal">(optional)</span></label>
+                            <label className="block text-sm font-medium text-slate-700 mb-1.5">{t('For which project?')} <span className="text-slate-400 font-normal">({t('optional')})</span></label>
                             <select value={outProject} onChange={e => setOutProject(e.target.value)}
                               className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-green-500 bg-white">
-                              <option value="">— General / several projects —</option>
+                              <option value="">— {t('General / several projects')} —</option>
                               {allProjects.map(p => <option key={p.id} value={p.id}>{p.project_number} — {p.name}</option>)}
                             </select>
                           </div>
@@ -883,47 +886,47 @@ export default function AttendancePage() {
                         {purpose && (
                           <div>
                             <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                              Where and what {outsideNeedsNote ? <span className="text-red-500">*</span> : <span className="text-slate-400 font-normal">(optional)</span>}
+                              {t('Where and what')} {outsideNeedsNote ? <span className="text-red-500">*</span> : <span className="text-slate-400 font-normal">({t('optional')})</span>}
                             </label>
                             <input value={purposeNote} onChange={e => setPurposeNote(e.target.value)} maxLength={300}
-                              placeholder={purpose === 'eb_office' ? 'e.g. EB Lawspet – net meter file of Ravi' : purpose === 'site_visit' ? 'e.g. Survey at Muthialpet, new enquiry' : 'e.g. Inverter pickup from supplier, Villianur'}
+                              placeholder={t(purpose === 'eb_office' ? 'e.g. EB Lawspet – net meter file of Ravi' : purpose === 'site_visit' ? 'e.g. Survey at Muthialpet, new enquiry' : 'e.g. Inverter pickup from supplier, Villianur')}
                               className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-green-500" />
                           </div>
                         )}
-                        <p className="text-xs text-slate-500">Your GPS location is recorded at clock-in and clock-out. Clock out when this work is done{multi ? ', then clock in again at the next place' : ''}.</p>
-                        {!multi && <p className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg p-2">{breaksPerDay > 0 ? 'After you clock out of this, you can clock in again only at the office (e.g. after lunch).' : 'Your attendance is once a day, so this will be your only session today.'} If you move between the office and outside work, ask the CEO to set your attendance type to “Field · several a day”.</p>}
+                        <p className="text-xs text-slate-500">{t(multi ? 'Your GPS location is recorded at clock-in and clock-out. Clock out when this work is done, then clock in again at the next place.' : 'Your GPS location is recorded at clock-in and clock-out. Clock out when this work is done.')}</p>
+                        {!multi && <p className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg p-2">{t(breaksPerDay > 0 ? 'After you clock out of this, you can clock in again only at the office (e.g. after lunch).' : 'Your attendance is once a day, so this will be your only session today.')} {t('If you move between the office and outside work, ask the CEO to set your attendance type to “Field · several a day”.')}</p>}
                       </div>
                     ) : workType === 'service' ? (
                       <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-1.5">Which service job? <span className="text-red-500">*</span></label>
+                        <label className="block text-sm font-medium text-slate-700 mb-1.5">{t('Which service job?')} <span className="text-red-500">*</span></label>
                         <select value={selectedTicket} onChange={e => setSelectedTicket(e.target.value)}
                           className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-green-500 bg-white">
-                          <option value="">— Choose the job —</option>
-                          {tickets.map(t => <option key={t.id} value={t.id}>{t.ticket_number} · {t.customer_name}{t.site_address ? ' · ' + t.site_address.slice(0, 40) : ''}</option>)}
+                          <option value="">— {t('Choose the job')} —</option>
+                          {tickets.map(k => <option key={k.id} value={k.id}>{k.ticket_number} · {k.customer_name}{k.site_address ? ' · ' + k.site_address.slice(0, 40) : ''}</option>)}
                         </select>
-                        <p className="text-xs text-slate-500 mt-1">Your time here is counted on this job. Clock out when you leave the customer.</p>
+                        <p className="text-xs text-slate-500 mt-1">{t('Your time here is counted on this job. Clock out when you leave the customer.')}</p>
                       </div>
                     ) : workType === 'office' ? (
                       activeOffices.length === 0 ? (
                         <p className="text-sm text-amber-700 bg-amber-50 border border-amber-100 rounded-lg p-3">
-                          ⚠ The office location has not been set yet. {isCeo ? 'Set it below in “Office location” (do it while you are at the office).' : 'Ask the CEO to set it.'}
+                          ⚠ {t('The office location has not been set yet.')} {t(isCeo ? 'Set it below in “Office location” (do it while you are at the office).' : 'Ask the CEO to set it.')}
                         </p>
                       ) : (
                         <p className="text-xs text-slate-500 bg-slate-50 border border-slate-100 rounded-lg p-3">
-                          You must be at the office to clock in: {activeOffices.map(o => `${o.name} (within ${o.radius_m} m)`).join(', ')}.
+                          {t('You must be at the office to clock in:')} {activeOffices.map(o => `${o.name} (${t('within {n} m', { n: o.radius_m })})`).join(', ')}.
                         </p>
                       )
                     ) : (
                       <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-1.5">Select Project / Site <span className="text-red-500">*</span></label>
+                        <label className="block text-sm font-medium text-slate-700 mb-1.5">{t('Select Project / Site')} <span className="text-red-500">*</span></label>
                         {projects.length === 0 ? (
                           <p className="text-sm text-amber-600 bg-amber-50 border border-amber-100 rounded-lg p-3">
-                            ⚠ You are not assigned to any project. Choose “At the office”, or ask your manager to assign you.
+                            ⚠ {t('You are not assigned to any project. Choose “At the office”, or ask your manager to assign you.')}
                           </p>
                         ) : (
                           <select value={selectedProject} onChange={e => setSelectedProject(e.target.value)}
                             className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-green-500 bg-white">
-                            <option value="">— Choose project/site —</option>
+                            <option value="">— {t('Choose project/site')} —</option>
                             {projects.map(p => <option key={p.id} value={p.id}>{p.project_number} — {p.name}</option>)}
                           </select>
                         )}
@@ -943,12 +946,12 @@ export default function AttendancePage() {
 
                 {(multi || todayRecs.length > 1 || onBreak) && todayRecs.length > 0 && (
                   <div className="border border-slate-100 rounded-xl divide-y divide-slate-50">
-                    <p className="px-4 py-2 text-xs font-semibold text-slate-500 uppercase tracking-wide">Today’s sessions</p>
+                    <p className="px-4 py-2 text-xs font-semibold text-slate-500 uppercase tracking-wide">{t('Today’s sessions')}</p>
                     {todayRecs.map(r => (
                       <div key={r.id} className="px-4 py-2 flex items-center justify-between gap-3 text-sm">
                         <div className="min-w-0">
                           <p className="text-slate-800 truncate">{r.session_no ?? 1}. {placeOf(r)}</p>
-                          <p className="text-xs text-slate-500">{fmtT(r.clock_in_time)} → {r.clock_out_time ? fmtT(r.clock_out_time) : <span className="text-amber-600">now</span>}</p>
+                          <p className="text-xs text-slate-500">{fmtT(r.clock_in_time)} → {r.clock_out_time ? fmtT(r.clock_out_time) : <span className="text-amber-600">{t('now')}</span>}</p>
                         </div>
                         <span className="font-semibold text-slate-700 shrink-0">{r.total_hours != null ? `${Number(r.total_hours).toFixed(1)}h` : '…'}</span>
                       </div>
@@ -964,13 +967,13 @@ export default function AttendancePage() {
                     <span className="mt-0.5 shrink-0">
                       {statusType === 'success' ? <CheckCircle size={16} /> : statusType === 'error' ? <AlertTriangle size={16} /> : <Clock size={16} />}
                     </span>
-                    {status}
+                    {t(status)}
                   </div>
                 )}
                 {signedOut && (
                   <button onClick={signInAgain}
                     className="w-full py-3 rounded-xl text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800">
-                    Sign in again
+                    {t('Sign in again')}
                   </button>
                 )}
 
@@ -980,22 +983,22 @@ export default function AttendancePage() {
                   className={`w-full py-4 rounded-xl font-bold text-white text-lg transition-all disabled:opacity-50 flex items-center justify-center gap-3 shadow-lg ${
                     isClockedIn ? 'bg-red-500 hover:bg-red-600 shadow-red-200' : 'bg-green-600 hover:bg-green-700 shadow-green-200'}`}>
                   {loading ? <div className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    : isClockedIn ? <><LogOut size={22} /> Clock Out</> : <><LogIn size={22} /> Clock In</>}
+                    : isClockedIn ? <><LogOut size={22} /> {t('Clock Out')}</> : <><LogIn size={22} /> {t('Clock In')}</>}
                 </button>
 
-                <p className="text-xs text-slate-400 text-center">📍 Your GPS location is recorded when you clock in and out. Allow “Location” when the phone asks.</p>
-                <p className="text-xs text-slate-500 text-center">🕘 Office hours {hmLabel(hm(hours.start))} – {hmLabel(hm(hours.end))} · on time until {hmLabel(hm(hours.start) + hours.grace)}</p>
+                <p className="text-xs text-slate-400 text-center">📍 {t('Your GPS location is recorded when you clock in and out. Allow “Location” when the phone asks.')}</p>
+                <p className="text-xs text-slate-500 text-center">🕘 {t('Office hours')} {hmLabel(hm(hours.start))} – {hmLabel(hm(hours.end))} · {t('on time until')} {hmLabel(hm(hours.start) + hours.grace)}</p>
               </>
             )}
 
             {isClockedOut && (
               <div className="text-center py-4">
                 <CheckCircle size={40} className="text-green-500 mx-auto mb-3" />
-                <p className="text-slate-800 font-semibold">Great work today!</p>
+                <p className="text-slate-800 font-semibold">{t('Great work today!')}</p>
                 <p className="text-slate-500 text-sm mt-1">
-                  You worked <strong>{todayHours.toFixed(1)} hours</strong> · {placeOf(lastRec!)}
+                  {t('You worked')} <strong>{t('{h} hours', { h: todayHours.toFixed(1) })}</strong> · {placeOf(lastRec!)}
                 </p>
-                {status && <p className="text-green-600 text-sm mt-2">{status}</p>}
+                {status && <p className="text-green-600 text-sm mt-2">{t(status)}</p>}
               </div>
             )}
           </div>
@@ -1006,13 +1009,13 @@ export default function AttendancePage() {
         {/* CEO: sessions nobody clocked out of */}
         {isCeo && forgotten.length > 0 && (
           <div className="bg-amber-50 rounded-xl border border-amber-200 p-4 space-y-2">
-            <h3 className="font-semibold text-amber-900 text-sm flex items-center gap-2"><AlertTriangle size={16} /> Forgot to clock out</h3>
+            <h3 className="font-semibold text-amber-900 text-sm flex items-center gap-2"><AlertTriangle size={16} /> {t('Forgot to clock out')}</h3>
             {forgotten.map(r => {
               const who = staff.find(p => p.id === r.employee_id)?.full_name ?? 'Staff'
               return (
                 <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 bg-white rounded-lg border border-amber-100 px-3 py-2 text-sm">
-                  <span><b>{who}</b> · {format(new Date(r.date + 'T12:00:00'), 'dd MMM')} · in at {fmtT(r.clock_in_time)} · {placeOf(r)}</span>
-                  <button onClick={() => fixClockOut(r, who)} className="px-3 py-1.5 bg-amber-600 text-white rounded-lg text-xs font-semibold hover:bg-amber-700">Set clock-out time</button>
+                  <span><b>{who}</b> · {format(new Date(r.date + 'T12:00:00'), 'dd MMM', { locale: dfLocale })} · {t('clocked in at {time}', { time: fmtT(r.clock_in_time) })} · {placeOf(r)}</span>
+                  <button onClick={() => fixClockOut(r, who)} className="px-3 py-1.5 bg-amber-600 text-white rounded-lg text-xs font-semibold hover:bg-amber-700">{t('Set clock-out time')}</button>
                 </div>
               )
             })}
@@ -1068,41 +1071,41 @@ export default function AttendancePage() {
           <div className="bg-white rounded-xl border border-slate-100 shadow-sm">
             <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
               <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2">
-                <Users size={16} className="text-green-600" /> Team attendance · {teamCame} of {staff.length} came in
-                {!isManager && <span className="text-[11px] font-normal text-slate-500 bg-slate-100 rounded-full px-2 py-0.5">View only</span>}
+                <Users size={16} className="text-green-600" /> {t('Team attendance · {a} of {b} came in', { a: teamCame, b: staff.length })}
+                {!isManager && <span className="text-[11px] font-normal text-slate-500 bg-slate-100 rounded-full px-2 py-0.5">{t('View only')}</span>}
               </h3>
               <div className="flex items-center gap-1">
-                <button onClick={() => shiftDay(-1)} aria-label="Previous day" className="px-2 py-1 text-sm border border-slate-200 rounded-lg hover:bg-slate-50">‹</button>
+                <button onClick={() => shiftDay(-1)} aria-label={t('Previous day')} className="px-2 py-1 text-sm border border-slate-200 rounded-lg hover:bg-slate-50">‹</button>
                 <input type="date" value={teamDate} max={today} onChange={e => e.target.value && setTeamDate(e.target.value)}
-                  aria-label="Day to show" className="text-sm border border-slate-200 rounded-lg px-2 py-1" />
-                <button onClick={() => shiftDay(1)} disabled={teamDate >= today} aria-label="Next day" className="px-2 py-1 text-sm border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40">›</button>
-                {teamDate !== today && <button onClick={() => setTeamDate(today)} className="px-2 py-1 text-xs border border-slate-200 rounded-lg hover:bg-slate-50">Today</button>}
-                <button onClick={() => loadTeam(teamDate)} className="px-2 py-1 text-xs border border-slate-200 rounded-lg hover:bg-slate-50">Refresh</button>
+                  aria-label={t('Day to show')} className="text-sm border border-slate-200 rounded-lg px-2 py-1" />
+                <button onClick={() => shiftDay(1)} disabled={teamDate >= today} aria-label={t('Next day')} className="px-2 py-1 text-sm border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-40">›</button>
+                {teamDate !== today && <button onClick={() => setTeamDate(today)} className="px-2 py-1 text-xs border border-slate-200 rounded-lg hover:bg-slate-50">{t('Today')}</button>}
+                <button onClick={() => loadTeam(teamDate)} className="px-2 py-1 text-xs border border-slate-200 rounded-lg hover:bg-slate-50">{t('Refresh')}</button>
               </div>
             </div>
             <div className="px-5 py-2.5 border-b border-slate-100 flex flex-wrap gap-2 text-xs">
-              {teamDate === today && <span className="rounded-full bg-green-50 text-green-800 px-2.5 py-1">● Working now: <b>{teamIn}</b></span>}
-              <span className="rounded-full bg-slate-100 text-slate-700 px-2.5 py-1">Came in: <b>{teamCame}</b></span>
-              <span className="rounded-full bg-red-50 text-red-700 px-2.5 py-1">Late: <b>{teamLate}</b></span>
-              <span className="rounded-full bg-blue-50 text-blue-800 px-2.5 py-1">On leave: <b>{teamOnLeave}</b></span>
-              {teamBreak > 0 && <span className="rounded-full bg-sky-50 text-sky-800 px-2.5 py-1">On a break: <b>{teamBreak}</b></span>}
-              {teamPerm > 0 && <span className="rounded-full bg-violet-50 text-violet-800 px-2.5 py-1">Half day / permission: <b>{teamPerm}</b></span>}
-              <span className="rounded-full bg-amber-50 text-amber-800 px-2.5 py-1">Not in: <b>{teamNotIn}</b></span>
-              {teamForgot > 0 && <span className="rounded-full bg-red-50 text-red-700 px-2.5 py-1">Forgot to clock out: <b>{teamForgot}</b></span>}
-              {teamAt && teamDate === today && <span className="text-slate-400 py-1">Updated {format(teamAt, 'hh:mm a')} · refreshes every 2 min</span>}
-              <span className="text-slate-400 py-1">Office {hmLabel(hm(hours.start))} – {hmLabel(endMin)} · late after {hmLabel(hm(hours.start) + hours.grace)}</span>
+              {teamDate === today && <span className="rounded-full bg-green-50 text-green-800 px-2.5 py-1">● {t('Working now:')} <b>{teamIn}</b></span>}
+              <span className="rounded-full bg-slate-100 text-slate-700 px-2.5 py-1">{t('Came in:')} <b>{teamCame}</b></span>
+              <span className="rounded-full bg-red-50 text-red-700 px-2.5 py-1">{t('Late:')} <b>{teamLate}</b></span>
+              <span className="rounded-full bg-blue-50 text-blue-800 px-2.5 py-1">{t('On leave:')} <b>{teamOnLeave}</b></span>
+              {teamBreak > 0 && <span className="rounded-full bg-sky-50 text-sky-800 px-2.5 py-1">{t('On a break:')} <b>{teamBreak}</b></span>}
+              {teamPerm > 0 && <span className="rounded-full bg-violet-50 text-violet-800 px-2.5 py-1">{t('Half day / permission:')} <b>{teamPerm}</b></span>}
+              <span className="rounded-full bg-amber-50 text-amber-800 px-2.5 py-1">{t('Not in:')} <b>{teamNotIn}</b></span>
+              {teamForgot > 0 && <span className="rounded-full bg-red-50 text-red-700 px-2.5 py-1">{t('Forgot to clock out:')} <b>{teamForgot}</b></span>}
+              {teamAt && teamDate === today && <span className="text-slate-400 py-1">{t('Updated {time} · refreshes every 2 min', { time: format(teamAt, 'hh:mm a') })}</span>}
+              <span className="text-slate-400 py-1">{t('Office')} {hmLabel(hm(hours.start))} – {hmLabel(endMin)} · {t('late after')} {hmLabel(hm(hours.start) + hours.grace)}</span>
             </div>
-            {lateMsg && <p className="px-5 py-2 text-sm text-slate-700 border-b border-slate-100">{lateMsg}</p>}
+            {lateMsg && <p className="px-5 py-2 text-sm text-slate-700 border-b border-slate-100">{t(lateMsg)}</p>}
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 border-b border-slate-100">
                   <tr>{['Name', 'Where', 'In', 'Out', 'Hours', ''].map(h => (
-                    <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">{h}</th>))}</tr>
+                    <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">{h && t(h)}</th>))}</tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
                   {staff.map(p => {
                     const rs = byEmp.get(p.id) ?? []
-                    const dayTotal = rs.reduce((t, r) => t + Number(r.total_hours ?? 0), 0)
+                    const dayTotal = rs.reduce((s, r) => s + Number(r.total_hours ?? 0), 0)
                     const pMode: Mode = p.attendance_mode === 'field' ? 'field' : p.attendance_mode === 'anywhere' ? 'anywhere' : 'office'
                     const nameCell = (
                       <td className="px-4 py-3 align-top" rowSpan={Math.max(rs.length, 1) + (rs.length > 1 ? 1 : 0)}>
@@ -1111,28 +1114,28 @@ export default function AttendancePage() {
                           <div>
                             <p className="font-medium text-slate-800">{p.full_name}</p>
                             {p.designation && <p className="text-xs text-slate-400">{p.designation}</p>}
-                            {(monthLate[p.id] ?? 0) > 0 && <p className="text-[11px] text-red-600">Late {monthLate[p.id]}× this month</p>}
+                            {(monthLate[p.id] ?? 0) > 0 && <p className="text-[11px] text-red-600">{t('Late {n}× this month', { n: monthLate[p.id] })}</p>}
                             {rs.length > 0 && leaveChips(p.id)}
                           </div>
                         </div>
                         {isCeo ? (
                           <select value={pMode} onChange={e => changeMode(p, e.target.value as Mode)} aria-label={`Attendance type of ${p.full_name}`}
                             className="mt-1 text-xs border border-slate-200 rounded-md px-1.5 py-0.5 bg-white text-slate-600">
-                            <option value="office">{breaksPerDay > 0 ? 'Office · lunch break' : 'Office · once a day'}</option>
-                            <option value="field">Field · several a day</option>
-                            <option value="anywhere">Anywhere · no location limit</option>
+                            <option value="office">{t(breaksPerDay > 0 ? 'Office · lunch break' : 'Office · once a day')}</option>
+                            <option value="field">{t('Field · several a day')}</option>
+                            <option value="anywhere">{t('Anywhere · no location limit')}</option>
                           </select>
-                        ) : pMode !== 'office' && <p className="text-[11px] text-slate-400">{pMode === 'field' ? 'Field · several a day' : 'Anywhere · no location limit'}</p>}
+                        ) : pMode !== 'office' && <p className="text-[11px] text-slate-400">{t(pMode === 'field' ? 'Field · several a day' : 'Anywhere · no location limit')}</p>}
                         {isCeo && (
                           <button onClick={() => setAddFor({ id: p.id, full_name: p.full_name, absence: (teamLeave.get(p.id) ?? []).some(l => l.type === 'absence') })}
-                            className="block mt-1 text-xs text-green-700 underline">{rs.length ? '+ Add a session' : '+ Add attendance'}</button>)}
+                            className="block mt-1 text-xs text-green-700 underline">{t(rs.length ? '+ Add a session' : '+ Add attendance')}</button>)}
                       </td>
                     )
                     if (rs.length === 0) return (
                       <tr key={p.id} className="hover:bg-slate-50">
                         {nameCell}
                         <td colSpan={5} className="px-4 py-3 text-xs align-top">
-                          {!fullDayOff(p.id) && <span className="text-slate-400 mr-2">Not clocked in</span>}
+                          {!fullDayOff(p.id) && <span className="text-slate-400 mr-2">{t('Not clocked in')}</span>}
                           {leaveChips(p.id)}</td>
                       </tr>
                     )
@@ -1143,46 +1146,46 @@ export default function AttendancePage() {
                           <td className="px-4 py-3 text-slate-600">
                             {rs.length > 1 && <span className="text-xs text-slate-400 mr-1">{r.session_no ?? i + 1}.</span>}
                             {placeOf(r)}
-                            {r.work_type === 'office' && r.clock_in_distance_m != null && <span className="block text-xs text-slate-400">{r.clock_in_distance_m} m from office</span>}
+                            {r.work_type === 'office' && r.clock_in_distance_m != null && <span className="block text-xs text-slate-400">{t('{n} m from office', { n: r.clock_in_distance_m })}</span>}
                           </td>
                           <td className="px-4 py-3 text-slate-600">{fmtT(r.clock_in_time)}
                             {i > 0 && pMode === 'office' && rs[i - 1].clock_out_time && (() => {
                               const gap = Math.max(0, Math.round((new Date(r.clock_in_time).getTime() - new Date(rs[i - 1].clock_out_time!).getTime()) / 60000))
                               return <span className={`block text-xs ${gap > lunchMin ? 'text-amber-600 font-semibold' : 'text-slate-400'}`}>
-                                after a {lateText(gap)} break{gap > lunchMin ? ` · ${lateText(gap - lunchMin)} over` : ''}</span>
+                                {t('after a {gap} break', { gap: lateText(gap) })}{gap > lunchMin ? ` · ${t('{over} over', { over: lateText(gap - lunchMin) })}` : ''}</span>
                             })()}
                             {Number(r.late_minutes ?? 0) > 0 && (
                               <span className={`block text-xs ${r.late_excused ? 'text-slate-400' : 'text-red-600 font-semibold'}`} title={r.late_excuse_note ?? undefined}>
-                                Late {lateText(Number(r.late_minutes))}{r.late_excused ? ' · excused' : ''}
-                                {isCeo && <button onClick={() => excuseLate(r, p.full_name)} className="ml-1 font-normal text-green-700 underline">{r.late_excused ? 'Undo' : 'Excuse'}</button>}
+                                {t('Late')} {lateText(Number(r.late_minutes))}{r.late_excused ? ` · ${t('excused')}` : ''}
+                                {isCeo && <button onClick={() => excuseLate(r, p.full_name)} className="ml-1 font-normal text-green-700 underline">{t(r.late_excused ? 'Undo' : 'Excuse')}</button>}
                               </span>)}
                           </td>
                           <td className="px-4 py-3 text-slate-600">
-                            {r.clock_out_time ? <>{fmtT(r.clock_out_time)}{istDay(r.clock_out_time) > r.date && <span className="text-xs text-slate-400"> (next day)</span>}
-                              {isCeo && <button onClick={() => fixClockOut(r, p.full_name)} className="block mt-0.5 text-xs text-green-700 underline">Correct time</button>}</>
-                              : isCurrentSession(r, today) ? <span className="text-amber-500 text-xs">Working…{isCeo && <button onClick={() => fixClockOut(r, p.full_name)} className="block mt-0.5 text-green-700 underline">Set clock-out</button>}</span> : (
-                              <span className="text-xs text-red-600">Forgot to clock out{isCeo && <button onClick={() => fixClockOut(r, p.full_name)} className="block mt-0.5 text-green-700 underline">Set time</button>}</span>)}
-                            {r.corrected_at && <span className="block text-[11px] text-violet-600" title={r.correction_note ?? undefined}>✎ corrected by the CEO{r.correction_note ? ` · ${r.correction_note}` : ''}</span>}
-                            {r.is_location_mismatch && <span className="block text-xs text-red-500">⚠ clocked out {r.clock_out_distance_m != null ? `${r.clock_out_distance_m} m away` : 'away from the office'}</span>}
+                            {r.clock_out_time ? <>{fmtT(r.clock_out_time)}{istDay(r.clock_out_time) > r.date && <span className="text-xs text-slate-400"> ({t('next day')})</span>}
+                              {isCeo && <button onClick={() => fixClockOut(r, p.full_name)} className="block mt-0.5 text-xs text-green-700 underline">{t('Correct time')}</button>}</>
+                              : isCurrentSession(r, today) ? <span className="text-amber-500 text-xs">{t('Working…')}{isCeo && <button onClick={() => fixClockOut(r, p.full_name)} className="block mt-0.5 text-green-700 underline">{t('Set clock-out')}</button>}</span> : (
+                              <span className="text-xs text-red-600">{t('Forgot to clock out')}{isCeo && <button onClick={() => fixClockOut(r, p.full_name)} className="block mt-0.5 text-green-700 underline">{t('Set time')}</button>}</span>)}
+                            {r.corrected_at && <span className="block text-[11px] text-violet-600" title={r.correction_note ?? undefined}>✎ {t('corrected by the CEO')}{r.correction_note ? ` · ${r.correction_note}` : ''}</span>}
+                            {r.is_location_mismatch && <span className="block text-xs text-red-500">⚠ {r.clock_out_distance_m != null ? t('clocked out {n} m away', { n: r.clock_out_distance_m }) : t('clocked out away from the office')}</span>}
                             {r.clock_out_time && i === rs.length - 1 && breakSince(p) && (() => {
                               const out = Math.max(0, nowIst - istMinutes(r.clock_out_time))
-                              return <span className={`block text-xs ${out > lunchMin ? 'text-amber-600 font-semibold' : 'text-sky-700'}`}>On a break · {lateText(out)} so far · {out > lunchMin ? `${lateText(out - lunchMin)} over` : `back by ${backBy(r.clock_out_time)}`}</span>
+                              return <span className={`block text-xs ${out > lunchMin ? 'text-amber-600 font-semibold' : 'text-sky-700'}`}>{t('On a break')} · {t('{time} so far', { time: lateText(out) })} · {out > lunchMin ? t('{over} over', { over: lateText(out - lunchMin) }) : t('back by {time}', { time: backBy(r.clock_out_time) })}</span>
                             })()}
                             {r.clock_out_time && i === rs.length - 1 && !breakSince(p) && rs.every(x => x.clock_out_time) && r.date === format(new Date(r.clock_out_time), 'yyyy-MM-dd')
                               && istMinutes(r.clock_out_time) < endFor(p.id) && (
-                              <span className="block text-xs text-amber-600">Left {lateText(endFor(p.id) - istMinutes(r.clock_out_time))} early</span>)}
+                              <span className="block text-xs text-amber-600">{t('Left {time} early', { time: lateText(endFor(p.id) - istMinutes(r.clock_out_time)) })}</span>)}
                           </td>
                           <td className="px-4 py-3 font-semibold text-slate-800">{r.total_hours != null ? `${Number(r.total_hours).toFixed(1)}h`
-                            : !r.clock_out_time && isCurrentSession(r, today) ? <span className="text-xs font-normal text-amber-600">{runFor(r)} so far</span> : '—'}</td>
+                            : !r.clock_out_time && isCurrentSession(r, today) ? <span className="text-xs font-normal text-amber-600">{t('{time} so far', { time: runFor(r) })}</span> : '—'}</td>
                           <td className="px-4 py-3">
                             {r.clock_in_lat != null && r.clock_in_lng != null && (
-                              <a href={mapLink(r.clock_in_lat, r.clock_in_lng)} target="_blank" rel="noreferrer" className="text-xs text-green-700 hover:underline">Map</a>)}
+                              <a href={mapLink(r.clock_in_lat, r.clock_in_lng)} target="_blank" rel="noreferrer" className="text-xs text-green-700 hover:underline">{t('Map')}</a>)}
                           </td>
                         </tr>
                       )),
                       ...(rs.length > 1 ? [(
                         <tr key={`${p.id}-total`} className="bg-slate-50/60">
-                          <td colSpan={3} className="px-4 py-2 text-xs text-slate-500">Day total · {rs.length} sessions</td>
+                          <td colSpan={3} className="px-4 py-2 text-xs text-slate-500">{t('Day total · {n} sessions', { n: rs.length })}</td>
                           <td className="px-4 py-2 font-bold text-slate-900">{dayTotal.toFixed(1)}h</td>
                           <td />
                         </tr>
@@ -1291,27 +1294,27 @@ export default function AttendancePage() {
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm">
           <div className="px-5 py-4 border-b border-slate-100">
             <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2">
-              <Clock size={16} className="text-green-600" /> My recent attendance
+              <Clock size={16} className="text-green-600" /> {t('My recent attendance')}
             </h3>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 border-b border-slate-100">
                 <tr>{['Date', 'Where', 'Clock In', 'Clock Out', 'Hours'].map(h => (
-                  <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">{h}</th>))}</tr>
+                  <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">{t(h)}</th>))}</tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
                 {history.length === 0 ? (
-                  <tr><td colSpan={5} className="text-center py-8 text-slate-400 text-sm">No attendance records yet</td></tr>
+                  <tr><td colSpan={5} className="text-center py-8 text-slate-400 text-sm">{t('No attendance records yet')}</td></tr>
                 ) : history.map(rec => (
                   <tr key={rec.id} className="hover:bg-slate-50 transition">
-                    <td className="px-4 py-3 font-medium text-slate-800">{format(new Date(rec.date), 'dd MMM yyyy')}
-                      {(rec.session_no ?? 1) > 1 && <span className="block text-xs font-normal text-slate-400">session {rec.session_no}</span>}</td>
+                    <td className="px-4 py-3 font-medium text-slate-800">{format(new Date(rec.date), 'dd MMM yyyy', { locale: dfLocale })}
+                      {(rec.session_no ?? 1) > 1 && <span className="block text-xs font-normal text-slate-400">{t('session {n}', { n: rec.session_no ?? 1 })}</span>}</td>
                     <td className="px-4 py-3 text-slate-600 truncate max-w-[160px]">{placeOf(rec)}</td>
                     <td className="px-4 py-3 text-slate-600">{rec.clock_in_time ? format(new Date(rec.clock_in_time), 'hh:mm a') : '—'}
-                      {Number(rec.late_minutes ?? 0) > 0 && <span className={`block text-xs ${rec.late_excused ? 'text-slate-400' : 'text-red-600'}`}>Late {lateText(Number(rec.late_minutes))}{rec.late_excused ? ' · excused' : ''}</span>}</td>
-                    <td className="px-4 py-3 text-slate-600">{rec.clock_out_time ? format(new Date(rec.clock_out_time), 'hh:mm a') : isCurrentSession(rec, today) ? <span className="text-amber-500 text-xs">In progress…</span> : <span className="text-red-600 text-xs">Forgot to clock out</span>}
-                      {rec.corrected_at && <span className="block text-[11px] text-violet-600">✎ corrected by the CEO{rec.correction_note ? ` · ${rec.correction_note}` : ''}</span>}</td>
+                      {Number(rec.late_minutes ?? 0) > 0 && <span className={`block text-xs ${rec.late_excused ? 'text-slate-400' : 'text-red-600'}`}>{t('Late')} {lateText(Number(rec.late_minutes))}{rec.late_excused ? ` · ${t('excused')}` : ''}</span>}</td>
+                    <td className="px-4 py-3 text-slate-600">{rec.clock_out_time ? format(new Date(rec.clock_out_time), 'hh:mm a') : isCurrentSession(rec, today) ? <span className="text-amber-500 text-xs">{t('In progress…')}</span> : <span className="text-red-600 text-xs">{t('Forgot to clock out')}</span>}
+                      {rec.corrected_at && <span className="block text-[11px] text-violet-600">✎ {t('corrected by the CEO')}{rec.correction_note ? ` · ${rec.correction_note}` : ''}</span>}</td>
                     <td className="px-4 py-3 font-semibold text-slate-800">{rec.total_hours != null ? `${Number(rec.total_hours).toFixed(1)}h` : '—'}</td>
                   </tr>
                 ))}

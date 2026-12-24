@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { format } from 'date-fns'
 import { RefreshCw } from 'lucide-react'
 import { AUTO_REFRESH_EVENT, type AutoRefreshDetail } from '@/lib/auto-refresh'
+import { useI18n } from '@/lib/i18n'
 
 const AUTH_PAGES = ['/staff/login', '/staff/register', '/staff/forgot-password', '/staff/reset-password']
 
@@ -36,6 +37,7 @@ function snapshot(el: Field) {
  */
 export default function AutoRefresh() {
   const router = useRouter()
+  const { t, dfLocale } = useI18n()
   const pathname = usePathname()
   const [routerPending, startTransition] = useTransition()
   const [pagesLoading, setPagesLoading] = useState(false)
@@ -134,12 +136,12 @@ export default function AutoRefresh() {
   return (
     <div
       data-testid="last-updated"
-      title={held ? 'Auto-refresh is paused while you have unsaved changes' : 'Refreshes every 5 minutes and when you come back to this tab'}
+      title={held ? t('Auto-refresh is paused while you have unsaved changes') : t('Refreshes every 5 minutes and when you come back to this tab')}
       className="fixed right-3 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] lg:bottom-3 z-30 pointer-events-auto select-none inline-flex items-center gap-1.5 rounded-full border border-slate-200/70 bg-white/85 backdrop-blur px-2.5 py-1 text-[11px] text-slate-500 shadow-sm print:hidden"
     >
       <RefreshCw size={11} className={busy ? 'animate-spin text-emerald-600' : 'text-slate-400'} />
-      {busy ? 'Refreshing…' : `Last updated ${format(lastUpdated, 'h:mm a')}`}
-      {held && <span className="text-amber-600">· paused (unsaved changes)</span>}
+      {busy ? t('Refreshing…') : t('Last updated {time}', { time: format(lastUpdated, 'h:mm a', { locale: dfLocale }) })}
+      {held && <span className="text-amber-600">· {t('paused (unsaved changes)')}</span>}
     </div>
   )
 }

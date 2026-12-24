@@ -17,6 +17,7 @@ import Link from 'next/link'
 import { quotationWork, type QuotationWorkItem } from '@/lib/quotation-work'
 import { FileText, ExternalLink } from 'lucide-react'
 import { useAutoRefresh } from '@/lib/auto-refresh'
+import { useI18n } from '@/lib/i18n'
 
 interface Task {
   id: string
@@ -75,15 +76,16 @@ const TEAM_STATUS: Record<string, [string, string]> = {
   completed: ['Done', 'bg-green-50 text-green-700'], cancelled: ['Cancelled', 'bg-slate-50 text-slate-400'],
 }
 function TeamList({ team, meId }: { team: TeamMember[]; meId?: string }) {
+  const { t } = useI18n()
   return (
     <ul className="space-y-1">
       {team.map(m => {
         const [label, cls] = TEAM_STATUS[m.status] ?? [m.status, 'bg-slate-100 text-slate-600']
         return (
           <li key={m.task_id} className="flex items-center gap-2 text-xs flex-wrap">
-            <span className="font-medium text-slate-800">{m.full_name ?? 'Not given to anyone'}{m.assigned_to === meId ? ' (you)' : ''}</span>
+            <span className="font-medium text-slate-800">{m.full_name ?? t('Not given to anyone')}{m.assigned_to === meId ? ` (${t('you')})` : ''}</span>
             {m.designation && <span className="text-slate-400">· {m.designation}</span>}
-            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${cls}`}>{label}{m.blocked ? ' · blocked' : ''}</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold ${cls}`}>{t(label)}{m.blocked ? ` · ${t('blocked')}` : ''}</span>
             {m.phone && m.assigned_to !== meId && <a href={`tel:${m.phone.replace(/\s+/g, '')}`} onClick={e => e.stopPropagation()} className="text-green-700 hover:underline">📞 {m.phone}</a>}
           </li>
         )
@@ -115,6 +117,7 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
   meId?: string
   copies?: Task[]                   // giver / manager: every copy of a team task, shown as one card
 }) {
+  const { t, dfLocale } = useI18n()
   const isGroup = !!copies && copies.length > 1
   const status = isGroup ? teamStatus(copies!) : task.status
   const [expanded, setExpanded] = useState(false)
@@ -124,7 +127,7 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
   const handleStatusChange = async (newStatus: string) => {
     setUpdating(true)
     if (isGroup) {
-      if (!window.confirm(`Set "${newStatus.replace('_', ' ')}" for the whole team (${copies!.length} people)?`)) { setUpdating(false); return }
+      if (!window.confirm(t('Set "{status}" for the whole team ({n} people)?', { status: t(newStatus.replace('_', ' ')), n: copies!.length }))) { setUpdating(false); return }
       for (const c of copies!) await onUpdate(c.id, newStatus, notes || undefined)
     } else await onUpdate(task.id, newStatus, notes || undefined)
     setUpdating(false)
@@ -143,7 +146,7 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
         <div className="flex items-start gap-3 min-w-0 flex-1">
           {picking && (
             <input type="checkbox" checked={!!picked} onChange={() => onPick?.()} onClick={e => e.stopPropagation()}
-              aria-label={`Choose "${task.title}" to delete`} className="mt-1 w-4 h-4 accent-red-600 shrink-0" />
+              aria-label={t('Choose "{title}" to delete', { title: task.title })} className="mt-1 w-4 h-4 accent-red-600 shrink-0" />
           )}
           <div className="mt-0.5">
             {status === 'completed'
@@ -159,22 +162,22 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
             </p>
             <div className="flex items-center gap-2 mt-1 flex-wrap">
               <span className={`inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-full border ${PRIORITY_COLORS[task.priority] ?? 'bg-slate-100 text-slate-600 border-slate-200'}`}>
-                {task.priority.toUpperCase()}
+                {t(task.priority).toUpperCase()}
               </span>
               {team && team.length > 1 && (
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-100" title={`Team: ${team.map(m => m.full_name ?? '—').join(', ')}`}>👥 Team of {team.length}</span>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-100" title={`${t('Team:')} ${team.map(m => m.full_name ?? '—').join(', ')}`}>👥 {t('Team of {n}', { n: team.length })}</span>
               )}
               {task.projects && (
                 <span className="text-xs text-slate-400 truncate">{task.projects.name}</span>
               )}
               {team && team.length > 1 && (
                 <span className="text-xs text-violet-700 truncate">{isGroup
-                  ? <>Given to {team.map(m => (m.full_name ?? '—').split(' ')[0]).join(', ')}{(() => { const done = team.filter(m => m.status === 'completed').length; return done ? ` · ${done}/${team.length} done` : '' })()}</>
-                  : <>with {team.filter(m => m.task_id !== task.id).map(m => (m.full_name ?? '—').split(' ')[0]).join(', ')}</>}</span>
+                  ? <>{t('Given to')} {team.map(m => (m.full_name ?? '—').split(' ')[0]).join(', ')}{(() => { const done = team.filter(m => m.status === 'completed').length; return done ? ` · ${t('{done}/{n} done', { done, n: team.length })}` : '' })()}</>
+                  : <>{t('with')} {team.filter(m => m.task_id !== task.id).map(m => (m.full_name ?? '—').split(' ')[0]).join(', ')}</>}</span>
               )}
               {task.due_date && (
                 <span className="text-xs text-slate-400">
-                  {task.start_time ? '' : 'Due '}{format(new Date(task.due_date), 'dd MMM')}
+                  {task.start_time ? '' : `${t('Due')} `}{format(new Date(task.due_date), 'dd MMM', { locale: dfLocale })}
                 </span>
               )}
               {task.start_time && <span className="text-xs font-semibold text-slate-600">🕘 {timeRange(task.start_time, task.end_time)}</span>}
@@ -184,7 +187,7 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
         </div>
         <div className="flex items-center gap-1 shrink-0">
           {onDelete && !picking && (
-            <button onClick={e => { e.stopPropagation(); onDelete(task) }} aria-label={`Delete "${task.title}"`} title="Delete task (CEO)"
+            <button onClick={e => { e.stopPropagation(); onDelete(task) }} aria-label={t('Delete "{title}"', { title: task.title })} title={t('Delete task (CEO)')}
               className="p-1 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 transition"><Trash2 size={15} /></button>
           )}
           {!picking && <ChevronDown
@@ -201,18 +204,18 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
           )}
           {team && team.length > 1 && (
             <div className="bg-violet-50/50 border border-violet-100 rounded-lg px-3 py-2">
-              <p className="text-xs font-semibold text-violet-800 mb-1">👥 {isGroup ? 'Team' : 'Your team'} for this task{task.due_date ? ` on ${format(new Date(task.due_date + 'T00:00:00'), 'dd MMM')}` : ''}</p>
+              <p className="text-xs font-semibold text-violet-800 mb-1">👥 {t(isGroup ? 'Team for this task' : 'Your team for this task')}{task.due_date ? ` · ${format(new Date(task.due_date + 'T00:00:00'), 'dd MMM', { locale: dfLocale })}` : ''}</p>
               <TeamList team={team} meId={meId} />
             </div>
           )}
           {(task.assigner || task.assignee) && (
-            <p className="text-xs text-slate-400">{isGroup ? `Given to ${copies!.length} people` : task.assignee ? `Assigned to: ${task.assignee.full_name}` : ''}{task.assignee && task.assigner ? ' · ' : ''}{task.assigner ? `Assigned by: ${task.assigner.full_name}` : ''}</p>
+            <p className="text-xs text-slate-400">{isGroup ? t('Given to {n} people', { n: copies!.length }) : task.assignee ? `${t('Assigned to:')} ${task.assignee.full_name}` : ''}{task.assignee && task.assigner ? ' · ' : ''}{task.assigner ? `${t('Assigned by:')} ${task.assigner.full_name}` : ''}</p>
           )}
 
           {canEdit && status !== 'cancelled' && (
             <>
               <div>
-                <label className="text-xs font-medium text-slate-600 mb-1 block">{isGroup ? 'Update status for the whole team' : 'Update Status'}</label>
+                <label className="text-xs font-medium text-slate-600 mb-1 block">{t(isGroup ? 'Update status for the whole team' : 'Update Status')}</label>
                 <div className="flex flex-wrap gap-2">
                   {STATUS_OPTIONS.filter(s => s !== 'cancelled').map(s => (
                     <button
@@ -225,7 +228,7 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
                           : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                       } disabled:opacity-50`}
                     >
-                      {s.replace('_', ' ')}
+                      {t(s.replace('_', ' '))}
                     </button>
                   ))}
                 </div>
@@ -233,12 +236,12 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
 
               {!isGroup && (task.status === 'in_progress' || task.status === 'completed' || task.status === 'review') && (
                 <div>
-                  <label className="text-xs font-medium text-slate-600 mb-1 block">Completion Notes</label>
+                  <label className="text-xs font-medium text-slate-600 mb-1 block">{t('Completion Notes')}</label>
                   <textarea
                     rows={2}
                     value={notes}
                     onChange={e => setNotes(e.target.value)}
-                    placeholder="Add notes about what was done…"
+                    placeholder={t('Add notes about what was done…')}
                     className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-500 resize-none"
                   />
                   <button
@@ -246,7 +249,7 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
                     disabled={updating}
                     className="mt-1 px-3 py-1.5 bg-green-600 text-white text-xs rounded-lg hover:bg-green-700 disabled:opacity-50 transition"
                   >
-                    Save Notes
+                    {t('Save Notes')}
                   </button>
                 </div>
               )}
@@ -257,7 +260,7 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
             <div className="pt-2 border-t border-slate-100 flex justify-end">
               <button onClick={() => onDelete(task)}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg text-red-600 border border-red-200 hover:bg-red-50 transition">
-                <Trash2 size={12} /> {isGroup ? `Delete for all ${copies!.length}` : 'Delete task'}
+                <Trash2 size={12} /> {isGroup ? t('Delete for all {n}', { n: copies!.length }) : t('Delete task')}
               </button>
             </div>
           )}
@@ -269,6 +272,7 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
 
 export default function TasksPage() {
   const supabase = createClient()
+  const { t, dfLocale } = useI18n()
   const [profile,   setProfile]   = useState<Profile | null>(null)
   const [tasks,     setTasks]     = useState<Task[]>([])
   const [employees, setEmployees] = useState<Profile[]>([])
@@ -389,28 +393,28 @@ export default function TasksPage() {
     if (status === 'completed')   updates.completed_at     = new Date().toISOString()
 
     const { data, error } = await supabase.from('tasks').update(updates).eq('id', id).select('id')
-    if (error || !data?.length) { setNotice(error?.message ?? 'Only the person doing the task, the person who gave it, or a manager can change it.'); return }
+    if (error || !data?.length) { setNotice(error?.message ?? t('Only the person doing the task, the person who gave it, or a manager can change it.')); return }
     setTasks(prev => prev.map(t => t.id === id ? { ...t, status, completion_notes: notes ?? t.completion_notes } : t))
   }
 
   // Board: move a card (the database checks the WIP limit and who may move it)
-  const moveCard = async (t: Task, status: string) => {
+  const moveCard = async (task: Task, status: string) => {
     const updates: Record<string, unknown> = { status, updated_at: new Date().toISOString() }
     if (status === 'completed') updates.completed_at = new Date().toISOString()
-    const { data, error } = await supabase.from('tasks').update(updates).eq('id', t.id).select('*,projects(name,job_number,customer_name),assignee:assigned_to(full_name),assigner:assigned_by(full_name)')
-    if (error || !data?.length) { setNotice(error?.message ?? 'Only the person doing the task, the person who gave it, or a manager can move it.'); return false }
-    setTasks(prev => prev.map(x => x.id === t.id ? data[0] as unknown as Task : x))
+    const { data, error } = await supabase.from('tasks').update(updates).eq('id', task.id).select('*,projects(name,job_number,customer_name),assignee:assigned_to(full_name),assigner:assigned_by(full_name)')
+    if (error || !data?.length) { setNotice(error?.message ?? t('Only the person doing the task, the person who gave it, or a manager can move it.')); return false }
+    setTasks(prev => prev.map(x => x.id === task.id ? data[0] as unknown as Task : x))
     return true
   }
-  const blockCard = async (t: Task, blocked: boolean, reason?: string) => {
-    const { data, error } = await supabase.from('tasks').update({ blocked, blocked_reason: blocked ? reason : null }).eq('id', t.id)
+  const blockCard = async (task: Task, blocked: boolean, reason?: string) => {
+    const { data, error } = await supabase.from('tasks').update({ blocked, blocked_reason: blocked ? reason : null }).eq('id', task.id)
       .select('*,projects(name,job_number,customer_name),assignee:assigned_to(full_name),assigner:assigned_by(full_name)')
     if (error || !data?.length) {
-      setNotice(/blocked/.test(error?.message ?? '') && /column|schema/.test(error?.message ?? '') ? 'Flagging blocked needs the latest database update (kanban_v1.sql). Ask the CEO to run it.'
-        : error?.message ?? 'Could not change it.'); return false
+      setNotice(/blocked/.test(error?.message ?? '') && /column|schema/.test(error?.message ?? '') ? t('Flagging blocked needs the latest database update (kanban_v1.sql). Ask the CEO to run it.')
+        : error?.message ?? t('Could not change it.')); return false
     }
-    setTasks(prev => prev.map(x => x.id === t.id ? data[0] as unknown as Task : x))
-    setNotice(blocked ? 'Flagged blocked — the person who gave it has been told' : 'Unblocked')
+    setTasks(prev => prev.map(x => x.id === task.id ? data[0] as unknown as Task : x))
+    setNotice(t(blocked ? 'Flagged blocked — the person who gave it has been told' : 'Unblocked'))
     return true
   }
 
@@ -505,19 +509,19 @@ ${open ? `${open} person${open > 1 ? 's' : ''} will be told their task was remov
     const nameOf = (id: string) => employees.find(x => x.id === id)?.full_name ?? 'someone'
     const field = assignees.filter(id => isFieldCrew(employees.find(x => x.id === id)?.designation))
     if (field.length && (!newTask.due_date || !newTask.start_time || !newTask.end_time || (!newTask.project_id && !newTask.site.trim()))) {
-      setNotice(`${field.map(nameOf).join(', ')} ${field.length > 1 ? 'are' : 'is'} field staff: choose the day, start time, end time and the project or site.`)
+      setNotice(t('{names}: field staff — choose the day, start time, end time and the project or site.', { names: field.map(nameOf).join(', ') }))
       done(); return
     }
-    if (newTask.start_time && newTask.end_time && newTask.end_time <= newTask.start_time) { setNotice('The end time must be after the start time.'); done(); return }
+    if (newTask.start_time && newTask.end_time && newTask.end_time <= newTask.start_time) { setNotice(t('The end time must be after the start time.')); done(); return }
     // Clash: someone ticked is already booked at an overlapping time that day
     if (newTask.due_date && newTask.start_time) {
       const busy = tasks.filter(t => t.assigned_to && assignees.includes(t.assigned_to) && t.due_date === newTask.due_date
         && !['completed', 'cancelled'].includes(t.status) && overlaps(t, { start_time: newTask.start_time, end_time: newTask.end_time || null }))
-      if (busy.length && !window.confirm(`Time clash on ${format(new Date(newTask.due_date + 'T00:00:00'), 'dd MMM')}:
+      if (busy.length && !window.confirm(`${t('Time clash on {day}:', { day: format(new Date(newTask.due_date + 'T00:00:00'), 'dd MMM', { locale: dfLocale }) })}
 
-${busy.slice(0, 6).map(t => `• ${nameOf(t.assigned_to!)}: "${t.title}" ${timeRange(t.start_time, t.end_time)}${t.projects ? ' at ' + (t.projects.customer_name ?? t.projects.name) : t.site ? ' at ' + t.site : ''}`).join('\n')}
+${busy.slice(0, 6).map(x => `• ${nameOf(x.assigned_to!)}: "${x.title}" ${timeRange(x.start_time, x.end_time)}${x.projects ? ' @ ' + (x.projects.customer_name ?? x.projects.name) : x.site ? ' @ ' + x.site : ''}`).join('\n')}
 
-OK: book anyway. Cancel: go back and change the time or the people.`)) { done(); return }
+${t('OK: book anyway. Cancel: go back and change the time or the people.')}`)) { done(); return }
     }
 
     // Heads-up only: someone ticked already has an open task with the same name on the same day.
@@ -528,11 +532,11 @@ OK: book anyway. Cancel: go back and change the time or the people.`)) { done();
     if (same.length) {
       const nm = (id: string) => employees.find(x => x.id === id)?.full_name ?? same.find(t => t.assigned_to === id)?.assignee?.full_name ?? 'someone'
       const have = Array.from(new Set(same.map(t => t.assigned_to!)))
-      const on = newTask.due_date ? ` for ${format(new Date(newTask.due_date + 'T00:00:00'), 'dd MMM')}` : ''
-      if (!window.confirm(`Just to let you know: ${have.map(nm).join(', ')} ${have.length > 1 ? 'have' : 'has'} already been given "${newTask.title.trim()}"${on}.
+      const on = newTask.due_date ? ` (${format(new Date(newTask.due_date + 'T00:00:00'), 'dd MMM', { locale: dfLocale })})` : ''
+      if (!window.confirm(`${t('Just to let you know: {names} already given "{title}"', { names: have.map(nm).join(', '), title: newTask.title.trim() })}${on}.
 
-OK: give this task as well${people.length > 1 ? ` (to all ${people.length} ticked, as a new team task)` : ''}.
-Cancel: go back.`)) { done(); return }
+${t('OK: give this task as well')}${people.length > 1 ? ` (${t('to all {n} ticked, as a new team task', { n: people.length })})` : ''}.
+${t('Cancel: go back.')}`)) { done(); return }
     }
     const rows = (withGroup: boolean) => people.map(who => ({
       title:        newTask.title,
@@ -552,13 +556,13 @@ Cancel: go back.`)) { done(); return }
     let { data, error } = await supabase.from('tasks').insert(rows(true)).select(cols)
     if (error && /group_id/.test(error.message)) ({ data, error } = await supabase.from('tasks').insert(rows(false)).select(cols))   // before task_group_v1.sql
 
-    if (error && /start_time|end_time|site/.test(error.message) && /column|schema/.test(error.message)) error.message = 'Working hours need the latest database update (supabase/task_schedule_v1.sql). Ask the CEO to run it.'
-    if (error) setNotice(people.length > 1 ? `No tasks were created: ${error.message}` : error.message)
+    if (error && /start_time|end_time|site/.test(error.message) && /column|schema/.test(error.message)) error.message = t('Working hours need the latest database update (supabase/task_schedule_v1.sql). Ask the CEO to run it.')
+    if (error) setNotice(people.length > 1 ? `${t('No tasks were created:')} ${t(error.message)}` : error.message)
     if (!error && data) {
             const names = (people.filter(Boolean) as string[]).map(id => employees.find(x => x.id === id)?.full_name ?? '').filter(Boolean)
-      setNotice(names.length === 0 ? 'Task created (not given to anyone yet)'
-        : names.length === 1 ? `Task given to ${names[0]} — they have been notified`
-        : `Task given to ${names.length} people (${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''}) — each has their own copy and has been notified`)
+      setNotice(names.length === 0 ? t('Task created (not given to anyone yet)')
+        : names.length === 1 ? t('Task given to {name} — they have been notified', { name: names[0] })
+        : t('Task given to {n} people ({names}) — each has their own copy and has been notified', { n: names.length, names: names.slice(0, 4).join(', ') + (names.length > 4 ? '…' : '') }))
       setTasks(prev => [...(data as unknown as Task[]), ...prev])
       setNewTask({ title: '', description: '', assigned_to: '', project_id: '', priority: 'medium', due_date: '', due_time: '', start_time: '', end_time: '', site: '' })
       setAssignees([]); setPickSearch('')
@@ -612,17 +616,17 @@ Cancel: go back.`)) { done(); return }
 
   return (
     <div className="flex flex-col min-h-screen bg-slate-50">
-      <Header title="Tasks" subtitle={isManager ? (profile?.role === 'employee' && profile?.allocation_level ? `${LEVEL_TITLE[profile.allocation_level]} · ${ALLOCATION_RULE[profile.allocation_level]}` : 'Assign and manage team tasks') : 'Your assigned tasks'} />
+      <Header title="Tasks" subtitle={isManager ? (profile?.role === 'employee' && profile?.allocation_level ? `${t(LEVEL_TITLE[profile.allocation_level])} · ${t(ALLOCATION_RULE[profile.allocation_level])}` : 'Assign and manage team tasks') : 'Your assigned tasks'} />
 
       <div className={`flex-1 p-4 sm:p-6 mx-auto w-full space-y-5 ${view !== 'list' && view !== 'day' ? 'max-w-7xl' : 'max-w-4xl'}`}>
 
         {/* Tabs + Create button */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex gap-1 bg-white rounded-xl p-1 border border-slate-100 shadow-sm" role="group" aria-label="View">
-            <button onClick={() => switchView('list')} aria-pressed={view === 'list'} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${view === 'list' ? 'bg-slate-900 text-white' : 'text-slate-500'}`}><List size={13} /> List</button>
-            <button onClick={() => switchView('board')} aria-pressed={view === 'board'} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${view === 'board' ? 'bg-slate-900 text-white' : 'text-slate-500'}`}><LayoutGrid size={13} /> Board</button>
-            {isManager && <button onClick={() => switchView('day')} aria-pressed={view === 'day'} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${view === 'day' ? 'bg-slate-900 text-white' : 'text-slate-500'}`}><CalendarClock size={13} /> Day plan</button>}
-            {isManager && <button onClick={() => switchView('flow')} aria-pressed={view === 'flow'} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${view === 'flow' ? 'bg-slate-900 text-white' : 'text-slate-500'}`}><Network size={13} /> Flow</button>}
+          <div className="flex gap-1 bg-white rounded-xl p-1 border border-slate-100 shadow-sm" role="group" aria-label={t('View')}>
+            <button onClick={() => switchView('list')} aria-pressed={view === 'list'} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${view === 'list' ? 'bg-slate-900 text-white' : 'text-slate-500'}`}><List size={13} /> {t('List')}</button>
+            <button onClick={() => switchView('board')} aria-pressed={view === 'board'} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${view === 'board' ? 'bg-slate-900 text-white' : 'text-slate-500'}`}><LayoutGrid size={13} /> {t('Board')}</button>
+            {isManager && <button onClick={() => switchView('day')} aria-pressed={view === 'day'} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${view === 'day' ? 'bg-slate-900 text-white' : 'text-slate-500'}`}><CalendarClock size={13} /> {t('Day plan')}</button>}
+            {isManager && <button onClick={() => switchView('flow')} aria-pressed={view === 'flow'} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${view === 'flow' ? 'bg-slate-900 text-white' : 'text-slate-500'}`}><Network size={13} /> {t('Flow')}</button>}
           </div>
           {view === 'list' && <div className="flex gap-1 bg-white rounded-xl p-1 border border-slate-100 shadow-sm">
             {(['pending', 'in_progress', 'completed', 'all'] as const).map(tab => (
@@ -633,21 +637,21 @@ Cancel: go back.`)) { done(); return }
                   activeTab === tab ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
-                {tab.replace('_', ' ')} <span className="ml-1 opacity-60">({counts[tab]})</span>
+                {t(tab.replace('_', ' '))} <span className="ml-1 opacity-60">({counts[tab]})</span>
               </button>
             ))}
           </div>}
 
           {qwork.length > 0 && (
-            <select value={kind} onChange={e => setKind(e.target.value as 'both' | 'tasks' | 'quotation')} aria-label="Which work"
+            <select value={kind} onChange={e => setKind(e.target.value as 'both' | 'tasks' | 'quotation')} aria-label={t('Which work')}
               className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white text-slate-600">
-              <option value="both">Tasks + quotation work</option><option value="tasks">Tasks only</option><option value="quotation">Quotation work only</option>
+              <option value="both">{t('Tasks + quotation work')}</option><option value="tasks">{t('Tasks only')}</option><option value="quotation">{t('Quotation work only')}</option>
             </select>
           )}
           {isManager && (
-            <select value={whose} onChange={e => setWhose(e.target.value as 'all' | 'mine' | 'given')} aria-label="Whose tasks"
+            <select value={whose} onChange={e => setWhose(e.target.value as 'all' | 'mine' | 'given')} aria-label={t('Whose tasks')}
               className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold bg-white text-slate-600">
-              <option value="all">Everyone&apos;s tasks</option><option value="mine">For me</option><option value="given">Given by me</option>
+              <option value="all">{t("Everyone's tasks")}</option><option value="mine">{t('For me')}</option><option value="given">{t('Given by me')}</option>
             </select>
           )}
           {isManager && (
@@ -655,7 +659,7 @@ Cancel: go back.`)) { done(); return }
               onClick={() => setShowCreate(!showCreate)}
               className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-xl text-sm font-semibold hover:bg-green-700 transition shadow-sm"
             >
-              <Plus size={16} /> Assign Task
+              <Plus size={16} /> {t('Assign Task')}
             </button>
           )}
           {isCeo && (
@@ -663,12 +667,12 @@ Cancel: go back.`)) { done(); return }
               {view === 'list' && (
                 <button onClick={() => (picking ? stopPicking() : setPicking(true))} aria-pressed={picking}
                   className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition ${picking ? 'bg-red-50 border-red-200 text-red-700' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
-                  <Trash2 size={13} /> {picking ? 'Stop choosing' : 'Choose to delete'}
+                  <Trash2 size={13} /> {t(picking ? 'Stop choosing' : 'Choose to delete')}
                 </button>
               )}
               <button onClick={() => { const v = !showDeleted; setShowDeleted(v); if (v) loadDeleted() }} aria-pressed={showDeleted}
                 className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition ${showDeleted ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
-                <RotateCcw size={13} /> Recently deleted
+                <RotateCcw size={13} /> {t('Recently deleted')}
               </button>
             </div>
           )}
@@ -676,13 +680,13 @@ Cancel: go back.`)) { done(); return }
 
         {isCeo && picking && view === 'list' && (
           <div className="sticky top-2 z-10 flex items-center gap-3 flex-wrap bg-red-50 border border-red-200 rounded-xl px-4 py-2.5 text-sm">
-            <span className="text-red-800 font-semibold">{picked.size} chosen</span>
-            <span className="text-red-700/80 text-xs">Tick the wrong tasks below, then delete them together.</span>
-            <button onClick={() => setPicked(new Set(filteredTasks.map(t => t.id)))} className="text-xs font-semibold text-red-700 hover:underline">Choose all shown ({filteredTasks.length})</button>
-            {picked.size > 0 && <button onClick={() => setPicked(new Set())} className="text-xs font-semibold text-slate-600 hover:underline">Clear</button>}
+            <span className="text-red-800 font-semibold">{t('{n} chosen', { n: picked.size })}</span>
+            <span className="text-red-700/80 text-xs">{t('Tick the wrong tasks below, then delete them together.')}</span>
+            <button onClick={() => setPicked(new Set(filteredTasks.map(t => t.id)))} className="text-xs font-semibold text-red-700 hover:underline">{t('Choose all shown')} ({filteredTasks.length})</button>
+            {picked.size > 0 && <button onClick={() => setPicked(new Set())} className="text-xs font-semibold text-slate-600 hover:underline">{t('Clear')}</button>}
             <button onClick={deletePicked} disabled={!picked.size}
               className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 disabled:opacity-40">
-              <Trash2 size={13} /> Delete {picked.size || ''} chosen
+              <Trash2 size={13} /> {t('Delete {n} chosen', { n: picked.size || '' })}
             </button>
           </div>
         )}
@@ -691,14 +695,14 @@ Cancel: go back.`)) { done(); return }
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm">
             <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
               <div>
-                <p className="text-sm font-semibold text-slate-800">Recently deleted tasks</p>
-                <p className="text-xs text-slate-500">The last 30 days. Restore puts a task back exactly as it was and tells the person doing it.</p>
+                <p className="text-sm font-semibold text-slate-800">{t('Recently deleted tasks')}</p>
+                <p className="text-xs text-slate-500">{t('The last 30 days. Restore puts a task back exactly as it was and tells the person doing it.')}</p>
               </div>
-              <button onClick={() => setShowDeleted(false)} className="text-xs text-slate-500 hover:text-slate-800">Close</button>
+              <button onClick={() => setShowDeleted(false)} className="text-xs text-slate-500 hover:text-slate-800">{t('Close')}</button>
             </div>
-            {deletedErr ? <p className="px-4 py-3 text-sm text-amber-700">{deletedErr}</p>
-              : deleted === null ? <p className="px-4 py-3 text-sm text-slate-400">Loading…</p>
-              : deleted.length === 0 ? <p className="px-4 py-3 text-sm text-slate-400">No tasks deleted in the last 30 days.</p>
+            {deletedErr ? <p className="px-4 py-3 text-sm text-amber-700">{t(deletedErr)}</p>
+              : deleted === null ? <p className="px-4 py-3 text-sm text-slate-400">{t('Loading…')}</p>
+              : deleted.length === 0 ? <p className="px-4 py-3 text-sm text-slate-400">{t('No tasks deleted in the last 30 days.')}</p>
               : (
                 <ul className="divide-y divide-slate-100">
                   {deleted.map(d => (
@@ -706,14 +710,14 @@ Cancel: go back.`)) { done(); return }
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-slate-800 truncate">{d.title}</p>
                         <p className="text-xs text-slate-500">
-                          {d.assigned_to_name ? `For ${d.assigned_to_name}` : 'Not given to anyone'}
-                          {d.assigned_by_name ? ` · from ${d.assigned_by_name}` : ''} · was {d.status.replace('_', ' ')}
-                          {' · '}deleted {format(new Date(d.deleted_at), 'dd MMM, h:mm a')}{d.deleted_by_name ? ` by ${d.deleted_by_name}` : ''}
+                          {d.assigned_to_name ? `${t('For')} ${d.assigned_to_name}` : t('Not given to anyone')}
+                          {d.assigned_by_name ? ` · ${t('from')} ${d.assigned_by_name}` : ''} · {t('was')} {t(d.status.replace('_', ' '))}
+                          {' · '}{t('deleted')} {format(new Date(d.deleted_at), 'dd MMM, h:mm a', { locale: dfLocale })}{d.deleted_by_name ? ` · ${d.deleted_by_name}` : ''}
                         </p>
                       </div>
                       <button onClick={() => restoreTask(d)} disabled={restoring === d.audit_id}
                         className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg text-green-700 border border-green-200 hover:bg-green-50 disabled:opacity-50 shrink-0">
-                        <RotateCcw size={12} /> {restoring === d.audit_id ? 'Restoring…' : 'Restore'}
+                        <RotateCcw size={12} /> {t(restoring === d.audit_id ? 'Restoring…' : 'Restore')}
                       </button>
                     </li>
                   ))}
@@ -725,14 +729,14 @@ Cancel: go back.`)) { done(); return }
         {/* Create Task Form */}
         {showCreate && isManager && (
           <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-5">
-            <h3 className="font-semibold text-slate-900 text-sm mb-4">Create & Assign Task</h3>
+            <h3 className="font-semibold text-slate-900 text-sm mb-4">{t('Create & Assign Task')}</h3>
             <form onSubmit={handleCreateTask} className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="sm:col-span-2">
                   <input
                     required value={newTask.title}
                     onChange={e => setNewTask(p => ({ ...p, title: e.target.value }))}
-                    placeholder="Task title *"
+                    placeholder={t('Task title *')}
                     className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
                   />
                 </div>
@@ -740,52 +744,52 @@ Cancel: go back.`)) { done(); return }
                   <textarea
                     rows={2} value={newTask.description}
                     onChange={e => setNewTask(p => ({ ...p, description: e.target.value }))}
-                    placeholder="Description (optional)"
+                    placeholder={t('Description (optional)')}
                     className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 resize-none"
                   />
                 </div>
                 {/* Assign to: one or several people; one copy of the task is made for each */}
                 <div className="sm:col-span-2 border border-slate-200 rounded-lg">
                   <div className="flex items-center gap-2 px-3 py-2 border-b border-slate-100 flex-wrap">
-                    <span className="text-xs font-semibold text-slate-600">Assign to</span>
-                    <span className="text-xs text-slate-400">{assignees.length === 0 ? 'nobody yet — tick one or more' : `${assignees.length} chosen${assignees.length > 1 ? ' · each gets their own copy' : ''}`}</span>
-                    <input value={pickSearch} onChange={e => setPickSearch(e.target.value)} placeholder="Search…" aria-label="Search people"
+                    <span className="text-xs font-semibold text-slate-600">{t('Assign to')}</span>
+                    <span className="text-xs text-slate-400">{assignees.length === 0 ? t('nobody yet — tick one or more') : `${t('{n} chosen', { n: assignees.length })}${assignees.length > 1 ? ` · ${t('each gets their own copy')}` : ''}`}</span>
+                    <input value={pickSearch} onChange={e => setPickSearch(e.target.value)} placeholder={t('Search…')} aria-label={t('Search people')}
                       className="ml-auto w-36 px-2 py-1 border border-slate-200 rounded-md text-xs focus:outline-none focus:ring-2 focus:ring-green-500" />
                     <button type="button" onClick={() => setAssignees(a => Array.from(new Set([...a, ...pickable.map(e => e.id)])))}
-                      className="text-xs font-semibold text-green-700 hover:underline">Choose all shown</button>
-                    {assignees.length > 0 && <button type="button" onClick={() => setAssignees([])} className="text-xs text-slate-500 hover:underline">Clear</button>}
+                      className="text-xs font-semibold text-green-700 hover:underline">{t('Choose all shown')}</button>
+                    {assignees.length > 0 && <button type="button" onClick={() => setAssignees([])} className="text-xs text-slate-500 hover:underline">{t('Clear')}</button>}
                   </div>
                   <div className="max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-x-3 px-3 py-2">
                     {pickable.map(e => (
                       <label key={e.id} className="flex items-center gap-2 py-1 text-sm cursor-pointer">
                         <input type="checkbox" className="w-4 h-4 accent-green-600" checked={assignees.includes(e.id)}
                           onChange={ev => setAssignees(a => ev.target.checked ? [...a, e.id] : a.filter(x => x !== e.id))} />
-                        <span className="truncate">{e.full_name}{e.id === profile?.id ? ' (you)' : ''} <span className="text-xs text-slate-400">· {personTitle(e, ROLE_LABELS)}</span></span>
+                        <span className="truncate">{e.full_name}{e.id === profile?.id ? ` (${t('you')})` : ''} <span className="text-xs text-slate-400">· {t(personTitle(e, ROLE_LABELS))}</span></span>
                       </label>
                     ))}
-                    {pickable.length === 0 && <p className="text-xs text-slate-400 py-1">No one matches.</p>}
+                    {pickable.length === 0 && <p className="text-xs text-slate-400 py-1">{t('No one matches.')}</p>}
                   </div>
                   {profile?.role === 'employee' && (profile.allocation_level === 'bdm') && (
-                    <p className="px-3 pb-2 text-[11px] text-slate-400">Someone missing? Ask the CEO to tick &quot;BDM&apos;s team&quot; for them.</p>)}
+                    <p className="px-3 pb-2 text-[11px] text-slate-400">{t('Someone missing? Ask the CEO to tick “BDM’s team” for them.')}</p>)}
                   {assignees.length > 1 && (
                     <p className={`px-3 pb-2 text-[11px] ${newTask.due_date ? 'text-violet-700' : 'text-amber-700'}`}>
                       {newTask.due_date
-                        ? `👥 They will work as a team on ${format(new Date(newTask.due_date + 'T00:00:00'), 'dd MMM')}: each is told who the others are and sees them under "Your team today".`
-                        : '👥 Pick the day (date box below) so the team sees each other under "Your team today" on that day.'}
+                        ? `👥 ${t('They will work as a team on {day}: each is told who the others are and sees them under “Your team today”.', { day: format(new Date(newTask.due_date + 'T00:00:00'), 'dd MMM', { locale: dfLocale }) })}`
+                        : `👥 ${t('Pick the day (date box below) so the team sees each other under “Your team today” on that day.')}`}
                     </p>)}
                 </div>
                 <select value={newTask.project_id} onChange={e => setNewTask(p => ({ ...p, project_id: e.target.value }))}
                   className="px-4 py-2.5 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500">
-                  <option value="">Link to project…</option>
+                  <option value="">{t('Link to project…')}</option>
                   {projects.map(p => <option key={p.id} value={p.id}>{p.job_number ? `${p.job_number} · ${p.customer_name ?? p.name}` : p.name}</option>)}
                 </select>
                 <select value={newTask.priority} onChange={e => setNewTask(p => ({ ...p, priority: e.target.value }))}
                   className="px-4 py-2.5 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500">
-                  <option value="high">High Priority</option>
-                  <option value="medium">Medium Priority</option>
-                  <option value="low">Low Priority</option>
+                  <option value="high">{t('High Priority')}</option>
+                  <option value="medium">{t('Medium Priority')}</option>
+                  <option value="low">{t('Low Priority')}</option>
                 </select>
-                <input type="date" value={newTask.due_date} aria-label="Day"
+                <input type="date" value={newTask.due_date} aria-label={t('Day')}
                   onChange={e => setNewTask(p => ({ ...p, due_date: e.target.value }))}
                   className="px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
                 />
@@ -795,27 +799,27 @@ Cancel: go back.`)) { done(); return }
                   const star = need ? <span className="text-red-600"> *</span> : null
                   return (
                     <div className={`sm:col-span-2 rounded-lg border px-3 py-2.5 space-y-2 ${need ? 'border-amber-200 bg-amber-50/50' : 'border-slate-200'}`}>
-                      <p className="text-xs font-semibold text-slate-600 flex items-center gap-1.5"><CalendarClock size={13} /> Working hours and site
+                      <p className="text-xs font-semibold text-slate-600 flex items-center gap-1.5"><CalendarClock size={13} /> {t('Working hours and site')}
                         <span className="font-normal text-slate-500">{need
-                          ? `· required: ${field.map(id => employees.find(x => x.id === id)?.full_name.split(' ')[0]).join(', ')} ${field.length > 1 ? 'are' : 'is'} field staff`
-                          : '· optional for office work'}</span></p>
+                          ? `· ${t('required: {names} — field staff', { names: field.map(id => employees.find(x => x.id === id)?.full_name.split(' ')[0]).join(', ') })}`
+                          : `· ${t('optional for office work')}`}</span></p>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        <label className="text-[11px] text-slate-500">Start{star}<input type="time" value={newTask.start_time} required={need}
+                        <label className="text-[11px] text-slate-500">{t('Start')}{star}<input type="time" value={newTask.start_time} required={need}
                           onChange={e => setNewTask(p => ({ ...p, start_time: e.target.value }))}
                           className="mt-0.5 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" /></label>
-                        <label className="text-[11px] text-slate-500">End{star}<input type="time" value={newTask.end_time} required={need} min={newTask.start_time || undefined}
+                        <label className="text-[11px] text-slate-500">{t('End')}{star}<input type="time" value={newTask.end_time} required={need} min={newTask.start_time || undefined}
                           onChange={e => setNewTask(p => ({ ...p, end_time: e.target.value }))}
                           className="mt-0.5 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" /></label>
-                        <label className="text-[11px] text-slate-500 col-span-2">Site / location{need && !newTask.project_id ? star : null}
+                        <label className="text-[11px] text-slate-500 col-span-2">{t('Site / location')}{need && !newTask.project_id ? star : null}
                           <input value={newTask.site} maxLength={160} required={need && !newTask.project_id}
-                            placeholder={newTask.project_id ? 'Project chosen above (add a note if needed)' : 'e.g. Lawspet, near bus stand — or choose a project'}
+                            placeholder={t(newTask.project_id ? 'Project chosen above (add a note if needed)' : 'e.g. Lawspet, near bus stand — or choose a project')}
                             onChange={e => setNewTask(p => ({ ...p, site: e.target.value }))}
                             className="mt-0.5 w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white" /></label>
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {[['Full day', '09:00', '18:00'], ['Morning', '09:00', '13:00'], ['Afternoon', '14:00', '18:00']].map(([l, a, b]) => (
                           <button key={l} type="button" onClick={() => setNewTask(p => ({ ...p, start_time: a, end_time: b }))}
-                            className="text-[11px] px-2 py-0.5 rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-100">{l} {a}–{b}</button>))}
+                            className="text-[11px] px-2 py-0.5 rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-100">{t(l)} {a}–{b}</button>))}
                       </div>
                     </div>
                   )
@@ -824,11 +828,11 @@ Cancel: go back.`)) { done(); return }
               <div className="flex gap-2 justify-end">
                 <button type="button" onClick={() => setShowCreate(false)}
                   className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition">
-                  Cancel
+                  {t('Cancel')}
                 </button>
                 <button type="submit" disabled={creating}
                   className="px-5 py-2 bg-green-600 text-white text-sm rounded-lg hover:bg-green-700 transition disabled:opacity-50">
-                  {creating ? 'Creating…' : 'Create Task'}
+                  {t(creating ? 'Creating…' : 'Create Task')}
                 </button>
               </div>
             </form>
@@ -842,23 +846,23 @@ Cancel: go back.`)) { done(); return }
           if (!mine.length) return null
           return (
             <div className="bg-violet-50 border border-violet-200 rounded-xl p-4 space-y-3">
-              <p className="text-sm font-semibold text-violet-900">👥 Your team today · {format(new Date(today + 'T00:00:00'), 'EEE dd MMM')}</p>
-              {mine.map(t => (
-                <div key={t.id} className="bg-white rounded-lg border border-violet-100 px-3 py-2">
-                  <p className="text-sm font-semibold text-slate-800">{t.title}{t.projects?.name ? <span className="font-normal text-slate-500"> · {t.projects.customer_name ?? t.projects.name}</span> : t.site ? <span className="font-normal text-slate-500"> · 📍 {t.site}</span> : null}</p>
-                  {t.start_time && <p className="text-xs font-semibold text-violet-800">🕘 {timeRange(t.start_time, t.end_time)}</p>}
-                  {t.assigner && <p className="text-[11px] text-slate-400 mb-1">Given by {t.assigner.full_name}</p>}
-                  <TeamList team={teams.get(t.group_id!) ?? []} meId={profile?.id} />
+              <p className="text-sm font-semibold text-violet-900">👥 {t('Your team today')} · {format(new Date(today + 'T00:00:00'), 'EEE dd MMM', { locale: dfLocale })}</p>
+              {mine.map(x => (
+                <div key={x.id} className="bg-white rounded-lg border border-violet-100 px-3 py-2">
+                  <p className="text-sm font-semibold text-slate-800">{x.title}{x.projects?.name ? <span className="font-normal text-slate-500"> · {x.projects.customer_name ?? x.projects.name}</span> : x.site ? <span className="font-normal text-slate-500"> · 📍 {x.site}</span> : null}</p>
+                  {x.start_time && <p className="text-xs font-semibold text-violet-800">🕘 {timeRange(x.start_time, x.end_time)}</p>}
+                  {x.assigner && <p className="text-[11px] text-slate-400 mb-1">{t('Given by')} {x.assigner.full_name}</p>}
+                  <TeamList team={teams.get(x.group_id!) ?? []} meId={profile?.id} />
                 </div>
               ))}
             </div>
           )
         })()}
 
-        {notice && <p role="status" className="text-sm bg-slate-800 text-white rounded-lg px-4 py-2">{notice}</p>}
+        {notice && <p role="status" className="text-sm bg-slate-800 text-white rounded-lg px-4 py-2">{t(notice)}</p>}
 
         {view === 'board' && qwork.length > 0 && kind !== 'tasks' && (
-          <p className="text-xs text-slate-500">The board shows tasks only. Quotation work moves with the quotation&apos;s stage: see it in List or Flow.</p>
+          <p className="text-xs text-slate-500">{t("The board shows tasks only. Quotation work moves with the quotation's stage: see it in List or Flow.")}</p>
         )}
         {view === 'board' && (
           <TaskBoard tasks={tasks.filter(t => whose === 'mine' ? t.assigned_to === profile?.id : whose === 'given' ? t.assigned_by === profile?.id : true)}
@@ -881,7 +885,7 @@ Cancel: go back.`)) { done(); return }
           {filteredWork.map(w => <QuotationWorkCard key={w.id} w={w} />)}
           {filteredTasks.length === 0 && filteredWork.length === 0 ? (
             <div className="bg-white rounded-xl border border-slate-100 p-10 text-center">
-              <p className="text-slate-400 text-sm">No {activeTab.replace('_', ' ')} tasks found.</p>
+              <p className="text-slate-400 text-sm">{t('No tasks found.')} ({t(activeTab.replace('_', ' '))})</p>
             </div>
           ) : listItems.map(({ task, copies }) => (
             <TaskCard
@@ -910,6 +914,7 @@ const Q_STATUS: Record<string, [string, string]> = {
   completed: ['Done', 'bg-green-50 text-green-700'], cancelled: ['Lost', 'bg-slate-50 text-slate-400'],
 }
 function QuotationWorkCard({ w }: { w: QuotationWorkItem }) {
+  const { t, dfLocale } = useI18n()
   const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)
   const late = !!w.due_date && w.due_date < today && ['pending', 'in_progress'].includes(w.status)
   const [label, cls] = Q_STATUS[w.status] ?? [w.status, 'bg-slate-100']
@@ -919,21 +924,21 @@ function QuotationWorkCard({ w }: { w: QuotationWorkItem }) {
         <FileText size={18} className="text-violet-500 mt-0.5 shrink-0" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <p className="font-semibold text-slate-900 text-sm">{w.title}</p>
-            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-50 text-violet-700">Quotation</span>
-            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${cls}`}>{label}</span>
-            {w.priority === 'high' && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700">Hot lead</span>}
+            <p className="font-semibold text-slate-900 text-sm">{t(w.kindLabel)}{w.title.slice(w.kindLabel.length)}</p>
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-50 text-violet-700">{t('Quotation')}</span>
+            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${cls}`}>{t(label)}</span>
+            {w.priority === 'high' && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700">{t('Hot lead')}</span>}
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">{w.description}{w.description ? ' · ' : ''}Stage: {w.stageLabel}</p>
+          <p className="text-xs text-slate-500 mt-0.5">{w.description}{w.description ? ' · ' : ''}{t('Stage:')} {t(w.stageLabel)}</p>
           <p className="text-xs text-slate-500 mt-1">
-            Given to <b className="text-slate-700">{w.assignee?.full_name}</b>
-            {w.assigner ? <> by <b className="text-slate-700">{w.assigner.full_name}</b></> : null}
-            {w.created_at ? <> · {format(new Date(w.created_at), 'dd MMM')}</> : null}
-            {w.due_date ? <span className={late ? 'text-red-600 font-semibold' : ''}> · {w.kind === 'site_visit' ? 'visit' : 'next follow-up'} {format(new Date(w.due_date + 'T00:00:00'), 'dd MMM')}{late ? ' (overdue)' : ''}</span> : null}
-            {w.waitingNote ? <span className="text-amber-700"> · {w.waitingNote}</span> : null}
+            {t('Given to')} <b className="text-slate-700">{w.assignee?.full_name}</b>
+            {w.assigner ? <> · {t('by')} <b className="text-slate-700">{w.assigner.full_name}</b></> : null}
+            {w.created_at ? <> · {format(new Date(w.created_at), 'dd MMM', { locale: dfLocale })}</> : null}
+            {w.due_date ? <span className={late ? 'text-red-600 font-semibold' : ''}> · {t(w.kind === 'site_visit' ? 'visit' : 'next follow-up')} {format(new Date(w.due_date + 'T00:00:00'), 'dd MMM', { locale: dfLocale })}{late ? ` (${t('overdue')})` : ''}</span> : null}
+            {w.waitingNote ? <span className="text-amber-700"> · {t(w.waitingNote)}</span> : null}
           </p>
         </div>
-        <ExternalLink size={14} className="text-slate-300 shrink-0 mt-1" aria-label="Open the quotation" />
+        <ExternalLink size={14} className="text-slate-300 shrink-0 mt-1" aria-label={t('Open the quotation')} />
       </div>
     </Link>
   )

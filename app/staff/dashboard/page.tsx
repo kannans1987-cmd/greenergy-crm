@@ -8,7 +8,8 @@ import Link from 'next/link'
 import Avatar from '@/components/staff/Avatar'
 import SkyHero from '@/components/staff/SkyHero'
 import { appliedAt, shortNotice } from '@/lib/leave-notice'
-import { format } from 'date-fns'
+import { format, type Locale } from 'date-fns'
+import { useI18n, type T } from '@/lib/i18n'
 import { dprNeeded, dprReviewer, istToday, addDays } from '@/lib/dpr'
 import {
   MapPin, Clock, TrendingUp, AlertCircle, Calendar, Camera,
@@ -43,11 +44,11 @@ interface LeaveRow {
   updated_at?: string | null; created_at: string; employee: { full_name: string } | null
 }
 const t12 = (t?: string | null) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
-const leaveWhat = (l: LeaveRow) => {
-  const d = format(new Date(l.from_date + 'T00:00:00'), 'dd MMM') + (l.to_date !== l.from_date ? ' – ' + format(new Date(l.to_date + 'T00:00:00'), 'dd MMM') : '')
-  if (l.type === 'permission') return `Permission ${d}, ${t12(l.perm_from)}–${t12(l.perm_to)}`
-  const kind = { casual: 'Casual leave', sick: 'Sick leave', earned: 'Earned leave', absence: 'Absent' }[l.type] ?? 'Leave'
-  return `${kind}${l.duration === 'half' ? ` (half day, ${l.half_session === 'first' ? 'morning' : 'afternoon'})` : ''} ${d}`
+const leaveWhat = (l: LeaveRow, t: T, locale: Locale) => {
+  const d = format(new Date(l.from_date + 'T00:00:00'), 'dd MMM', { locale }) + (l.to_date !== l.from_date ? ' – ' + format(new Date(l.to_date + 'T00:00:00'), 'dd MMM', { locale }) : '')
+  if (l.type === 'permission') return `${t('Permission')} ${d}, ${t12(l.perm_from)}–${t12(l.perm_to)}`
+  const kind = t({ casual: 'Casual leave', sick: 'Sick leave', earned: 'Earned leave', absence: 'Absent' }[l.type] ?? 'Leave')
+  return `${kind}${l.duration === 'half' ? ` (${t(l.half_session === 'first' ? 'half day, morning' : 'half day, afternoon')})` : ''} ${d}`
 }
 
 // Birthdays (birthday_v1.sql): turning is only filled in for the CEO and the person themselves
@@ -83,6 +84,7 @@ function StatCard({ icon: Icon, label, value, color, href }: {
 }
 
 function PriorityBadge({ priority }: { priority: string }) {
+  const { t } = useI18n()
   const cls: Record<string, string> = {
     high:   'bg-red-100 text-red-700',
     medium: 'bg-amber-100 text-amber-700',
@@ -90,7 +92,7 @@ function PriorityBadge({ priority }: { priority: string }) {
   }
   return (
     <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide ${cls[priority] ?? 'bg-slate-100 text-slate-600'}`}>
-      {priority}
+      {t(priority)}
     </span>
   )
 }
@@ -108,6 +110,7 @@ function StatusDot({ status }: { status: string }) {
 
 export default function EmployeeDashboard() {
   const supabase = createClient()
+  const { t, dfLocale } = useI18n()
   const [userId,      setUserId]      = useState<string | null>(null)
   const [profile,     setProfile]     = useState<{ full_name: string; designation?: string | null; avatar_url?: string | null; intern?: boolean } | null>(null)
   // CEO, admin manager, Sr / Jr Admin Manager: everyone's face with today's status
@@ -263,12 +266,12 @@ export default function EmployeeDashboard() {
   const inProgressTasks = tasks.filter(t => t.status === 'in_progress').length
 
   const hour = new Date().getHours()
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'
+  const greeting = t(hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening')
 
   if (loading) {
     return (
       <div className="flex items-center justify-center h-screen">
-        <div className="flex flex-col items-center gap-3"><div className="w-10 h-10 rounded-full border-[3px] border-emerald-200 border-t-emerald-500 animate-spin" /><p className="text-xs text-slate-400">Getting your day ready…</p></div>
+        <div className="flex flex-col items-center gap-3"><div className="w-10 h-10 rounded-full border-[3px] border-emerald-200 border-t-emerald-500 animate-spin" /><p className="text-xs text-slate-400">{t('Getting your day ready…')}</p></div>
       </div>
     )
   }
@@ -277,7 +280,7 @@ export default function EmployeeDashboard() {
     <div className="flex flex-col min-h-screen bg-slate-50">
       <Header
         title="Dashboard"
-        subtitle={format(new Date(), 'EEEE, dd MMMM yyyy')}
+        subtitle={format(new Date(), 'EEEE, dd MMMM yyyy', { locale: dfLocale })}
       />
 
       <div className="flex-1 p-4 sm:p-6 space-y-6 max-w-6xl mx-auto w-full">
@@ -285,27 +288,27 @@ export default function EmployeeDashboard() {
         {/* Welcome, with my photo, under a live sky (sun / clouds / moon / weather) */}
         <SkyHero>{sky => (
           <div className="flex items-center gap-4">
-            <Link href="/staff/profile" title={profile?.avatar_url ? 'My profile' : 'Add your photo'} className="shrink-0">
+            <Link href="/staff/profile" title={t(profile?.avatar_url ? 'My profile' : 'Add your photo')} className="shrink-0">
               <Avatar name={profile?.full_name} url={profile?.avatar_url} size={76} square className="border-4 border-white/80 shadow-xl" />
             </Link>
             <div className="min-w-0">
               <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/95 bg-white/15 backdrop-blur-sm rounded-full px-2.5 py-0.5">
-                <sky.GreetIcon size={12} /> {greeting}, {profile?.full_name?.split(' ')[0] ?? 'there'} 👋
+                <sky.GreetIcon size={12} /> {greeting}, {profile?.full_name?.split(' ')[0] ?? t('there')} 👋
               </p>
               <p className="staff-title text-xl sm:text-2xl font-extrabold truncate mt-1">{profile?.full_name}</p>
-              <p className="text-sm text-white/85 truncate">{isSuper ? 'Super Admin' : isCeo ? 'CEO' : (profile?.designation || 'Greenergy team') + (profile?.intern ? ' · Intern' : '')}</p>
+              <p className="text-sm text-white/85 truncate">{isSuper ? 'Super Admin' : isCeo ? 'CEO' : (profile?.designation || t('Greenergy team')) + (profile?.intern ? ` · ${t('Intern')}` : '')}</p>
               <div className="flex flex-wrap items-center gap-2 mt-2.5">
                 {!isCeo && (
                   <span className={`inline-flex items-center gap-1.5 text-[11px] font-semibold rounded-full px-2.5 py-1 ${isClockedIn ? 'bg-white text-emerald-700' : 'bg-amber-300 text-amber-950'}`}>
                     <span className={`w-1.5 h-1.5 rounded-full ${isClockedIn ? 'bg-emerald-500 animate-pulse' : 'bg-amber-700'}`} />
-                    {isClockedIn ? 'Clocked in' : attendance?.clock_out_time ? 'Day done' : 'Not clocked in'}
+                    {t(isClockedIn ? 'Clocked in' : attendance?.clock_out_time ? 'Day done' : 'Not clocked in')}
                   </span>)}
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold rounded-full px-2.5 py-1 bg-white/15 backdrop-blur-sm">
-                  <ListTodo size={12} /> {pendingTasks + inProgressTasks} open task{pendingTasks + inProgressTasks === 1 ? '' : 's'}
+                  <ListTodo size={12} /> {t('{n} open task(s)', { n: pendingTasks + inProgressTasks })}
                 </span>
                 {sky.chips}
                 {!profile?.avatar_url && (
-                  <Link href="/staff/profile" className="inline-flex items-center gap-1.5 text-[11px] font-semibold bg-white/20 hover:bg-white/30 rounded-full px-2.5 py-1"><Camera size={12} /> Add your photo</Link>
+                  <Link href="/staff/profile" className="inline-flex items-center gap-1.5 text-[11px] font-semibold bg-white/20 hover:bg-white/30 rounded-full px-2.5 py-1"><Camera size={12} /> {t('Add your photo')}</Link>
                 )}
               </div>
             </div>
@@ -317,26 +320,26 @@ export default function EmployeeDashboard() {
         {dprDue && (
           <Link href={dprDue === 'yesterday' ? `/staff/daily-report?date=${addDays(istToday(), -1)}` : '/staff/daily-report'}
             className="block rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 hover:bg-amber-100">
-            📝 <b>{dprDue === 'today' ? "Send today's daily report" : "Yesterday's daily report was not sent"}</b>{dprDue === 'today' ? ' (due by 8:00 PM)' : '. You can still send it today'} → Daily Report
+            📝 <b>{t(dprDue === 'today' ? "Send today's daily report" : "Yesterday's daily report was not sent")}</b>{dprDue === 'today' ? ` (${t('due by 8:00 PM')})` : `. ${t('You can still send it today')}`} → {t('Daily Report')}
           </Link>)}
         {roleDue && (roleDue.open > 0 || roleDue.overdue > 0) && (
           <Link href="/staff/role-work" className="block rounded-xl border border-orange-200 bg-orange-50 p-4 text-sm text-orange-900 hover:bg-orange-100">
-            ✅ <b>Role checklist:</b>{roleDue.open > 0 && ` ${roleDue.open} item${roleDue.open > 1 ? 's' : ''} for today not filled (due by 8:00 PM)`}{roleDue.open > 0 && roleDue.overdue > 0 && ' ·'}{roleDue.overdue > 0 && ` ${roleDue.overdue} weekly / monthly item${roleDue.overdue > 1 ? 's' : ''} due or overdue`} → Role Checklist
+            ✅ <b>{t('Role checklist:')}</b>{roleDue.open > 0 && ` ${t('{n} item(s) for today not filled (due by 8:00 PM)', { n: roleDue.open })}`}{roleDue.open > 0 && roleDue.overdue > 0 && ' ·'}{roleDue.overdue > 0 && ` ${t('{n} weekly / monthly item(s) due or overdue', { n: roleDue.overdue })}`} → {t('Role Checklist')}
           </Link>
         )}
         {roleDue && roleDue.review > 0 && (
           <Link href="/staff/role-work?tab=review" className="block rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 hover:bg-blue-100">
-            🔎 <b>{roleDue.review} checklist item{roleDue.review > 1 ? 's' : ''}</b> waiting for your review → Role Checklist
+            🔎 <b>{t('{n} checklist item(s)', { n: roleDue.review })}</b> {t('waiting for your review')} → {t('Role Checklist')}
           </Link>
         )}
         {dprToReview > 0 && (
           <Link href="/staff/daily-report?tab=team" className="block rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 hover:bg-blue-100">
-            📋 <b>{dprToReview} daily report{dprToReview > 1 ? 's' : ''}</b> waiting for your review → Daily Report
+            📋 <b>{t('{n} daily report(s)', { n: dprToReview })}</b> {t('waiting for your review')} → {t('Daily Report')}
           </Link>)}
 
         {saOpen > 0 && (
           <Link href="/staff/admin/super-activity" className="block rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-900 hover:bg-indigo-100">
-            🛡️ <b>{saOpen} change{saOpen > 1 ? 's' : ''} by the Super Admin</b> to review → Super Admin activity
+            🛡️ <b>{t('{n} change(s) by the Super Admin', { n: saOpen })}</b> {t('to review')} → {t('Super Admin activity')}
           </Link>
         )}
 
@@ -347,21 +350,21 @@ export default function EmployeeDashboard() {
           <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-5">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-semibold text-slate-900 text-sm">
-                Team today · {team.filter(t => t.state === 'in').length} working now
+                {t('Team today · {n} working now', { n: team.filter(x => x.state === 'in').length })}
               </h3>
-              <Link href="/staff/attendance" className="text-xs text-green-600 hover:text-green-700">Attendance →</Link>
+              <Link href="/staff/attendance" className="text-xs text-green-600 hover:text-green-700">{t('Attendance')} →</Link>
             </div>
             <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-8 gap-4">
-              {team.map(t => {
-                const dot = { in: 'bg-green-500', done: 'bg-slate-400', leave: 'bg-blue-500', perm: 'bg-violet-500', out: 'bg-amber-400' }[t.state]
-                const label = { in: 'Working', done: 'Clocked out', leave: 'On leave', perm: 'Permission', out: 'Not in yet' }[t.state]
+              {team.map(m => {
+                const dot = { in: 'bg-green-500', done: 'bg-slate-400', leave: 'bg-blue-500', perm: 'bg-violet-500', out: 'bg-amber-400' }[m.state]
+                const label = t({ in: 'Working', done: 'Clocked out', leave: 'On leave', perm: 'Permission', out: 'Not in yet' }[m.state])
                 return (
-                  <div key={t.id} className="flex flex-col items-center text-center" title={`${t.full_name} · ${label}`}>
+                  <div key={m.id} className="flex flex-col items-center text-center" title={`${m.full_name} · ${label}`}>
                     <div className="relative">
-                      <Avatar name={t.full_name} url={t.avatar_url} size={56} className={t.state === 'out' || t.state === 'leave' ? 'opacity-60' : ''} />
+                      <Avatar name={m.full_name} url={m.avatar_url} size={56} className={m.state === 'out' || m.state === 'leave' ? 'opacity-60' : ''} />
                       <span className={`absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full border-2 border-white ${dot}`} />
                     </div>
-                    <p className="mt-1.5 text-xs font-medium text-slate-800 leading-tight line-clamp-2">{t.full_name}</p>
+                    <p className="mt-1.5 text-xs font-medium text-slate-800 leading-tight line-clamp-2">{m.full_name}</p>
                     <p className="text-[10px] text-slate-400">{label}</p>
                   </div>
                 )
@@ -378,13 +381,13 @@ export default function EmployeeDashboard() {
             <div>
               <p className={`text-sm font-semibold ${isClockedIn ? 'text-green-800' : 'text-amber-800'}`}>
                 {isClockedIn
-                  ? `Clocked in at ${format(new Date(attendance!.clock_in_time), 'hh:mm a')}`
+                  ? t('Clocked in at {time}', { time: format(new Date(attendance!.clock_in_time), 'hh:mm a') })
                   : attendance?.clock_out_time
-                    ? `Clocked out — ${todayHours.toFixed(1)} hrs worked today`
-                    : 'Not clocked in today'}
+                    ? t('Clocked out — {h} hrs worked today', { h: todayHours.toFixed(1) })
+                    : t('Not clocked in today')}
               </p>
               <p className={`text-xs ${isClockedIn ? 'text-green-600' : 'text-amber-600'}`}>
-                {lateToday > 0 ? `Late today by ${lateToday} min` : isClockedIn ? 'Your attendance is being tracked' : 'Remember to clock in when you reach the office or site'}
+                {lateToday > 0 ? t('Late today by {n} min', { n: lateToday }) : t(isClockedIn ? 'Your attendance is being tracked' : 'Remember to clock in when you reach the office or site')}
               </p>
             </div>
           </div>
@@ -392,17 +395,17 @@ export default function EmployeeDashboard() {
             href="/staff/attendance"
             className={`px-4 py-2 rounded-lg text-xs font-semibold transition ${isClockedIn ? 'bg-green-600 text-white hover:bg-green-700' : 'bg-amber-500 text-white hover:bg-amber-600'}`}
           >
-            {isClockedIn ? 'Clock Out' : 'Clock In'}
+            {t(isClockedIn ? 'Clock Out' : 'Clock In')}
           </Link>
         </div>
         )}
 
         {/* Stat cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard icon={AlertCircle}  label="Pending Tasks"   value={pendingTasks}     color="from-amber-400 to-orange-500" href="/staff/tasks" />
-          <StatCard icon={TrendingUp}   label="In Progress"     value={inProgressTasks}  color="from-sky-400 to-blue-600" href="/staff/tasks" />
-          <StatCard icon={Clock}        label="Hours This Month" value={`${monthHours}h`} color="from-emerald-400 to-teal-600" />
-          <StatCard icon={HardHat}      label="Active Job Cards" value={jobCards.length}  color="from-violet-400 to-purple-600" href="/staff/job-cards" />
+          <StatCard icon={AlertCircle}  label={t('Pending Tasks')}   value={pendingTasks}     color="from-amber-400 to-orange-500" href="/staff/tasks" />
+          <StatCard icon={TrendingUp}   label={t('In Progress')}     value={inProgressTasks}  color="from-sky-400 to-blue-600" href="/staff/tasks" />
+          <StatCard icon={Clock}        label={t('Hours This Month')} value={`${monthHours}h`} color="from-emerald-400 to-teal-600" />
+          <StatCard icon={HardHat}      label={t('Active Job Cards')} value={jobCards.length}  color="from-violet-400 to-purple-600" href="/staff/job-cards" />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -410,14 +413,14 @@ export default function EmployeeDashboard() {
           <div className="bg-white rounded-xl border border-slate-100 shadow-sm">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
               <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2">
-                <span className="grid place-items-center w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-md shadow-sky-500/30"><ListTodo size={15} /></span> My Active Tasks
+                <span className="grid place-items-center w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-md shadow-sky-500/30"><ListTodo size={15} /></span> {t('My Active Tasks')}
               </h3>
-              <Link href="/staff/tasks" className="text-xs text-green-600 hover:text-green-700">View all →</Link>
+              <Link href="/staff/tasks" className="text-xs text-green-600 hover:text-green-700">{t('View all')} →</Link>
             </div>
             <div className="divide-y divide-slate-50">
               {tasks.length === 0 ? (
                 <div className="p-6 text-center text-slate-400 text-sm">
-                  <PartyPopper size={26} className="mx-auto mb-2 text-amber-400" />No pending tasks! You&apos;re all caught up.
+                  <PartyPopper size={26} className="mx-auto mb-2 text-amber-400" />{t("No pending tasks! You're all caught up.")}
                 </div>
               ) : tasks.map(task => (
                 <div key={task.id} className="px-5 py-3.5 hover:bg-slate-50 transition">
@@ -435,7 +438,7 @@ export default function EmployeeDashboard() {
                   </div>
                   {task.due_date && (
                     <p className="text-xs text-slate-400 mt-1 ml-4 flex items-center gap-1">
-                      <Calendar size={10} /> Due {format(new Date(task.due_date), 'dd MMM')}
+                      <Calendar size={10} /> {t('Due')} {format(new Date(task.due_date), 'dd MMM', { locale: dfLocale })}
                     </p>
                   )}
                 </div>
@@ -447,22 +450,22 @@ export default function EmployeeDashboard() {
           <div className="bg-white rounded-xl border border-slate-100 shadow-sm">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
               <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2">
-                <span className="grid place-items-center w-8 h-8 rounded-lg bg-gradient-to-br from-orange-400 to-red-500 text-white shadow-md shadow-orange-500/30"><HardHat size={15} /></span> Active Job Cards
+                <span className="grid place-items-center w-8 h-8 rounded-lg bg-gradient-to-br from-orange-400 to-red-500 text-white shadow-md shadow-orange-500/30"><HardHat size={15} /></span> {t('Active Job Cards')}
               </h3>
-              <Link href="/staff/job-cards" className="text-xs text-green-600 hover:text-green-700">View all →</Link>
+              <Link href="/staff/job-cards" className="text-xs text-green-600 hover:text-green-700">{t('View all')} →</Link>
             </div>
             <div className="divide-y divide-slate-50">
               {jobCards.length === 0 ? (
                 <div className="p-6 text-center text-slate-400 text-sm">
-                  No active job cards. You will be assigned to projects by your manager.
+                  {t('No active job cards. You will be assigned to projects by your manager.')}
                 </div>
               ) : jobCards.map(jc => (
                 <div key={jc.id} className="px-5 py-4 hover:bg-slate-50 transition">
-                  <p className="text-sm font-semibold text-slate-800">{jc.projects?.name ?? 'Unknown Project'}</p>
+                  <p className="text-sm font-semibold text-slate-800">{jc.projects?.name ?? t('Unknown Project')}</p>
                   <p className="text-xs text-slate-400 mt-0.5">{jc.job_card_number}</p>
                   <div className="flex items-center gap-4 mt-2">
                     <span className="text-xs text-slate-600 flex items-center gap-1">
-                      <Clock size={10} /> {jc.total_manhours.toFixed(1)} hrs logged
+                      <Clock size={10} /> {t('{h} hrs logged', { h: jc.total_manhours.toFixed(1) })}
                     </span>
                   </div>
                 </div>
@@ -473,7 +476,7 @@ export default function EmployeeDashboard() {
 
         {/* Quick Actions */}
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-5">
-          <h3 className="font-semibold text-slate-900 text-sm mb-4 flex items-center gap-2"><span className="grid place-items-center w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md shadow-amber-500/30"><Zap size={15} /></span> Quick Actions</h3>
+          <h3 className="font-semibold text-slate-900 text-sm mb-4 flex items-center gap-2"><span className="grid place-items-center w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md shadow-amber-500/30"><Zap size={15} /></span> {t('Quick Actions')}</h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
               isCeo
@@ -498,7 +501,7 @@ export default function EmployeeDashboard() {
                 <span className={`grid place-items-center w-12 h-12 rounded-2xl bg-gradient-to-br ${action.color} text-white shadow-lg shadow-slate-900/10 group-hover:scale-110 group-hover:rotate-3 transition-transform duration-200`}>
                   <AIcon size={21} strokeWidth={2.2} />
                 </span>
-                <span className="text-xs font-semibold text-slate-700">{action.label}</span>
+                <span className="text-xs font-semibold text-slate-700">{t(action.label)}</span>
               </Link>
             )})}
           </div>
@@ -511,6 +514,7 @@ export default function EmployeeDashboard() {
 
 // CEO / Sr Admin Manager: leave and permission requests at a glance, with the CEO's latest decisions
 function LeaveTracker({ role, rows, today }: { role: 'ceo' | 'sr'; rows: LeaveRow[]; today: string }) {
+  const { t, dfLocale } = useI18n()
   // CEO: forwarded ones first, then those still with the Sr Admin Manager (a permission can be approved straight away)
   const mine = role === 'ceo'
     ? rows.filter(l => l.status === 'sr_approved').concat(rows.filter(l => l.status === 'pending'))
@@ -521,13 +525,13 @@ function LeaveTracker({ role, rows, today }: { role: 'ceo' | 'sr'; rows: LeaveRo
     .sort((a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? '')).slice(0, 6)
   const todayOff = rows.filter(l => l.status === 'approved' && l.from_date <= today && l.to_date >= today)
   if (!mine.length && !other.length && !decided.length && !todayOff.length) return null
-  const chip = (l: LeaveRow) => l.status === 'approved' ? ['Approved', 'bg-green-100 text-green-700'] : l.status === 'rejected'
-    ? [!l.ceo_note && l.sr_at ? 'Rejected by Sr' : 'Rejected by CEO', 'bg-red-100 text-red-700'] : l.status === 'sr_approved' ? ['With the CEO', 'bg-blue-100 text-blue-800'] : ['With the Sr Admin Manager', 'bg-amber-100 text-amber-800']
+  const chip = (l: LeaveRow) => l.status === 'approved' ? [t('Approved'), 'bg-green-100 text-green-700'] : l.status === 'rejected'
+    ? [t(!l.ceo_note && l.sr_at ? 'Rejected by Sr' : 'Rejected by CEO'), 'bg-red-100 text-red-700'] : l.status === 'sr_approved' ? [t('With the CEO'), 'bg-blue-100 text-blue-800'] : [t('With the Sr Admin Manager'), 'bg-amber-100 text-amber-800']
   return (
     <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-5 space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="font-semibold text-slate-900 text-sm">Leave &amp; permission requests</h3>
-        <Link href="/staff/leave" className="text-xs text-green-600 hover:text-green-700">Open Leave →</Link>
+        <h3 className="font-semibold text-slate-900 text-sm">{t('Leave & permission requests')}</h3>
+        <Link href="/staff/leave" className="text-xs text-green-600 hover:text-green-700">{t('Open Leave')} →</Link>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
         {([
@@ -537,30 +541,30 @@ function LeaveTracker({ role, rows, today }: { role: 'ceo' | 'sr'; rows: LeaveRo
           ['Off / permission today', todayOff.length, 'text-violet-600'],
         ] as const).map(([label, n, cls]) => (
           <Link key={label} href="/staff/leave" className="rounded-lg bg-slate-50 hover:bg-slate-100 px-2 py-3">
-            <p className={`text-2xl font-bold tabular-nums ${cls}`}>{n}</p><p className="text-[11px] text-slate-500 mt-0.5">{label}</p>
+            <p className={`text-2xl font-bold tabular-nums ${cls}`}>{n}</p><p className="text-[11px] text-slate-500 mt-0.5">{t(label)}</p>
           </Link>))}
       </div>
       {mine.length > 0 && (
         <div>
-          <p className="text-xs font-semibold text-amber-700 mb-1.5">{role === 'ceo' ? 'Waiting for your approval' : 'Waiting for you to forward to the CEO'}</p>
+          <p className="text-xs font-semibold text-amber-700 mb-1.5">{t(role === 'ceo' ? 'Waiting for your approval' : 'Waiting for you to forward to the CEO')}</p>
           <ul className="space-y-1">{mine.slice(0, 5).map(l => (
-            <li key={l.id} className="text-sm text-slate-700"><b>{l.employee?.full_name}</b> · {leaveWhat(l)}{role === 'ceo' && l.status === 'pending' && <span className="text-xs text-slate-400"> (not forwarded yet)</span>}
-              <span className="block text-xs text-slate-500">🕒 Applied {appliedAt(l.created_at)}{shortNotice(l) && <span className="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-red-100 text-red-700">⚡ Short notice: {shortNotice(l)}</span>}</span></li>))}</ul>
+            <li key={l.id} className="text-sm text-slate-700"><b>{l.employee?.full_name}</b> · {leaveWhat(l, t, dfLocale)}{role === 'ceo' && l.status === 'pending' && <span className="text-xs text-slate-400"> ({t('not forwarded yet')})</span>}
+              <span className="block text-xs text-slate-500">🕒 {t('Applied')} {appliedAt(l.created_at, dfLocale)}{shortNotice(l) && <span className="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-red-100 text-red-700">⚡ {t('Short notice:')} {shortNotice(l, t)}</span>}</span></li>))}</ul>
         </div>
       )}
       {decided.length > 0 && (
         <div>
-          <p className="text-xs font-semibold text-slate-500 mb-1.5">Latest decisions</p>
+          <p className="text-xs font-semibold text-slate-500 mb-1.5">{t('Latest decisions')}</p>
           <ul className="space-y-1.5">{decided.map(l => { const [c, cls] = chip(l); return (
             <li key={l.id} className="text-sm text-slate-700 flex flex-wrap items-center gap-x-2">
               <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${cls}`}>{c}</span>
-              <span><b>{l.employee?.full_name}</b> · {leaveWhat(l)}</span>
+              <span><b>{l.employee?.full_name}</b> · {leaveWhat(l, t, dfLocale)}</span>
               {(l.ceo_note || (l.status === 'rejected' && l.sr_note)) && <span className="text-xs text-slate-500">— “{l.ceo_note || l.sr_note}”</span>}
             </li>) })}</ul>
         </div>
       )}
       {todayOff.length > 0 && (
-        <p className="text-xs text-slate-600"><b>Today:</b> {todayOff.map(l => `${l.employee?.full_name} (${l.type === 'permission' ? `permission ${t12(l.perm_from)}–${t12(l.perm_to)}` : l.duration === 'half' ? 'half day' : 'leave'})`).join(', ')}</p>
+        <p className="text-xs text-slate-600"><b>{t('Today:')}</b> {todayOff.map(l => `${l.employee?.full_name} (${l.type === 'permission' ? `${t('permission')} ${t12(l.perm_from)}–${t12(l.perm_to)}` : t(l.duration === 'half' ? 'half day' : 'leave')})`).join(', ')}</p>
       )}
     </div>
   )
@@ -568,30 +572,31 @@ function LeaveTracker({ role, rows, today }: { role: 'ceo' | 'sr'; rows: LeaveRo
 
 // Birthdays today (everyone), coming up (CEO: 30 days with age, staff: 7 days), and my own
 function BirthdayPanel({ rows, meId, isCeo, noDob }: { rows: Birthday[]; meId: string | null; isCeo: boolean; noDob: boolean }) {
+  const { t, dfLocale } = useI18n()
   const mine = rows.find(r => r.employee_id === meId && r.days_away === 0)
   const today = rows.filter(r => r.days_away === 0 && r.employee_id !== meId)
   const soon = rows.filter(r => r.days_away > 0)
   const first = (n: string) => n.split(' ')[0]
   if (!mine && !today.length && !soon.length && !noDob) return null
-  const when = (r: Birthday) => r.days_away === 1 ? 'Tomorrow' : `${format(new Date(r.birthday + 'T00:00:00'), 'EEE dd MMM')} · in ${r.days_away} days`
+  const when = (r: Birthday) => r.days_away === 1 ? t('Tomorrow') : `${format(new Date(r.birthday + 'T00:00:00'), 'EEE dd MMM', { locale: dfLocale })} · ${t('in {n} days', { n: r.days_away })}`
   return (
     <div className="space-y-3">
       {mine && (
         <div className="rounded-2xl p-5 bg-gradient-to-r from-pink-500 to-amber-400 text-white shadow-sm">
-          <p className="text-xl font-bold">🎉 Happy birthday, {first(mine.full_name)}! 🎂</p>
-          <p className="text-sm text-white/90 mt-1">Wishing you a wonderful year ahead, from all of us at Greenergy.</p>
+          <p className="text-xl font-bold">🎉 {t('Happy birthday, {name}!', { name: first(mine.full_name) })} 🎂</p>
+          <p className="text-sm text-white/90 mt-1">{t('Wishing you a wonderful year ahead, from all of us at Greenergy.')}</p>
         </div>
       )}
       {today.length > 0 && (
         <div className="rounded-xl border border-pink-200 bg-pink-50 p-4">
-          <p className="text-sm font-semibold text-pink-900 mb-3">🎂 Birthday today. Wish them!</p>
+          <p className="text-sm font-semibold text-pink-900 mb-3">🎂 {t('Birthday today. Wish them!')}</p>
           <div className="flex flex-wrap gap-4">
             {today.map(r => (
               <div key={r.employee_id} className="flex items-center gap-3">
                 <Avatar name={r.full_name} url={r.avatar_url} size={48} />
                 <div>
                   <p className="text-sm font-semibold text-slate-900">{r.full_name}</p>
-                  <p className="text-xs text-slate-500">{r.designation ?? 'Greenergy team'}{isCeo && r.turning ? ` · turns ${r.turning}` : ''}</p>
+                  <p className="text-xs text-slate-500">{r.designation ?? t('Greenergy team')}{isCeo && r.turning ? ` · ${t('turns {n}', { n: r.turning })}` : ''}</p>
                 </div>
               </div>
             ))}
@@ -600,14 +605,14 @@ function BirthdayPanel({ rows, meId, isCeo, noDob }: { rows: Birthday[]; meId: s
       )}
       {soon.length > 0 && (
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-4">
-          <p className="text-sm font-semibold text-slate-900 mb-2">🎈 Coming up {isCeo ? '(next 30 days)' : 'this week'}</p>
+          <p className="text-sm font-semibold text-slate-900 mb-2">🎈 {t(isCeo ? 'Coming up (next 30 days)' : 'Coming up this week')}</p>
           <ul className="divide-y divide-slate-50">
             {soon.map(r => (
               <li key={r.employee_id} className="py-2 flex items-center gap-3">
                 <Avatar name={r.full_name} url={r.avatar_url} size={32} />
                 <span className="text-sm text-slate-800 min-w-0 flex-1 truncate">
                   <b>{r.full_name}</b>{r.designation ? <span className="text-slate-500"> · {r.designation}</span> : null}
-                  {isCeo && r.turning ? <span className="text-slate-500"> · turns {r.turning}</span> : null}
+                  {isCeo && r.turning ? <span className="text-slate-500"> · {t('turns {n}', { n: r.turning })}</span> : null}
                 </span>
                 <span className={`text-xs font-semibold whitespace-nowrap ${r.days_away <= 3 ? 'text-pink-700' : 'text-slate-500'}`}>{when(r)}</span>
               </li>
@@ -616,7 +621,7 @@ function BirthdayPanel({ rows, meId, isCeo, noDob }: { rows: Birthday[]; meId: s
         </div>
       )}
       {noDob && !isCeo && (
-        <Link href="/staff/profile" className="block text-xs text-slate-500 hover:text-green-700">🎂 Add your date of birth in My Profile so the team can wish you →</Link>
+        <Link href="/staff/profile" className="block text-xs text-slate-500 hover:text-green-700">🎂 {t('Add your date of birth in My Profile so the team can wish you')} →</Link>
       )}
     </div>
   )

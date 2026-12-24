@@ -6,6 +6,8 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import Image from 'next/image'
 import { Eye, EyeOff, Zap, ListTodo, Fingerprint, HardHat, MapPin, Mail, Lock, ShieldCheck } from 'lucide-react'
+import LanguageSwitch from '@/components/staff/LanguageSwitch'
+import { useT } from '@/lib/i18n'
 
 export default function LoginPage() {
   return (
@@ -19,6 +21,7 @@ function LoginContent() {
   const router       = useRouter()
   const searchParams = useSearchParams()
   const supabase     = createClient()
+  const t            = useT()
 
   const [email,        setEmail]        = useState('')
   const [password,     setPassword]     = useState('')
@@ -88,9 +91,9 @@ function LoginContent() {
 
           {/* Divider */}
           <div className="border-t border-white/10 pt-8 mb-6">
-            <h2 className="text-white text-2xl font-bold mb-2">Employee Operations Portal</h2>
+            <h2 className="text-white text-2xl font-bold mb-2">{t('Employee Operations Portal')}</h2>
             <p className="text-slate-400 text-sm leading-relaxed">
-              Manage daily tasks, track attendance with GPS, monitor project progress, and access job cards — all from one place.
+              {t('Manage daily tasks, track attendance with GPS, monitor project progress, and access job cards — all from one place.')}
             </p>
           </div>
 
@@ -103,7 +106,7 @@ function LoginContent() {
             ].map(item => (
               <div key={item.label} className="bg-white/[0.06] border border-white/15 rounded-2xl p-4 hover:bg-white/10 hover:-translate-y-1 transition-all duration-200 backdrop-blur">
                 <span className={`mx-auto mb-2.5 grid place-items-center w-11 h-11 rounded-xl bg-gradient-to-br ${item.tile} text-white shadow-lg`}><item.icon size={20} /></span>
-                <p className="text-green-300 text-[10px] font-semibold tracking-wide">{item.label}</p>
+                <p className="text-green-300 text-[10px] font-semibold tracking-wide">{t(item.label)}</p>
               </div>
             ))}
           </div>
@@ -112,7 +115,7 @@ function LoginContent() {
           <div className="flex items-center justify-center gap-2 flex-wrap">
             {['MNRE Certified', 'CII Certified', 'Est. 2011'].map(tag => (
               <span key={tag} className="text-[10px] text-slate-500 border border-slate-700 rounded-full px-3 py-1">
-                {tag}
+                {t(tag)}
               </span>
             ))}
           </div>
@@ -133,17 +136,20 @@ function LoginContent() {
           {/* Error banners */}
           {inviteError && (
             <div className="mb-5 p-4 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-sm">
-              ⚠️ This link has expired or was already used. Press <b>Forgot password</b> below for a new one, or ask the admin to send a login link.
+              ⚠️ {t('This link has expired or was already used. Press “Forgot password” below for a new one, or ask the admin to send a login link.')}
             </div>
           )}
 
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-full px-2.5 py-1 mb-3"><ShieldCheck size={12} /> Staff portal</span>
-          <h2 className="staff-title text-3xl font-extrabold text-slate-900 mb-1" style={{ fontFamily: '"Plus Jakarta Sans", Inter, sans-serif' }}>Welcome back <span className="inline-block animate-floaty">☀️</span></h2>
-          <p className="text-slate-500 text-sm mb-8">Sign in to your Greenergy staff account</p>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-full px-2.5 py-1"><ShieldCheck size={12} /> {t('Staff portal')}</span>
+            <LanguageSwitch />
+          </div>
+          <h2 className="staff-title text-3xl font-extrabold text-slate-900 mb-1" style={{ fontFamily: '"Plus Jakarta Sans", Inter, "Noto Sans Tamil", sans-serif' }}>{t('Welcome back')} <span className="inline-block animate-floaty">☀️</span></h2>
+          <p className="text-slate-500 text-sm mb-8">{t('Sign in to your Greenergy staff account')}</p>
 
           {error && (
             <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm flex items-center gap-2">
-              <span className="text-red-400">⚠</span> {error}
+              <span className="text-red-400">⚠</span> {t(error)}
             </div>
           )}
 
@@ -151,7 +157,7 @@ function LoginContent() {
             {/* Email */}
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                Email Address
+                {t('Email Address')}
               </label>
               <div className="relative">
               <Mail size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
@@ -170,7 +176,7 @@ function LoginContent() {
             {/* Password */}
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                Password
+                {t('Password')}
               </label>
               <div className="relative">
                 <Lock size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
@@ -186,6 +192,7 @@ function LoginContent() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? t('Hide password') : t('Show password')}
                   className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition"
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -198,7 +205,7 @@ function LoginContent() {
                 href="/staff/forgot-password"
                 className="text-xs text-green-600 hover:text-green-700 font-medium transition"
               >
-                Forgot password?
+                {t('Forgot password?')}
               </Link>
             </div>
 
@@ -212,7 +219,7 @@ function LoginContent() {
               ) : (
                 <>
                   <Zap size={16} />
-                  Sign In to Portal
+                  {t('Sign In to Portal')}
                 </>
               )}
             </button>
@@ -220,21 +227,21 @@ function LoginContent() {
 
           {/* Register link */}
           <p className="text-center text-sm text-slate-500 mt-8">
-            New employee?{' '}
+            {t('New employee?')}{' '}
             <Link href="/staff/register" className="text-green-600 font-semibold hover:text-green-700 transition">
-              Request Portal Access
+              {t('Request Portal Access')}
             </Link>
           </p>
 
           {/* Back to public site */}
           <p className="text-center text-xs text-slate-400 mt-4">
             <a href="https://www.greenergypdy.com" className="hover:text-slate-600 transition">
-              ← Back to Greenergy Website
+              ← {t('Back to Greenergy Website')}
             </a>
           </p>
 
           <p className="text-center text-xs text-slate-300 mt-6">
-            © {new Date().getFullYear()} Greenergy Solar Solutions · Authorized employees only
+            © {new Date().getFullYear()} Greenergy Solar Solutions · {t('Authorized employees only')}
           </p>
         </div>
       </div>

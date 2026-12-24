@@ -7,6 +7,8 @@ import Header from '@/components/staff/Header'
 import { format } from 'date-fns'
 import { Calendar, Plus, Clock, CheckCircle, XCircle, AlertTriangle, FileText, Upload, ShieldAlert, Info } from 'lucide-react'
 import { useAutoRefresh } from '@/lib/auto-refresh'
+import { useI18n, type T } from '@/lib/i18n'
+import type { Locale } from 'date-fns'
 
 // Leave policy and two-level approval: Sr Admin Manager → CEO (supabase/leave_policy_v1.sql).
 // Permissions too: the Sr Admin Manager forwards them to the CEO (supabase/leave_forward_v1.sql).
@@ -32,9 +34,9 @@ const TYPE_LABEL: Record<string, string> = { casual: 'Casual leave', sick: 'Sick
 const t12 = (t?: string | null) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 const addMin = (t: string, n: number) => { const [h, m] = t.split(':').map(Number); const x = Math.min(23 * 60 + 59, h * 60 + m + n); return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}` }
 const minsBetween = (a: string, b: string) => { const [h1, m1] = a.split(':').map(Number), [h2, m2] = b.split(':').map(Number); return h2 * 60 + m2 - (h1 * 60 + m1) }
-const HALF: Record<string, string> = { first: 'morning (first half)', second: 'afternoon (second half)' }
-const leaveTitle = (l: { type: string; duration?: string | null; half_session?: string | null }) =>
-  l.type === 'permission' ? 'Permission' : `${TYPE_LABEL[l.type] ?? l.type}${l.duration === 'half' ? ` · half day, ${HALF[l.half_session ?? ''] ?? ''}` : ''}`
+const HALF: Record<string, string> = { first: 'half day, morning (first half)', second: 'half day, afternoon (second half)' }
+const leaveTitle = (l: { type: string; duration?: string | null; half_session?: string | null }, t: T) =>
+  l.type === 'permission' ? t('Permission') : `${t(TYPE_LABEL[l.type] ?? l.type)}${l.duration === 'half' ? ` · ${t(HALF[l.half_session ?? ''] ?? 'half day')}` : ''}`
 const STATUS: Record<string, [string, string]> = {
   pending:     ['With the Sr Admin Manager', 'bg-amber-100 text-amber-800'],
   sr_approved: ['With the CEO', 'bg-blue-100 text-blue-800'],
@@ -46,7 +48,7 @@ const INPUT = 'w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-wh
 const CARD = 'bg-white rounded-xl border border-slate-100 shadow-sm'
 const SELECT = '*,employee:employee_id(full_name),sr:sr_by(full_name),ab:approved_by(full_name)'
 const iso = (d: Date) => format(d, 'yyyy-MM-dd')
-const dmy = (s: string) => format(new Date(s + 'T00:00:00'), 'dd MMM')
+const dmy = (s: string, locale?: Locale) => format(new Date(s + 'T00:00:00'), 'dd MMM', { locale })
 
 function workingDays(from: string, to: string, off: number[]) {
   let n = 0
@@ -56,6 +58,7 @@ function workingDays(from: string, to: string, off: number[]) {
 
 export default function LeavePage() {
   const supabase = createClient()
+  const { t, dfLocale } = useI18n()
   const [me, setMe] = useState<Me | null>(null)
   const [rules, setRules] = useState<Rules>(DEFAULT_RULES)
   const [office, setOffice] = useState({ start: '09:40', end: '18:00' })
@@ -63,7 +66,7 @@ export default function LeavePage() {
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState<'mine' | 'decide' | 'forwarded' | 'all' | 'absences' | 'month'>('mine')
   const [msg, setMsg] = useState<{ t: string; ok: boolean } | null>(null)
-  const say = (t: string, ok = true) => { setMsg({ t, ok }); setTimeout(() => setMsg(null), 6000) }
+  const say = (text: string, ok = true) => { setMsg({ t: text, ok }); setTimeout(() => setMsg(null), 6000) }
 
   const ceo = me?.role === 'admin'
   const first = me?.role === 'task_manager' || (me?.role === 'employee' && me?.allocation_level === 'senior')
@@ -111,20 +114,20 @@ export default function LeavePage() {
   const permsThisMonth = (day: string) => mine.filter(l => l.type === 'permission' && !['rejected', 'cancelled'].includes(l.status) && l.from_date.slice(0, 7) === day.slice(0, 7)).length
   const permIssue = useMemo(() => {
     if (form.kind !== 'permission') return ''
-    if (!form.from || !form.pfrom || !form.pto) return 'Choose the day and the time.'
+    if (!form.from || !form.pfrom || !form.pto) return t('Choose the day and the time.')
     const m = minsBetween(form.pfrom, form.pto)
-    if (m <= 0) return 'The end time must be after the start time.'
-    if (m > rules.permission_max_minutes) return `A permission can be at most ${rules.permission_max_minutes} minutes. For longer, apply for a half day.`
-    if (form.from < today) return 'A permission is applied for today or a later day.'
-    if (rules.week_off.includes(new Date(form.from + 'T00:00:00').getDay())) return 'That day is a weekly off — choose a working day.'
-    if (form.pfrom < office.start || form.pto > office.end) return `A permission must be inside office hours (${t12(office.start)} – ${t12(office.end)}).`
+    if (m <= 0) return t('The end time must be after the start time.')
+    if (m > rules.permission_max_minutes) return t('A permission can be at most {n} minutes. For longer, apply for a half day.', { n: rules.permission_max_minutes })
+    if (form.from < today) return t('A permission is applied for today or a later day.')
+    if (rules.week_off.includes(new Date(form.from + 'T00:00:00').getDay())) return t('That day is a weekly off — choose a working day.')
+    if (form.pfrom < office.start || form.pto > office.end) return t('A permission must be inside office hours ({from} – {to}).', { from: t12(office.start), to: t12(office.end) })
     const clash = mine.find(l => !['rejected', 'cancelled'].includes(l.status) && l.from_date <= form.from && l.to_date >= form.from
       && (l.duration !== 'permission' || ((l.perm_from ?? '').slice(0, 5) < form.pto && form.pfrom < (l.perm_to ?? '').slice(0, 5))))
-    if (clash && clash.duration !== 'half') return clash.type === 'permission' ? 'You already have a permission at that time.' : 'You already have leave on that day.'
-    if (rules.permissions_per_month > 0 && permsThisMonth(form.from) >= rules.permissions_per_month) return `You have already used ${rules.permissions_per_month} permission(s) this month. Apply for a half day instead.`
+    if (clash && clash.duration !== 'half') return t(clash.type === 'permission' ? 'You already have a permission at that time.' : 'You already have leave on that day.')
+    if (rules.permissions_per_month > 0 && permsThisMonth(form.from) >= rules.permissions_per_month) return t('You have already used {n} permission(s) this month. Apply for a half day instead.', { n: rules.permissions_per_month })
     return ''
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form, rules, leaves, office])
+  }, [form, rules, leaves, office, t])
   const preview = useMemo(() => {
     if (form.kind === 'permission' || !form.from || !form.to || form.to < form.from) return null
     const days = workingDays(form.from, form.kind === 'half' ? form.from : form.to, rules.week_off) * (form.kind === 'half' ? 0.5 : 1)
@@ -135,7 +138,7 @@ export default function LeavePage() {
   }, [form, rules, file, today])
 
   const upload = async (f: File) => {
-    if (f.size > 5 * 1024 * 1024) throw new Error('The certificate must be under 5 MB (a phone photo is fine).')
+    if (f.size > 5 * 1024 * 1024) throw new Error(t('The certificate must be under 5 MB (a phone photo is fine).'))
     const path = `${me!.id}/${Date.now()}-${f.name.replace(/[^a-zA-Z0-9.]/g, '_').slice(-60)}`
     const { error } = await supabase.storage.from('leave-documents').upload(path, f, { contentType: f.type || undefined })
     if (error) throw new Error(/bucket|not found/i.test(error.message) ? 'Certificate upload needs the latest database update (leave_policy_v1.sql).' : error.message)
@@ -157,11 +160,11 @@ export default function LeavePage() {
         ...(certificate_path ? { certificate_path } : {}),
       })
       if (error) throw new Error(/duration|half_session|perm_from|permission/i.test(error.message) && /column|check constraint|schema cache/i.test(error.message)
-        ? 'Half days and permissions need the latest database update (supabase/leave_short_v1.sql). Ask the CEO to run it.' : error.message)
-      say(perm ? 'Permission applied. The Sr Admin Manager forwards it to the CEO for approval.' : 'Leave applied. The Sr Admin Manager forwards it to the CEO for approval.')
+        ? t('Half days and permissions need the latest database update (supabase/leave_short_v1.sql). Ask the CEO to run it.') : t(error.message))
+      say(t(perm ? 'Permission applied. The Sr Admin Manager forwards it to the CEO for approval.' : 'Leave applied. The Sr Admin Manager forwards it to the CEO for approval.'))
       setForm(blankForm); setFile(null); setShowForm(false)
       load()
-    } catch (err) { const m = err instanceof Error ? err.message : 'Could not apply.'; setFormErr(m); say(m, false) }
+    } catch (err) { const m = t(err instanceof Error ? err.message : 'Could not apply.'); setFormErr(m); say(m, false) }
     finally { setBusy(false) }
   }
   const [showForm, setShowForm] = useState(false)
@@ -176,30 +179,30 @@ export default function LeavePage() {
       const path = await upload(f)
       const { error } = await supabase.from('leaves').update({ certificate_path: path }).eq('id', l.id)
       if (error) throw new Error(error.message)
-      say('Certificate attached — the sick days are now paid.'); load()
-    } catch (err) { say(err instanceof Error ? err.message : 'Could not attach.', false) }
+      say(t('Certificate attached — the sick days are now paid.')); load()
+    } catch (err) { say(t(err instanceof Error ? err.message : 'Could not attach.'), false) }
   }
   const withdraw = async (l: Leave) => {
     const what = l.type === 'permission' ? 'permission' : 'leave'
     let upd: Record<string, unknown> = { status: 'cancelled' }
     if (l.status === 'approved') {
       // Approved: cancel it yourself before it starts, with a reason (leave_cancel_v1.sql)
-      const reason = window.prompt(`Cancel your approved ${what} (${dmy(l.from_date)}${l.to_date !== l.from_date ? ' – ' + dmy(l.to_date) : ''})?
-The CEO and the Sr Admin Manager will be told. You can then apply for another date.
+      const reason = window.prompt(`${t(what === 'leave' ? 'Cancel your approved leave ({days})?' : 'Cancel your approved permission ({days})?', { days: dmy(l.from_date, dfLocale) + (l.to_date !== l.from_date ? ' – ' + dmy(l.to_date, dfLocale) : '') })}
+${t('The CEO and the Sr Admin Manager will be told. You can then apply for another date.')}
 
-Why are you cancelling it?`)
+${t('Why are you cancelling it?')}`)
       if (reason === null) return
-      if (reason.trim().length < 3) { say('Write why you are cancelling it.', false); return }
+      if (reason.trim().length < 3) { say(t('Write why you are cancelling it.'), false); return }
       upd = { status: 'cancelled', cancel_reason: reason.trim() }
-    } else if (!window.confirm(`Withdraw this ${what} request?`)) return
+    } else if (!window.confirm(t(what === 'leave' ? 'Withdraw this leave request?' : 'Withdraw this permission request?'))) return
     const { error } = await supabase.from('leaves').update(upd).eq('id', l.id)
-    if (error) say(/cancel_reason|column|schema cache/i.test(error.message) ? 'Cancelling an approved leave needs the latest database update (leave_cancel_v1.sql). Ask the CEO to run it.' : error.message, false)
-    else { say(l.status === 'approved' ? `${what === 'leave' ? 'Leave' : 'Permission'} cancelled — the CEO and the Sr Admin Manager have been told. You can apply for another date now.` : 'Withdrawn'); load() }
+    if (error) say(/cancel_reason|column|schema cache/i.test(error.message) ? t('Cancelling an approved leave needs the latest database update (leave_cancel_v1.sql). Ask the CEO to run it.') : t(error.message), false)
+    else { say(l.status === 'approved' ? t(what === 'leave' ? 'Leave cancelled — the CEO and the Sr Admin Manager have been told. You can apply for another date now.' : 'Permission cancelled — the CEO and the Sr Admin Manager have been told. You can apply for another date now.') : t('Withdrawn')); load() }
   }
 
   const openCert = async (l: Leave) => {
     const { data, error } = await supabase.storage.from('leave-documents').createSignedUrl(l.certificate_path!, 120)
-    if (error || !data) say(error?.message ?? 'Could not open the certificate.', false); else window.open(data.signedUrl, '_blank', 'noopener')
+    if (error || !data) say(t(error?.message ?? 'Could not open the certificate.'), false); else window.open(data.signedUrl, '_blank', 'noopener')
   }
 
   // ── Reviewer actions ──
@@ -208,8 +211,8 @@ Why are you cancelling it?`)
       ? { status: approve ? 'approved' : 'rejected', genuine, ceo_note: note || null, ...(explained ? { explanation_accepted: true } : {}) }
       : { status: approve ? 'sr_approved' : 'rejected', ...(l.type === 'permission' ? {} : { genuine }), sr_note: note || null }
     const { error } = await supabase.from('leaves').update(upd).eq('id', l.id)
-    if (error) say(error.message, false)
-    else { say(approve ? (ceo ? 'Approved — they and the Sr Admin Manager have been told' : 'Forwarded to the CEO — you will be told when the CEO decides') : 'Rejected — they have been told'); load() }
+    if (error) say(t(error.message), false)
+    else { say(t(approve ? (ceo ? 'Approved — they and the Sr Admin Manager have been told' : 'Forwarded to the CEO — you will be told when the CEO decides') : 'Rejected — they have been told')); load() }
   }
   const review = async (l: Leave, what: 'explained' | 'show_cause') => {
     const note = what === 'explained' ? window.prompt('What explanation did you accept? (e.g. hospital discharge summary seen)') : null
@@ -221,20 +224,20 @@ Why are you cancelling it?`)
   if (loading) return <div className="flex items-center justify-center h-screen"><div className="w-8 h-8 border-2 border-green-500 border-t-transparent rounded-full animate-spin" /></div>
 
   const tabs: [typeof tab, string, number?][] = [
-    ['mine', 'My leave'],
-    ...(reviewer ? [['decide', ceo ? 'To approve' : 'To forward', toDecide.length], ...(first && !ceo ? [['forwarded', 'Forwarded to CEO', withCeo]] : []), ['all', 'All leave'], ['absences', 'Absences'], ['month', 'Month summary']] as [typeof tab, string, number?][] : []),
+    ['mine', t('My leave')],
+    ...(reviewer ? [['decide', t(ceo ? 'To approve' : 'To forward'), toDecide.length], ...(first && !ceo ? [['forwarded', t('Forwarded to CEO'), withCeo]] : []), ['all', t('All leave')], ['absences', t('Absences')], ['month', t('Month summary')]] as [typeof tab, string, number?][] : []),
   ]
 
   return (
     <div className="flex flex-col min-h-screen bg-slate-50">
       <Header title="Leave" subtitle={reviewer ? (ceo ? 'Final approval, absences and loss of pay' : 'Check requests and forward them to the CEO; follow the CEO’s decision') : 'Apply for leave and follow it'} />
-      {msg && <div role="status" className={`fixed top-16 right-4 z-50 max-w-sm px-4 py-3 rounded-xl shadow-xl text-sm text-white ${msg.ok ? 'bg-green-600' : 'bg-red-600'}`}>{msg.t}</div>}
+      {msg && <div role="status" className={`fixed top-16 right-4 z-50 max-w-sm px-4 py-3 rounded-xl shadow-xl text-sm text-white ${msg.ok ? 'bg-green-600' : 'bg-red-600'}`}>{t(msg.t)}</div>}
       <div className="flex-1 p-4 sm:p-6 max-w-5xl mx-auto w-full space-y-4">
 
         {reviewer && reviews.length > 0 && (
           <div className="bg-red-50 border border-red-200 rounded-xl p-4 space-y-2">
-            <p className="font-semibold text-red-800 text-sm flex items-center gap-2"><ShieldAlert size={16} /> Termination review</p>
-            <p className="text-xs text-red-700">Absent without intimation for more than {rules.termination_days} days. Ask for a written explanation. If none is acceptable, issue a show-cause notice and follow due process before any decision.</p>
+            <p className="font-semibold text-red-800 text-sm flex items-center gap-2"><ShieldAlert size={16} /> {t('Termination review')}</p>
+            <p className="text-xs text-red-700">{t('Absent without intimation for more than {n} days. Ask for a written explanation. If none is acceptable, issue a show-cause notice and follow due process before any decision.', { n: rules.termination_days })}</p>
             {reviews.map(l => (
               <div key={l.id} className="bg-white rounded-lg border border-red-100 px-3 py-2 flex flex-wrap items-center gap-2 text-sm">
                 <span><b>{l.employee?.full_name}</b> · {dmy(l.from_date)} – {dmy(l.to_date)} · {l.reason}</span>
@@ -257,8 +260,8 @@ Why are you cancelling it?`)
             ))}
           </div>
           {!ceo && <div className="ml-auto flex gap-2">
-            <button onClick={() => showForm && form.kind === 'permission' ? setShowForm(false) : openForm('permission')} className="flex items-center gap-2 px-4 py-2 bg-violet-600 text-white rounded-xl text-sm font-semibold hover:bg-violet-700"><Clock size={16} /> Permission (hours)</button>
-            <button onClick={() => showForm && form.kind !== 'permission' ? setShowForm(false) : openForm('full')} className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-xl text-sm font-semibold hover:bg-green-700"><Plus size={16} /> Leave / half day</button>
+            <button onClick={() => showForm && form.kind === 'permission' ? setShowForm(false) : openForm('permission')} className="flex items-center gap-2 px-4 py-2 bg-violet-600 text-white rounded-xl text-sm font-semibold hover:bg-violet-700"><Clock size={16} /> {t('Permission (hours)')}</button>
+            <button onClick={() => showForm && form.kind !== 'permission' ? setShowForm(false) : openForm('full')} className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-xl text-sm font-semibold hover:bg-green-700"><Plus size={16} /> {t('Leave / half day')}</button>
           </div>}
         </div>
 
@@ -266,85 +269,85 @@ Why are you cancelling it?`)
 
         {showForm && !ceo && (
           <form onSubmit={apply} className={`${CARD} p-5 space-y-3`}>
-            <h3 className="font-semibold text-sm flex items-center gap-2">{form.kind === 'permission' ? <Clock size={16} className="text-violet-600" /> : <Calendar size={16} className="text-green-600" />} {form.kind === 'permission' ? 'Apply for permission' : 'Apply for leave'}</h3>
-            <div className="flex gap-1 bg-slate-100 rounded-xl p-1 w-fit" role="radiogroup" aria-label="What do you need">
-              {([['full', 'Full day(s)'], ['half', 'Half day'], ['permission', `Permission (up to ${rules.permission_max_minutes} min)`]] as const).map(([k, label]) => (
+            <h3 className="font-semibold text-sm flex items-center gap-2">{form.kind === 'permission' ? <Clock size={16} className="text-violet-600" /> : <Calendar size={16} className="text-green-600" />} {t(form.kind === 'permission' ? 'Apply for permission' : 'Apply for leave')}</h3>
+            <div className="flex gap-1 bg-slate-100 rounded-xl p-1 w-fit" role="radiogroup" aria-label={t('What do you need')}>
+              {([['full', t('Full day(s)')], ['half', t('Half day')], ['permission', t('Permission (up to {n} min)', { n: rules.permission_max_minutes })]] as const).map(([k, label]) => (
                 <button key={k} type="button" role="radio" aria-checked={form.kind === k}
                   onClick={() => setForm({ ...form, kind: k, to: k === 'full' ? form.to : form.from, pfrom: '', pto: '' })}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${form.kind === k ? 'bg-white shadow text-slate-900' : 'text-slate-500'}`}>{label}</button>))}
             </div>
             {form.kind === 'permission' ? (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <label className="block"><span className="text-xs text-slate-500 mb-1 block">Day</span>
+                <label className="block"><span className="text-xs text-slate-500 mb-1 block">{t('Day')}</span>
                   <input type="date" required className={INPUT} value={form.from} min={today} onChange={e => setForm({ ...form, from: e.target.value, to: e.target.value })} /></label>
-                <label className="block"><span className="text-xs text-slate-500 mb-1 block">From</span>
+                <label className="block"><span className="text-xs text-slate-500 mb-1 block">{t('From')}</span>
                   <input type="time" required className={INPUT} value={form.pfrom} min={office.start} max={office.end} onChange={e => { const v = e.target.value; const end = v ? addMin(v, rules.permission_max_minutes) : ''; setForm({ ...form, pfrom: v, pto: end && end > office.end ? office.end : end }) }} /></label>
-                <label className="block"><span className="text-xs text-slate-500 mb-1 block">To</span>
+                <label className="block"><span className="text-xs text-slate-500 mb-1 block">{t('To')}</span>
                   <input type="time" required className={INPUT} value={form.pto} min={form.pfrom || office.start} max={office.end} onChange={e => setForm({ ...form, pto: e.target.value })} /></label>
               </div>
             ) : (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <label className="block"><span className="text-xs text-slate-500 mb-1 block">Type</span>
+              <label className="block"><span className="text-xs text-slate-500 mb-1 block">{t('Type')}</span>
                 <select className={INPUT} value={form.type} onChange={e => { setForm({ ...form, type: e.target.value }); setFile(null) }}>
-                  <option value="casual">Casual leave</option><option value="sick">Sick leave</option></select></label>
+                  <option value="casual">{t('Casual leave')}</option><option value="sick">{t('Sick leave')}</option></select></label>
               {form.kind === 'half' ? (<>
-              <label className="block"><span className="text-xs text-slate-500 mb-1 block">Day</span>
+              <label className="block"><span className="text-xs text-slate-500 mb-1 block">{t('Day')}</span>
                 <input type="date" required className={INPUT} value={form.from}
                   min={form.type === 'sick' ? iso(new Date(Date.now() - rules.sick_backdate_days * 86400000)) : today}
                   onChange={e => setForm({ ...form, from: e.target.value, to: e.target.value })} /></label>
-              <label className="block"><span className="text-xs text-slate-500 mb-1 block">Which half</span>
+              <label className="block"><span className="text-xs text-slate-500 mb-1 block">{t('Which half')}</span>
                 <select className={INPUT} value={form.half} onChange={e => setForm({ ...form, half: e.target.value })}>
-                  <option value="first">Morning (first half)</option><option value="second">Afternoon (second half)</option></select></label>
+                  <option value="first">{t('Morning (first half)')}</option><option value="second">{t('Afternoon (second half)')}</option></select></label>
               </>) : (<>
-              <label className="block"><span className="text-xs text-slate-500 mb-1 block">First day</span>
+              <label className="block"><span className="text-xs text-slate-500 mb-1 block">{t('First day')}</span>
                 <input type="date" required className={INPUT} value={form.from}
                   min={form.type === 'sick' ? iso(new Date(Date.now() - rules.sick_backdate_days * 86400000)) : today}
                   onChange={e => setForm({ ...form, from: e.target.value, to: form.to && form.to >= e.target.value ? form.to : e.target.value })} /></label>
-              <label className="block"><span className="text-xs text-slate-500 mb-1 block">Last day</span>
+              <label className="block"><span className="text-xs text-slate-500 mb-1 block">{t('Last day')}</span>
                 <input type="date" required className={INPUT} value={form.to} min={form.from || today} onChange={e => setForm({ ...form, to: e.target.value })} /></label>
               </>)}
             </div>)}
             <textarea required rows={2} className={INPUT} value={form.reason} onChange={e => setForm({ ...form, reason: e.target.value })}
-              placeholder={form.kind === 'permission' ? 'e.g. Bank work for the home loan' : form.type === 'sick' ? 'e.g. Viral fever, advised rest by the doctor' : 'e.g. Sister’s wedding in Chennai'} />
+              placeholder={t(form.kind === 'permission' ? 'e.g. Bank work for the home loan' : form.type === 'sick' ? 'e.g. Viral fever, advised rest by the doctor' : 'e.g. Sister’s wedding in Chennai')} />
             {form.kind === 'permission' && (
               <div className={`rounded-lg px-3 py-2 text-sm ${permIssue && form.pfrom ? 'bg-red-50 text-red-800' : 'bg-blue-50 text-blue-900'}`}>
                 {permIssue && form.pfrom ? permIssue : <>
-                  {form.pfrom && form.pto ? <b>{t12(form.pfrom)} – {t12(form.pto)} ({minsBetween(form.pfrom, form.pto)} min)</b> : <>Up to {rules.permission_max_minutes} minutes, inside office hours ({t12(office.start)} – {t12(office.end)}).</>}
-                  {' '}Not counted as leave or loss of pay. The Sr Admin Manager forwards it to the CEO for approval.
-                  {rules.permissions_per_month > 0 && form.from && <> Used this month: {permsThisMonth(form.from)} of {rules.permissions_per_month}.</>}
-                  {form.pfrom && <span className="block text-xs mt-0.5">If it covers the start of the day, you are not marked late until it ends.</span>}
+                  {form.pfrom && form.pto ? <b>{t12(form.pfrom)} – {t12(form.pto)} ({t('{n} min', { n: minsBetween(form.pfrom, form.pto) })})</b> : <>{t('Up to {n} minutes, inside office hours ({from} – {to}).', { n: rules.permission_max_minutes, from: t12(office.start), to: t12(office.end) })}</>}
+                  {' '}{t('Not counted as leave or loss of pay. The Sr Admin Manager forwards it to the CEO for approval.')}
+                  {rules.permissions_per_month > 0 && form.from && <> {t('Used this month: {a} of {b}.', { a: permsThisMonth(form.from), b: rules.permissions_per_month })}</>}
+                  {form.pfrom && <span className="block text-xs mt-0.5">{t('If it covers the start of the day, you are not marked late until it ends.')}</span>}
                 </>}
               </div>
             )}
             {form.kind !== 'permission' && form.type === 'sick' && (
-              <label className="block"><span className="text-xs text-slate-500 mb-1 block">Medical certificate (photo or PDF) — needed for paid sick leave; you can also attach it later</span>
+              <label className="block"><span className="text-xs text-slate-500 mb-1 block">{t('Medical certificate (photo or PDF) — needed for paid sick leave; you can also attach it later')}</span>
                 <input type="file" accept="image/*,application/pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} className="text-sm" /></label>
             )}
             {preview && (
               <div className={`rounded-lg px-3 py-2 text-sm ${preview.paid === preview.days ? 'bg-green-50 text-green-800' : preview.paid === 0 ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900'}`}>
-                <b>{form.kind === 'half' ? `Half day (${form.half === 'first' ? 'morning' : 'afternoon'}) = ½ day` : `${preview.days} working day${preview.days === 1 ? '' : 's'}`}</b>
-                {form.type === 'casual' && <> · applied {preview.notice} day{preview.notice === 1 ? '' : 's'} before</>}
+                <b>{form.kind === 'half' ? t(form.half === 'first' ? 'Half day (morning) = ½ day' : 'Half day (afternoon) = ½ day') : t('{n} working day(s)', { n: preview.days })}</b>
+                {form.type === 'casual' && <> · {t('applied {n} day(s) before', { n: preview.notice })}</>}
                 {' → '}
                 {form.type === 'sick'
-                  ? (file ? <>all paid (certificate attached)</> : <>loss of pay unless you attach a medical certificate</>)
+                  ? (file ? <>{t('all paid (certificate attached)')}</> : <>{t('loss of pay unless you attach a medical certificate')}</>)
                   : preview.abrupt
-                    ? <>less than {rules.notice_days} days’ notice: <b>all {preview.days} day(s) loss of pay</b></>
-                    : <>{preview.paid} paid{preview.paidIfGenuine > preview.paid ? ` (up to ${preview.paidIfGenuine} if the reason is accepted as genuine)` : ''}, {preview.days - preview.paidIfGenuine > 0 ? `at least ${preview.days - preview.paidIfGenuine} loss of pay` : 'no loss of pay'}</>}
-                {preview.days > rules.termination_days && <span className="block text-xs mt-1">More than {rules.termination_days} days: the CEO needs a proper explanation before approving.</span>}
+                    ? <>{t('less than {n} days’ notice:', { n: rules.notice_days })} <b>{t('all {n} day(s) loss of pay', { n: preview.days })}</b></>
+                    : <>{t('{n} paid', { n: preview.paid })}{preview.paidIfGenuine > preview.paid ? ` (${t('up to {n} if the reason is accepted as genuine', { n: preview.paidIfGenuine })})` : ''}, {preview.days - preview.paidIfGenuine > 0 ? t('at least {n} loss of pay', { n: preview.days - preview.paidIfGenuine }) : t('no loss of pay')}</>}
+                {preview.days > rules.termination_days && <span className="block text-xs mt-1">{t('More than {n} days: the CEO needs a proper explanation before approving.', { n: rules.termination_days })}</span>}
               </div>
             )}
-            {formErr && <p role="alert" className="rounded-lg px-3 py-2 text-sm bg-red-50 text-red-800 border border-red-200 flex gap-2"><AlertTriangle size={16} className="shrink-0 mt-0.5" /> Not applied: {formErr}</p>}
+            {formErr && <p role="alert" className="rounded-lg px-3 py-2 text-sm bg-red-50 text-red-800 border border-red-200 flex gap-2"><AlertTriangle size={16} className="shrink-0 mt-0.5" /> {t('Not applied:')} {formErr}</p>}
             <div className="flex gap-2 justify-end">
-              <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">Cancel</button>
-              <button type="submit" disabled={busy || (form.kind === 'permission' ? !!permIssue : (!preview || preview.days === 0))} className="px-5 py-2 bg-green-600 text-white text-sm rounded-lg font-semibold disabled:opacity-50">{busy ? 'Applying…' : 'Apply'}</button>
+              <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">{t('Cancel')}</button>
+              <button type="submit" disabled={busy || (form.kind === 'permission' ? !!permIssue : (!preview || preview.days === 0))} className="px-5 py-2 bg-green-600 text-white text-sm rounded-lg font-semibold disabled:opacity-50">{t(busy ? 'Applying…' : 'Apply')}</button>
             </div>
           </form>
         )}
 
-        {tab === 'mine' && <List items={mine} me={me} rules={rules} empty="You have not applied for leave yet." onAttach={attach} onWithdraw={withdraw} onCert={openCert} />}
-        {tab === 'decide' && <List items={toDecide} me={me} rules={rules} empty="Nothing waiting for you." decider={{ ceo: !!ceo, decide }} onCert={openCert} />}
+        {tab === 'mine' && <List items={mine} me={me} rules={rules} empty={t('You have not applied for leave yet.')} onAttach={attach} onWithdraw={withdraw} onCert={openCert} />}
+        {tab === 'decide' && <List items={toDecide} me={me} rules={rules} empty={t('Nothing waiting for you.')} decider={{ ceo: !!ceo, decide }} onCert={openCert} />}
         {tab === 'forwarded' && <Forwarded items={forwarded} me={me} rules={rules} onCert={openCert} />}
-        {tab === 'all' && <List items={leaves} me={me} rules={rules} empty="No leave yet." showName onCert={openCert} />}
+        {tab === 'all' && <List items={leaves} me={me} rules={rules} empty={t('No leave yet.')} showName onCert={openCert} />}
         {tab === 'absences' && reviewer && <Absences supabase={supabase} onDone={load} say={say} />}
         {tab === 'month' && reviewer && <Month supabase={supabase} />}
       </div>
@@ -353,20 +356,21 @@ Why are you cancelling it?`)
 }
 
 function Policy({ rules }: { rules: Rules }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   return (
     <div className={`${CARD} px-4 py-3 text-sm`}>
-      <button onClick={() => setOpen(!open)} className="flex items-center gap-2 font-semibold text-slate-700"><Info size={15} className="text-green-600" /> Leave rules</button>
+      <button onClick={() => setOpen(!open)} className="flex items-center gap-2 font-semibold text-slate-700"><Info size={15} className="text-green-600" /> {t('Leave rules')}</button>
       {open && (
         <ul className="mt-2 list-disc pl-5 space-y-1 text-slate-600 text-[13px]">
-          <li><b>Casual leave</b> applied at least {rules.notice_days} days before: {rules.casual_paid_days} day paid; up to {rules.casual_paid_days_genuine} days paid if the reason is accepted as genuine. From day {rules.casual_paid_days_genuine + 1} onwards: loss of pay.</li>
-          <li><b>Abrupt casual leave</b> (less than {rules.notice_days} days’ notice) and <b>absence without intimation</b>: loss of pay for every day.</li>
-          <li><b>Sick leave</b> is paid only with a medical certificate. It can be applied up to {rules.sick_backdate_days} days after it started; attach the certificate as soon as you have it.</li>
-          <li><b>More than {rules.termination_days} days</b> away without a proper explanation starts the termination process (written explanation, then a show-cause notice).</li>
-          <li><b>Half-day leave</b> (casual or sick, morning or afternoon) counts as ½ day; the same paid / loss-of-pay rules apply. With a morning half day you are on time until the afternoon starts.</li>
-          <li><b>Permission</b> (everyone except the CEO and Super Admin; use the “Permission (hours)” button): up to {rules.permission_max_minutes} minutes inside office hours{rules.permissions_per_month > 0 ? `, at most ${rules.permissions_per_month} a month` : ''}. It is not leave or loss of pay. The Sr Admin Manager forwards it to the CEO, who approves it. A permission at the start of the day means you are not marked late until it ends.</li>
-          <li><b>Approval:</b> leave and permission requests go to the Sr Admin Manager, who forwards them to the CEO for the final approval. Weekly offs are not counted.</li>
-          <li><b>Changed your plan?</b> Withdraw a request that is still waiting, or cancel an approved leave, half day or permission yourself until it starts (say why). The CEO and the Sr Admin Manager are told, and you can apply for another date. A leave that has already started can only be cancelled by the CEO.</li>
+          <li><b>{t('Casual leave')}</b> {t('applied at least {a} days before: {b} day paid; up to {c} days paid if the reason is accepted as genuine. From day {d} onwards: loss of pay.', { a: rules.notice_days, b: rules.casual_paid_days, c: rules.casual_paid_days_genuine, d: rules.casual_paid_days_genuine + 1 })}</li>
+          <li><b>{t('Abrupt casual leave')}</b> {t('(less than {n} days’ notice) and absence without intimation: loss of pay for every day.', { n: rules.notice_days })}</li>
+          <li><b>{t('Sick leave')}</b> {t('is paid only with a medical certificate. It can be applied up to {n} days after it started; attach the certificate as soon as you have it.', { n: rules.sick_backdate_days })}</li>
+          <li><b>{t('More than {n} days', { n: rules.termination_days })}</b> {t('away without a proper explanation starts the termination process (written explanation, then a show-cause notice).')}</li>
+          <li><b>{t('Half-day leave')}</b> {t('(casual or sick, morning or afternoon) counts as ½ day; the same paid / loss-of-pay rules apply. With a morning half day you are on time until the afternoon starts.')}</li>
+          <li><b>{t('Permission')}</b> {t('(everyone except the CEO and Super Admin; use the “Permission (hours)” button): up to {n} minutes inside office hours.', { n: rules.permission_max_minutes })}{rules.permissions_per_month > 0 ? ` ${t('At most {n} a month.', { n: rules.permissions_per_month })}` : ''} {t('It is not leave or loss of pay. The Sr Admin Manager forwards it to the CEO, who approves it. A permission at the start of the day means you are not marked late until it ends.')}</li>
+          <li><b>{t('Approval:')}</b> {t('leave and permission requests go to the Sr Admin Manager, who forwards them to the CEO for the final approval. Weekly offs are not counted.')}</li>
+          <li><b>{t('Changed your plan?')}</b> {t('Withdraw a request that is still waiting, or cancel an approved leave, half day or permission yourself until it starts (say why). The CEO and the Sr Admin Manager are told, and you can apply for another date. A leave that has already started can only be cancelled by the CEO.')}</li>
         </ul>
       )}
     </div>
@@ -387,6 +391,7 @@ function LeaveCard({ l, me, rules, showName, decider, onAttach, onWithdraw, onCe
   decider?: { ceo: boolean; decide: (l: Leave, approve: boolean, genuine: boolean, note: string, explained: boolean) => void }
   onAttach?: (l: Leave, f: File) => void; onWithdraw?: (l: Leave) => void; onCert: (l: Leave) => void
 }) {
+  const { t, dfLocale } = useI18n()
   const [genuine, setGenuine] = useState(!!l.genuine)
   const [note, setNote] = useState('')
   const [explained, setExplained] = useState(!!l.explanation_accepted)
@@ -406,48 +411,48 @@ function LeaveCard({ l, me, rules, showName, decider, onAttach, onWithdraw, onCe
       <div className="flex items-start gap-3 flex-wrap">
         {l.status === 'approved' ? <CheckCircle size={18} className="text-green-500 mt-0.5" /> : l.status === 'rejected' ? <XCircle size={18} className="text-red-400 mt-0.5" /> : l.type === 'absence' ? <AlertTriangle size={18} className="text-red-500 mt-0.5" /> : <Clock size={18} className="text-amber-500 mt-0.5" />}
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-slate-900">{showName && l.employee ? `${l.employee.full_name} · ` : ''}{leaveTitle(l)}
-            <span className={`ml-2 align-middle text-[10px] font-semibold px-2 py-0.5 rounded-full ${l.type === 'absence' ? 'bg-red-100 text-red-700' : cls}`}>{l.type === 'absence' ? 'Recorded' : s}</span></p>
-          <p className="text-xs text-slate-500">{dmy(l.from_date)}{l.to_date !== l.from_date ? ` – ${dmy(l.to_date)}` : ''} · {perm ? `${t12(l.perm_from)} – ${t12(l.perm_to)}` : days === 0.5 ? '½ day' : `${days} day${days === 1 ? '' : 's'}`}
-            {l.notice_days != null && l.type !== 'absence' && !perm && <> · applied {l.notice_days} day{Math.abs(l.notice_days) === 1 ? '' : 's'} {l.notice_days >= 0 ? 'before' : 'after it started'}</>}</p>
+          <p className="text-sm font-semibold text-slate-900">{showName && l.employee ? `${l.employee.full_name} · ` : ''}{leaveTitle(l, t)}
+            <span className={`ml-2 align-middle text-[10px] font-semibold px-2 py-0.5 rounded-full ${l.type === 'absence' ? 'bg-red-100 text-red-700' : cls}`}>{t(l.type === 'absence' ? 'Recorded' : s)}</span></p>
+          <p className="text-xs text-slate-500">{dmy(l.from_date, dfLocale)}{l.to_date !== l.from_date ? ` – ${dmy(l.to_date, dfLocale)}` : ''} · {perm ? `${t12(l.perm_from)} – ${t12(l.perm_to)}` : days === 0.5 ? t('½ day') : t('{n} day(s)', { n: days })}
+            {l.notice_days != null && l.type !== 'absence' && !perm && <> · {l.notice_days >= 0 ? t('applied {n} day(s) before', { n: l.notice_days }) : t('applied {n} day(s) after it started', { n: Math.abs(l.notice_days) })}</>}</p>
           {l.type !== 'absence' && (
             <p className="text-xs text-slate-600 mt-0.5 flex items-center gap-2 flex-wrap">
-              <span>🕒 Applied <b>{appliedAt(l.created_at)}</b></span>
-              {shortNotice(l) && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-100 text-red-700">⚡ Short notice: {shortNotice(l)}</span>}
+              <span>🕒 {t('Applied')} <b>{appliedAt(l.created_at, dfLocale)}</b></span>
+              {shortNotice(l) && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-100 text-red-700">⚡ {t('Short notice:')} {shortNotice(l, t)}</span>}
             </p>)}
         </div>
-        {l.paid_days != null && !perm && <p className="text-xs text-right"><span className="text-green-700 font-semibold">{l.paid_days} paid</span>{' · '}<span className={Number(l.lop_days) > 0 ? 'text-red-600 font-semibold' : 'text-slate-500'}>{l.lop_days} loss of pay</span>
-          {l.abrupt && <span className="block text-[10px] text-red-600">less than {rules.notice_days} days’ notice</span>}
-          {l.genuine && !l.abrupt && l.type !== 'sick' && <span className="block text-[10px] text-slate-500">reason accepted as genuine</span>}</p>}
+        {l.paid_days != null && !perm && <p className="text-xs text-right"><span className="text-green-700 font-semibold">{t('{n} paid', { n: l.paid_days })}</span>{' · '}<span className={Number(l.lop_days) > 0 ? 'text-red-600 font-semibold' : 'text-slate-500'}>{t('{n} loss of pay', { n: l.lop_days ?? 0 })}</span>
+          {l.abrupt && <span className="block text-[10px] text-red-600">{t('less than {n} days’ notice', { n: rules.notice_days })}</span>}
+          {l.genuine && !l.abrupt && l.type !== 'sick' && <span className="block text-[10px] text-slate-500">{t('reason accepted as genuine')}</span>}</p>}
       </div>
       <p className="text-sm text-slate-700 bg-slate-50 rounded-lg px-3 py-2">{l.reason}</p>
       {l.type === 'sick' && (
         <div className="flex items-center gap-2 text-xs flex-wrap">
-          {l.certificate_path ? <button onClick={() => onCert(l)} className="flex items-center gap-1 text-green-700 hover:underline"><FileText size={13} /> Medical certificate</button>
-            : <span className="text-red-600">No medical certificate — the days are loss of pay until one is attached.</span>}
+          {l.certificate_path ? <button onClick={() => onCert(l)} className="flex items-center gap-1 text-green-700 hover:underline"><FileText size={13} /> {t('Medical certificate')}</button>
+            : <span className="text-red-600">{t('No medical certificate — the days are loss of pay until one is attached.')}</span>}
           {onAttach && l.employee_id === me?.id && ['pending', 'sr_approved', 'approved'].includes(l.status) && (
-            <label className="flex items-center gap-1 text-slate-600 cursor-pointer hover:text-slate-900"><Upload size={13} /> {l.certificate_path ? 'Replace' : 'Attach'} certificate
+            <label className="flex items-center gap-1 text-slate-600 cursor-pointer hover:text-slate-900"><Upload size={13} /> {t(l.certificate_path ? 'Replace certificate' : 'Attach certificate')}
               <input type="file" accept="image/*,application/pdf" className="hidden" onChange={e => e.target.files?.[0] && onAttach(l, e.target.files[0])} /></label>
           )}
         </div>
       )}
       {l.type !== 'absence' && <Trail l={l} />}
-      {mineOpen && onWithdraw && <button onClick={() => onWithdraw(l)} className="text-xs text-slate-500 hover:text-red-600">Withdraw</button>}
+      {mineOpen && onWithdraw && <button onClick={() => onWithdraw(l)} className="text-xs text-slate-500 hover:text-red-600">{t('Withdraw')}</button>}
       {canCancel && onWithdraw && <button onClick={() => onWithdraw(l)} className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-red-200 text-red-700 hover:bg-red-50">
-        Cancel this {l.type === 'permission' ? 'permission' : 'leave'}</button>}
+        {t(l.type === 'permission' ? 'Cancel this permission' : 'Cancel this leave')}</button>}
 
       {decider && (
         <div className="border-t border-slate-100 pt-3 space-y-2">
-          {waitingSr && <p className="text-xs text-amber-700">{perm ? 'Not yet forwarded by the Sr Admin Manager. You can approve or reject this permission now; they will be told.' : 'Waiting for the Sr Admin Manager. You can reject it now; you approve after the Sr Admin Manager forwards it (unless it is their own leave or there is none).'}</p>}
+          {waitingSr && <p className="text-xs text-amber-700">{t(perm ? 'Not yet forwarded by the Sr Admin Manager. You can approve or reject this permission now; they will be told.' : 'Waiting for the Sr Admin Manager. You can reject it now; you approve after the Sr Admin Manager forwards it (unless it is their own leave or there is none).')}</p>}
           {l.type === 'casual' && !l.abrupt && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={genuine} onChange={e => setGenuine(e.target.checked)} className="accent-green-600" />
-            Reason is genuine — pay up to {rules.casual_paid_days_genuine} days</label>}
+            {t('Reason is genuine — pay up to {n} days', { n: rules.casual_paid_days_genuine })}</label>}
           {decider.ceo && long && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={explained} onChange={e => setExplained(e.target.checked)} className="accent-green-600" />
-            Proper explanation received for more than {rules.termination_days} days (write it in the note)</label>}
-          <input className={INPUT} value={note} onChange={e => setNote(e.target.value)} placeholder={decider.ceo ? 'Note (needed to reject or to accept an explanation) — the person and the Sr Admin Manager see it' : 'Note for the CEO (needed to reject)'} />
+            {t('Proper explanation received for more than {n} days (write it in the note)', { n: rules.termination_days })}</label>}
+          <input className={INPUT} value={note} onChange={e => setNote(e.target.value)} placeholder={t(decider.ceo ? 'Note (needed to reject or to accept an explanation) — the person and the Sr Admin Manager see it' : 'Note for the CEO (needed to reject)')} />
           <div className="flex gap-2">
             <button onClick={() => decider.decide(l, true, genuine, note.trim(), explained)} className="flex-1 py-2 bg-green-600 text-white text-xs font-semibold rounded-lg hover:bg-green-700">
-              {decider.ceo ? 'Approve (final)' : 'Forward to CEO →'}</button>
-            <button onClick={() => decider.decide(l, false, genuine, note.trim(), false)} className="flex-1 py-2 bg-red-500 text-white text-xs font-semibold rounded-lg hover:bg-red-600">Reject</button>
+              {t(decider.ceo ? 'Approve (final)' : 'Forward to CEO →')}</button>
+            <button onClick={() => decider.decide(l, false, genuine, note.trim(), false)} className="flex-1 py-2 bg-red-500 text-white text-xs font-semibold rounded-lg hover:bg-red-600">{t('Reject')}</button>
           </div>
         </div>
       )}
@@ -459,6 +464,7 @@ type SB = ReturnType<typeof createClient>
 
 // Working days with no clock-in and no leave: confirm and record as absence (loss of pay)
 function Absences({ supabase, onDone, say }: { supabase: SB; onDone: () => void; say: (t: string, ok?: boolean) => void }) {
+  const { t, dfLocale } = useI18n()
   const [rows, setRows] = useState<{ employee_id: string; full_name: string; day: string }[] | null>(null)
   const [err, setErr] = useState('')
   const load = useCallback(async () => {
@@ -487,15 +493,15 @@ function Absences({ supabase, onDone, say }: { supabase: SB; onDone: () => void;
     if (error) say(error.message, false); else { say('Absence recorded'); load(); onDone() }
   }
 
-  if (err) return <p className="text-sm text-amber-700">{err}</p>
-  if (!rows) return <p className="text-sm text-slate-400">Loading…</p>
+  if (err) return <p className="text-sm text-amber-700">{t(err)}</p>
+  if (!rows) return <p className="text-sm text-slate-400">{t('Loading…')}</p>
   return (
     <div className={`${CARD} divide-y divide-slate-50`}>
-      <p className="px-4 py-3 text-xs text-slate-500">Working days in the last 14 days with no clock-in and no leave. Check first (holiday, site work without clock-in, phone trouble) — record only real absences.</p>
-      {groups.length === 0 ? <p className="px-4 py-8 text-center text-sm text-slate-400">Everyone either clocked in or was on leave.</p> : groups.map(g => (
+      <p className="px-4 py-3 text-xs text-slate-500">{t('Working days in the last 14 days with no clock-in and no leave. Check first (holiday, site work without clock-in, phone trouble) — record only real absences.')}</p>
+      {groups.length === 0 ? <p className="px-4 py-8 text-center text-sm text-slate-400">{t('Everyone either clocked in or was on leave.')}</p> : groups.map(g => (
         <div key={g.employee_id + g.from} className="px-4 py-3 flex items-center gap-3 flex-wrap text-sm">
-          <span><b>{g.full_name}</b> · {dmy(g.from)}{g.to !== g.from ? ` – ${dmy(g.to)}` : ''} · {g.n} day{g.n === 1 ? '' : 's'} without clock-in or leave</span>
-          <button onClick={() => record(g)} className="ml-auto px-3 py-1.5 text-xs rounded-lg bg-red-600 text-white font-semibold">Record as absence (loss of pay)</button>
+          <span><b>{g.full_name}</b> · {dmy(g.from, dfLocale)}{g.to !== g.from ? ` – ${dmy(g.to, dfLocale)}` : ''} · {t('{n} day(s) without clock-in or leave', { n: g.n })}</span>
+          <button onClick={() => record(g)} className="ml-auto px-3 py-1.5 text-xs rounded-lg bg-red-600 text-white font-semibold">{t('Record as absence (loss of pay)')}</button>
         </div>
       ))}
     </div>
@@ -504,6 +510,7 @@ function Absences({ supabase, onDone, say }: { supabase: SB; onDone: () => void;
 
 // Paid and loss-of-pay days per person for payroll
 function Month({ supabase }: { supabase: SB }) {
+  const { t } = useI18n()
   const [month, setMonth] = useState(format(new Date(), 'yyyy-MM'))
   const [rows, setRows] = useState<{ full_name: string; casual_paid: number; sick_paid: number; lop: number; absences: number; pending: number; permissions?: number }[] | null>(null)
   const [err, setErr] = useState('')
@@ -515,46 +522,49 @@ function Month({ supabase }: { supabase: SB }) {
   }, [month, supabase])
   return (
     <div className={CARD}>
-      <div className="px-4 py-3 flex items-center gap-3 border-b border-slate-100"><p className="text-sm font-semibold">Leave and loss of pay for payroll</p>
-        <input type="month" value={month} onChange={e => setMonth(e.target.value)} className="ml-auto text-sm border border-slate-200 rounded-lg px-2 py-1" aria-label="Month" /></div>
-      {err ? <p className="p-4 text-sm text-amber-700">{err}</p> : !rows ? <p className="p-4 text-sm text-slate-400">Loading…</p> : (
+      <div className="px-4 py-3 flex items-center gap-3 border-b border-slate-100"><p className="text-sm font-semibold">{t('Leave and loss of pay for payroll')}</p>
+        <input type="month" value={month} onChange={e => setMonth(e.target.value)} className="ml-auto text-sm border border-slate-200 rounded-lg px-2 py-1" aria-label={t('Month')} /></div>
+      {err ? <p className="p-4 text-sm text-amber-700">{t(err)}</p> : !rows ? <p className="p-4 text-sm text-slate-400">{t('Loading…')}</p> : (
         <div className="overflow-x-auto"><table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs text-slate-500"><tr>{['Name', 'Casual paid', 'Sick paid', 'Loss of pay', 'of which absent', 'Permissions', 'Not yet decided'].map(h => <th key={h} className="text-left px-4 py-2">{h}</th>)}</tr></thead>
+          <thead className="bg-slate-50 text-xs text-slate-500"><tr>{['Name', 'Casual paid', 'Sick paid', 'Loss of pay', 'of which absent', 'Permissions', 'Not yet decided'].map(h => <th key={h} className="text-left px-4 py-2">{t(h)}</th>)}</tr></thead>
           <tbody className="divide-y divide-slate-50">
-            {rows.length === 0 ? <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-400">No leave this month.</td></tr> : rows.map(r => (
+            {rows.length === 0 ? <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-400">{t('No leave this month.')}</td></tr> : rows.map(r => (
               <tr key={r.full_name}><td className="px-4 py-2 font-medium">{r.full_name}</td><td className="px-4 py-2 tabular-nums">{r.casual_paid}</td><td className="px-4 py-2 tabular-nums">{r.sick_paid}</td>
                 <td className={`px-4 py-2 tabular-nums ${r.lop ? 'text-red-600 font-semibold' : ''}`}>{r.lop}</td><td className="px-4 py-2 tabular-nums">{r.absences}</td><td className="px-4 py-2 tabular-nums">{r.permissions ?? ''}</td>
                 <td className="px-4 py-2 tabular-nums text-amber-700">{r.pending || ''}</td></tr>))}
           </tbody>
         </table></div>
       )}
-      <p className="px-4 py-2 text-[11px] text-slate-400">Days are working days (weekly off excluded); a half day counts 0.5. A leave’s paid days are its first days; the rest are loss of pay. Permissions are approved ones, not leave.</p>
+      <p className="px-4 py-2 text-[11px] text-slate-400">{t('Days are working days (weekly off excluded); a half day counts 0.5. A leave’s paid days are its first days; the rest are loss of pay. Permissions are approved ones, not leave.')}</p>
     </div>
   )
 }
 
-const when = (t?: string | null) => t ? format(new Date(t), 'dd MMM, hh:mm a') : ''
+const when = (x: string | null | undefined, locale: Locale) => x ? format(new Date(x), 'dd MMM, hh:mm a', { locale }) : ''
 // Applied → forwarded by the Sr Admin Manager → decided by the CEO
 function Trail({ l }: { l: Leave }) {
+  const { t, dfLocale } = useI18n()
+  const w = (x?: string | null) => when(x, dfLocale)
   const srRejected = l.status === 'rejected' && !!l.sr_at && !l.ceo_note
-  const steps: [string, string, string][] = [['bg-slate-300', `Applied ${when(l.created_at)}`, '']]
+  const steps: [string, string, string][] = [['bg-slate-300', `${t('Applied')} ${w(l.created_at)}`, '']]
   if (l.sr_at) steps.push([srRejected ? 'bg-red-500' : 'bg-blue-500',
-    `${srRejected ? 'Rejected' : 'Forwarded to the CEO'} by ${l.sr?.full_name ?? 'the Sr Admin Manager'} · ${when(l.sr_at)}`, l.sr_note ?? ''])
-  else if (l.status === 'pending') steps.push(['bg-amber-400', 'Waiting for the Sr Admin Manager to forward it', ''])
-  if (l.status === 'sr_approved') steps.push(['bg-amber-400', 'Waiting for the CEO’s approval', ''])
-  if (l.status === 'approved') steps.push(['bg-green-500', `Approved by ${l.ab?.full_name ?? 'the CEO'} · ${when(l.approved_at)}`, l.ceo_note ?? ''])
-  if (l.status === 'rejected' && !srRejected) steps.push(['bg-red-500', `Rejected by the CEO · ${when(l.updated_at)}`, l.ceo_note ?? ''])
-  if (l.status === 'cancelled') steps.push(['bg-slate-400', `${l.cancelled_by && l.cancelled_by !== l.employee_id ? 'Cancelled by the CEO' : l.cancelled_by && l.approved_at ? 'Cancelled by them after approval' : l.approved_at ? 'Cancelled' : 'Withdrawn'} · ${when(l.cancelled_at ?? l.updated_at)}`, l.cancel_reason ?? l.ceo_note ?? ''])
+    `${t(srRejected ? 'Rejected by {name}' : 'Forwarded to the CEO by {name}', { name: l.sr?.full_name ?? t('the Sr Admin Manager') })} · ${w(l.sr_at)}`, l.sr_note ?? ''])
+  else if (l.status === 'pending') steps.push(['bg-amber-400', t('Waiting for the Sr Admin Manager to forward it'), ''])
+  if (l.status === 'sr_approved') steps.push(['bg-amber-400', t('Waiting for the CEO’s approval'), ''])
+  if (l.status === 'approved') steps.push(['bg-green-500', `${t('Approved by {name}', { name: l.ab?.full_name ?? t('the CEO') })} · ${w(l.approved_at)}`, l.ceo_note ?? ''])
+  if (l.status === 'rejected' && !srRejected) steps.push(['bg-red-500', `${t('Rejected by the CEO')} · ${w(l.updated_at)}`, l.ceo_note ?? ''])
+  if (l.status === 'cancelled') steps.push(['bg-slate-400', `${t(l.cancelled_by && l.cancelled_by !== l.employee_id ? 'Cancelled by the CEO' : l.cancelled_by && l.approved_at ? 'Cancelled by them after approval' : l.approved_at ? 'Cancelled' : 'Withdrawn')} · ${w(l.cancelled_at ?? l.updated_at)}`, l.cancel_reason ?? l.ceo_note ?? ''])
   return (
     <ol className="text-xs text-slate-600 space-y-1 border-l border-slate-200 ml-1 pl-3">
-      {steps.map(([dot, t, n], i) => (
-        <li key={i} className="relative"><span className={`absolute -left-[17px] top-1 w-2 h-2 rounded-full ${dot}`} />{t}{n && <span className="text-slate-500"> — “{n}”</span>}</li>))}
+      {steps.map(([dot, text, n], i) => (
+        <li key={i} className="relative"><span className={`absolute -left-[17px] top-1 w-2 h-2 rounded-full ${dot}`} />{text}{n && <span className="text-slate-500"> — “{n}”</span>}</li>))}
     </ol>
   )
 }
 
 // Sr Admin Manager: everything forwarded to the CEO, by what the CEO did with it
 function Forwarded({ items, me, rules, onCert }: { items: Leave[]; me: Me | null; rules: Rules; onCert: (l: Leave) => void }) {
+  const { t } = useI18n()
   const [f, setF] = useState<'sr_approved' | 'approved' | 'rejected' | 'all'>('sr_approved')
   const n = (k: string) => items.filter(l => k === 'all' || l.status === k).length
   const shown = items.filter(l => f === 'all' || l.status === f)
@@ -563,9 +573,9 @@ function Forwarded({ items, me, rules, onCert }: { items: Leave[]; me: Me | null
     <div className="space-y-3">
       <div className="flex gap-1 flex-wrap">
         {([['sr_approved', 'With the CEO'], ['approved', 'Approved by CEO'], ['rejected', 'Rejected'], ['all', 'All']] as const).map(([k, label]) => (
-          <button key={k} onClick={() => setF(k)} className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${f === k ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}>{label} ({n(k)})</button>))}
+          <button key={k} onClick={() => setF(k)} className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${f === k ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}`}>{t(label)} ({n(k)})</button>))}
       </div>
-      <List items={shown} me={me} rules={rules} showName empty={f === 'sr_approved' ? 'Nothing is waiting with the CEO.' : 'Nothing here yet.'} onCert={onCert} />
+      <List items={shown} me={me} rules={rules} showName empty={t(f === 'sr_approved' ? 'Nothing is waiting with the CEO.' : 'Nothing here yet.')} onCert={onCert} />
     </div>
   )
 }

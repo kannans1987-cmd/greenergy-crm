@@ -10,6 +10,7 @@ import { attendanceWorkbook } from '@/lib/attendance-xlsx'
 import { downloadBlob } from '@/lib/xlsx-write'
 import { CalendarRange, ChevronLeft, ChevronRight, Download, Settings2, UsersRound, Sunrise, Moon, AlarmClock, IndianRupee } from 'lucide-react'
 import { useAutoRefresh } from '@/lib/auto-refresh'
+import { useI18n } from '@/lib/i18n'
 
 interface Day {
   employee_id: string; full_name: string; designation: string | null; attendance_mode: string; day: string
@@ -39,7 +40,7 @@ const monthEnd = (m: string) => addDays(addDays(m + '-01', 32).slice(0, 7) + '-0
 const tm = (iso: string | null) => iso ? new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' }).replace(' ', '') : ''
 const hrs = (m: number) => `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, '0')}m`
 const t12 = (t: string) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
-const dLabel = (d: string, opt: Intl.DateTimeFormatOptions) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-IN', { timeZone: 'UTC', ...opt })
+const dLabelAt = (d: string, opt: Intl.DateTimeFormatOptions, loc: string) => new Date(d + 'T00:00:00Z').toLocaleDateString(loc, { timeZone: 'UTC', ...opt })
 const rupee = (n: number) => '₹' + Number(n).toLocaleString('en-IN', { minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 })
 const LEAVE: Record<string, string> = { casual: 'CL', sick: 'SL', earned: 'EL', absence: 'Absent' }
 const needsDb = (m: string) => /attendance_days|welfare|schema cache|does not exist/i.test(m) ? 'The database needs the attendance report update first (supabase/attendance_welfare_v1.sql).' : m
@@ -73,6 +74,8 @@ function summarise(days: Day[], today: string): Sum {
 
 export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; seesTeam: boolean }) {
   const supabase = createClient()
+  const { t, loc } = useI18n()
+  const dLabel = (d: string, opt: Intl.DateTimeFormatOptions) => dLabelAt(d, opt, loc)
   const today = istToday()
   const [view, setView] = useState<'week' | 'month'>('week')
   const [anchor, setAnchor] = useState(today)
@@ -190,8 +193,8 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
 
   const Cell = ({ d }: { d: Day }) => {
     const k = kind(d, today)
-    if (k === 'leave') return <span className="text-[11px] text-slate-500">{d.leave_half ? '½ ' : ''}{LEAVE[d.leave_type!] ?? 'Leave'}</span>
-    if (k === 'off') return <span className="text-[11px] text-slate-400">Off</span>
+    if (k === 'leave') return <span className="text-[11px] text-slate-500">{d.leave_half ? '½ ' : ''}{t(LEAVE[d.leave_type!] ?? 'Leave')}</span>
+    if (k === 'off') return <span className="text-[11px] text-slate-400">{t('Off')}</span>
     if (k === 'absent') return <span className="text-[11px] font-semibold text-red-600">A</span>
     if (k === 'today') return <span className="text-[11px] text-slate-300">–</span>
     return (
@@ -199,9 +202,9 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
         <span className="text-[11px] text-slate-700 whitespace-nowrap">{tm(d.first_in)}–{d.open_session && !d.last_out ? '?' : tm(d.last_out)}</span>
         <span className="block text-[10px] text-slate-400">{hrs(d.worked_minutes)}</span>
         <span className="flex gap-0.5 justify-center mt-0.5">
-          {d.early_in && <span title="Early clock-in (breakfast)" className="text-[10px] px-1 rounded bg-amber-100 text-amber-800">E</span>}
-          {d.late_out && <span title="Late clock-out (dinner)" className="text-[10px] px-1 rounded bg-indigo-100 text-indigo-800">L</span>}
-          {d.late_minutes > 0 && !d.late_excused && <span title={`Came late by ${d.late_minutes} min`} className="text-[10px] px-1 rounded bg-red-100 text-red-700">⏰</span>}
+          {d.early_in && <span title={t('Early clock-in (breakfast)')} className="text-[10px] px-1 rounded bg-amber-100 text-amber-800">E</span>}
+          {d.late_out && <span title={t('Late clock-out (dinner)')} className="text-[10px] px-1 rounded bg-indigo-100 text-indigo-800">L</span>}
+          {d.late_minutes > 0 && !d.late_excused && <span title={t('Came late by {n} min', { n: d.late_minutes })} className="text-[10px] px-1 rounded bg-red-100 text-red-700">⏰</span>}
         </span>
         {d.eligible > 0 && <span title={d.welfare_parts ?? ''} className={`block text-[10px] font-medium ${d.sanction_status === 'sanctioned' ? 'text-green-700' : d.sanction_status === 'rejected' ? 'text-slate-400 line-through' : 'text-amber-700'}`}>
           {rupee(d.sanction_status === 'sanctioned' ? Number(d.sanction_amount) : d.eligible)}</span>}
@@ -216,44 +219,44 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
     <div className="bg-white rounded-xl border border-slate-100 shadow-sm">
       <div className="px-5 py-4 border-b border-slate-100 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2"><CalendarRange size={16} className="text-green-600" /> Attendance report {seesTeam ? '' : '(mine)'}</h3>
+          <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2"><CalendarRange size={16} className="text-green-600" /> {t(seesTeam ? 'Attendance report' : 'Attendance report (mine)')}</h3>
           <div className="flex gap-1.5">
-            <button className={btn(view === 'week')} onClick={() => setView('week')}>Weekly</button>
-            <button className={btn(view === 'month')} onClick={() => setView('month')}>Monthly</button>
+            <button className={btn(view === 'week')} onClick={() => setView('week')}>{t('Weekly')}</button>
+            <button className={btn(view === 'month')} onClick={() => setView('month')}>{t('Monthly')}</button>
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1">
-            <button onClick={() => move(-1)} className="p-1.5 rounded hover:bg-slate-100" aria-label="Previous"><ChevronLeft size={16} /></button>
+            <button onClick={() => move(-1)} className="p-1.5 rounded hover:bg-slate-100" aria-label={t('Previous')}><ChevronLeft size={16} /></button>
             <span className="text-sm font-medium text-slate-800 min-w-[11rem] text-center">
               {view === 'week' ? `${dLabel(from, { day: '2-digit', month: 'short' })} – ${dLabel(to, { day: '2-digit', month: 'short', year: 'numeric' })}` : dLabel(from, { month: 'long', year: 'numeric' })}
             </span>
-            <button onClick={() => move(1)} disabled={!canNext} className="p-1.5 rounded hover:bg-slate-100 disabled:opacity-30" aria-label="Next"><ChevronRight size={16} /></button>
-            {!(today >= from && today <= to) && <button onClick={() => setAnchor(today)} className="text-xs text-green-700 ml-1 hover:underline">This {view}</button>}
+            <button onClick={() => move(1)} disabled={!canNext} className="p-1.5 rounded hover:bg-slate-100 disabled:opacity-30" aria-label={t('Next')}><ChevronRight size={16} /></button>
+            {!(today >= from && today <= to) && <button onClick={() => setAnchor(today)} className="text-xs text-green-700 ml-1 hover:underline">{t(view === 'week' ? 'This week' : 'This month')}</button>}
           </div>
           <div className="flex flex-wrap gap-2">
             {isCeo && total.pending > 0 && <button onClick={sanctionAll} disabled={busy} className="flex items-center gap-1 text-xs bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg disabled:opacity-50"><IndianRupee size={13} /> Sanction all pending ({rupee(total.pending)})</button>}
-            <button onClick={csv} disabled={!shownRows.length} className="flex items-center gap-1 text-xs border border-slate-200 px-3 py-1.5 rounded-lg hover:bg-slate-50 disabled:opacity-40"><Download size={13} /> Download (Excel)</button>
+            <button onClick={csv} disabled={!shownRows.length} className="flex items-center gap-1 text-xs border border-slate-200 px-3 py-1.5 rounded-lg hover:bg-slate-50 disabled:opacity-40"><Download size={13} /> {t('Download (Excel)')}</button>
             {isCeo && <button onClick={() => setShowRules(v => !v)} className="flex items-center gap-1 text-xs border border-slate-200 px-3 py-1.5 rounded-lg hover:bg-slate-50"><Settings2 size={13} /> Welfare rules</button>}
             {isCeo && <button onClick={() => { setPick(new Set(rules.staff ?? [])); setShowPick(v => !v) }} className="flex items-center gap-1 text-xs border border-slate-200 px-3 py-1.5 rounded-lg hover:bg-slate-50"><UsersRound size={13} /> Choose staff{chosen.size ? ` (${chosen.size})` : ''}</button>}
           </div>
         </div>
         <p className="text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-1">
           {rules.enabled ? <>
-            <span className="w-full text-slate-600">Welfare{rules.field_only ? ' (field staff)' : ' (everyone)'}:</span>
-            <span className="flex items-center gap-1"><Sunrise size={13} className="text-amber-600" /><b>E</b> in before {t12(rules.breakfast_before)}: Breakfast {rupee(rules.breakfast_amount)}, + Lunch {rupee(rules.lunch_amount)} if out at {t12(rules.daily_out_from)} or later</span>
-            <span>In by {t12(rules.daily_in_by)} and out at {t12(rules.daily_out_from)} or later: Daily {rupee(rules.daily_amount)}</span>
-            <span className="flex items-center gap-1"><Moon size={13} className="text-indigo-600" /><b>L</b> out after {t12(rules.dinner_after)}: + Dinner {rupee(rules.dinner_amount)}</span>
-            <span>In after {t12(rules.daily_in_by)}: Half {rupee(rules.half_amount)} if out at {t12(rules.daily_out_from)} or later, + {rupee(rules.half_dinner_amount)} after {t12(rules.dinner_after)}</span>
-            {rules.weekoff_amount > 0 && <span>Worked on the weekly off: + {rupee(rules.weekoff_amount)}</span>}
-          </> : <span>Welfare amounts are switched off.</span>}
-          <span className="flex items-center gap-1"><AlarmClock size={13} className="text-red-600" />⏰ came late</span>
-          <span><b className="text-red-600">A</b> absent · CL / SL / EL leave</span>
+            <span className="w-full text-slate-600">{t(rules.field_only ? 'Welfare (field staff):' : 'Welfare (everyone):')}</span>
+            <span className="flex items-center gap-1"><Sunrise size={13} className="text-amber-600" /><b>E</b> {t('in before {a}: Breakfast {b}, + Lunch {c} if out at {d} or later', { a: t12(rules.breakfast_before), b: rupee(rules.breakfast_amount), c: rupee(rules.lunch_amount), d: t12(rules.daily_out_from) })}</span>
+            <span>{t('In by {a} and out at {b} or later: Daily {c}', { a: t12(rules.daily_in_by), b: t12(rules.daily_out_from), c: rupee(rules.daily_amount) })}</span>
+            <span className="flex items-center gap-1"><Moon size={13} className="text-indigo-600" /><b>L</b> {t('out after {a}: + Dinner {b}', { a: t12(rules.dinner_after), b: rupee(rules.dinner_amount) })}</span>
+            <span>{t('In after {a}: Half {b} if out at {c} or later, + {d} after {e}', { a: t12(rules.daily_in_by), b: rupee(rules.half_amount), c: t12(rules.daily_out_from), d: rupee(rules.half_dinner_amount), e: t12(rules.dinner_after) })}</span>
+            {rules.weekoff_amount > 0 && <span>{t('Worked on the weekly off:')} + {rupee(rules.weekoff_amount)}</span>}
+          </> : <span>{t('Welfare amounts are switched off.')}</span>}
+          <span className="flex items-center gap-1"><AlarmClock size={13} className="text-red-600" />⏰ {t('came late')}</span>
+          <span><b className="text-red-600">A</b> {t('absent · CL / SL / EL leave')}</span>
         </p>
         {seesTeam && chosen.size > 0 && (
           <p className="text-xs text-slate-600 flex flex-wrap items-center gap-2">
-            {showAll ? <>Showing all staff.</> : <>Showing the <b>{chosen.size}</b> staff {isCeo ? 'you chose' : 'the CEO chose'}{allPeople.length > people.length ? ` (of ${allPeople.length})` : ''}. Totals, download and sanctioning cover only them.</>}
-            <button onClick={() => setShowAll(v => !v)} className="text-green-700 hover:underline">{showAll ? 'Show only the chosen staff' : 'Show all staff'}</button>
+            {showAll ? <>{t('Showing all staff.')}</> : <>{t(isCeo ? 'Showing the {n} staff you chose' : 'Showing the {n} staff the CEO chose', { n: chosen.size })}{allPeople.length > people.length ? ` (${t('of {n}', { n: allPeople.length })})` : ''}. {t('Totals, download and sanctioning cover only them.')}</>}
+            <button onClick={() => setShowAll(v => !v)} className="text-green-700 hover:underline">{t(showAll ? 'Show only the chosen staff' : 'Show all staff')}</button>
           </p>)}
         {isCeo && showPick && (
           <div className="bg-slate-50 rounded-lg p-3 space-y-2 text-sm">
@@ -304,18 +307,18 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
           </div>)}
       </div>
 
-      {err && <p className="px-5 py-3 text-sm text-red-600">{err}</p>}
+      {err && <p className="px-5 py-3 text-sm text-red-600">{t(err)}</p>}
 
       {!err && (
         <div className="overflow-x-auto">
           {view === 'week' ? (
             <table className="w-full text-sm">
               <thead><tr className="text-[11px] text-slate-500 border-b border-slate-100">
-                <th className="text-left font-medium px-4 py-2 sticky left-0 bg-white">Staff</th>
+                <th className="text-left font-medium px-4 py-2 sticky left-0 bg-white">{t('Staff')}</th>
                 {dates.map(d => <th key={d} className={`font-medium px-1.5 py-2 text-center ${d === today ? 'text-green-700' : ''}`}>{dLabel(d, { weekday: 'short' })}<span className="block font-normal">{dLabel(d, { day: '2-digit' })}</span></th>)}
-                <th className="font-medium px-2 py-2 text-right">Days</th><th className="font-medium px-2 py-2 text-right">Hours</th>
-                <th className="font-medium px-2 py-2 text-right" title="Early in / late out / came late">E / L / ⏰</th>
-                <th className="font-medium px-3 py-2 text-right">Welfare</th>
+                <th className="font-medium px-2 py-2 text-right">{t('Days')}</th><th className="font-medium px-2 py-2 text-right">{t('Hours')}</th>
+                <th className="font-medium px-2 py-2 text-right" title={t('Early in / late out / came late')}>E / L / ⏰</th>
+                <th className="font-medium px-3 py-2 text-right">{t('Welfare')}</th>
               </tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {people.map(p => {
@@ -328,7 +331,7 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
                       <td className="px-2 py-2 text-right tabular-nums">{s.present}</td>
                       <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap">{hrs(s.minutes)}</td>
                       <td className="px-2 py-2 text-right tabular-nums">{s.early} / {s.lateOut} / {s.lateIn}</td>
-                      <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{rupee(s.sanctioned)}{s.pending > 0 && <span className="block text-[10px] text-amber-700">+{rupee(s.pending)} pending</span>}</td>
+                      <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{rupee(s.sanctioned)}{s.pending > 0 && <span className="block text-[10px] text-amber-700">+{rupee(s.pending)} {t('pending')}</span>}</td>
                     </tr>)
                 })}
               </tbody>
@@ -336,12 +339,9 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
           ) : (
             <table className="w-full text-sm">
               <thead><tr className="text-[11px] text-slate-500 border-b border-slate-100">
-                <th className="text-left font-medium px-4 py-2">Staff</th>
-                <th className="font-medium px-2 py-2 text-right">Present</th><th className="font-medium px-2 py-2 text-right">Absent</th>
-                <th className="font-medium px-2 py-2 text-right">Leave</th><th className="font-medium px-2 py-2 text-right">Off</th>
-                <th className="font-medium px-2 py-2 text-right">Hours</th><th className="font-medium px-2 py-2 text-right">Avg / day</th>
-                <th className="font-medium px-2 py-2 text-right">Came late</th><th className="font-medium px-2 py-2 text-right">Early in</th><th className="font-medium px-2 py-2 text-right">Late out</th>
-                <th className="font-medium px-2 py-2 text-right">Eligible</th><th className="font-medium px-2 py-2 text-right">Sanctioned</th><th className="font-medium px-4 py-2 text-right">Pending</th>
+                <th className="text-left font-medium px-4 py-2">{t('Staff')}</th>
+                {['Present', 'Absent', 'Leave', 'Off', 'Hours', 'Avg / day', 'Came late', 'Early in', 'Late out', 'Eligible', 'Sanctioned', 'Pending'].map(h => (
+                  <th key={h} className={`font-medium py-2 text-right ${h === 'Pending' ? 'px-4' : 'px-2'}`}>{t(h)}</th>))}
               </tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {people.map(p => {
@@ -369,38 +369,38 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
           )}
           {people.length > 1 && (
             <p className="px-5 py-2 border-t border-slate-100 text-xs text-slate-600 flex flex-wrap gap-x-4">
-              <span>Total: <b>{hrs(total.minutes)}</b></span><span>Early in {total.early}</span><span>Late out {total.lateOut}</span><span>Came late {total.lateIn}</span>
-              <span>Welfare sanctioned <b className="text-green-700">{rupee(total.sanctioned)}</b></span>{total.pending > 0 && <span>Pending <b className="text-amber-700">{rupee(total.pending)}</b></span>}
+              <span>{t('Total:')} <b>{hrs(total.minutes)}</b></span><span>{t('Early in')} {total.early}</span><span>{t('Late out')} {total.lateOut}</span><span>{t('Came late')} {total.lateIn}</span>
+              <span>{t('Welfare sanctioned')} <b className="text-green-700">{rupee(total.sanctioned)}</b></span>{total.pending > 0 && <span>{t('Pending')} <b className="text-amber-700">{rupee(total.pending)}</b></span>}
             </p>)}
-          {people.length === 0 && <p className="px-5 py-4 text-sm text-slate-500">No staff to show.</p>}
+          {people.length === 0 && <p className="px-5 py-4 text-sm text-slate-500">{t('No staff to show.')}</p>}
         </div>
       )}
 
       {sel && (
         <div className="border-t border-slate-100">
-          <h4 className="px-5 py-3 text-sm font-semibold text-slate-900">{sel[0].full_name}: day by day{seesTeam && <button onClick={() => setWho(null)} className="ml-2 text-xs font-normal text-slate-500 hover:underline">close</button>}</h4>
+          <h4 className="px-5 py-3 text-sm font-semibold text-slate-900">{sel[0].full_name}: {t('day by day')}{seesTeam && <button onClick={() => setWho(null)} className="ml-2 text-xs font-normal text-slate-500 hover:underline">{t('close')}</button>}</h4>
           <ul className="divide-y divide-slate-100">
             {sel.filter(d => kind(d, today) !== 'today' || d.first_in).map(d => {
               const k = kind(d, today), key = d.employee_id + d.day
               return (
                 <li key={d.day} className="px-5 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
                   <span className="w-28 text-slate-700">{dLabel(d.day, { weekday: 'short', day: '2-digit', month: 'short' })}</span>
-                  {k === 'present' ? <span className="text-slate-700">{tm(d.first_in)} – {d.open_session && !d.last_out ? <span className="text-amber-600">not clocked out</span> : tm(d.last_out)} · {hrs(d.worked_minutes)}{d.sessions > 1 ? ` · ${d.sessions} sessions` : ''}</span>
-                    : <span className={k === 'absent' ? 'text-red-600 font-medium' : 'text-slate-500'}>{k === 'absent' ? 'Absent' : k === 'off' ? 'Weekly off' : k === 'leave' ? `${d.leave_half ? 'Half day ' : ''}${LEAVE[d.leave_type!] ?? 'Leave'}` : ''}</span>}
+                  {k === 'present' ? <span className="text-slate-700">{tm(d.first_in)} – {d.open_session && !d.last_out ? <span className="text-amber-600">{t('not clocked out')}</span> : tm(d.last_out)} · {hrs(d.worked_minutes)}{d.sessions > 1 ? ` · ${t('{n} sessions', { n: d.sessions })}` : ''}</span>
+                    : <span className={k === 'absent' ? 'text-red-600 font-medium' : 'text-slate-500'}>{k === 'absent' ? t('Absent') : k === 'off' ? t('Weekly off') : k === 'leave' ? `${d.leave_half ? t('Half day') + ' ' : ''}${t(LEAVE[d.leave_type!] ?? 'Leave')}` : ''}</span>}
                   {isCeo && (k === 'absent' || k === 'off' || (k === 'leave' && d.leave_type === 'absence')) && (
                     <button onClick={() => setAddFor(d)} className="text-xs text-green-700 underline">Add attendance (couldn&apos;t clock in)</button>)}
-                  {d.half_day && <span className="text-[11px] px-1.5 rounded bg-slate-100 text-slate-600">Half day</span>}
-                  {d.manual && <span className="text-[11px] px-1.5 rounded bg-blue-50 text-blue-700" title="Added by the CEO">Added by CEO</span>}
+                  {d.half_day && <span className="text-[11px] px-1.5 rounded bg-slate-100 text-slate-600">{t('Half day')}</span>}
+                  {d.manual && <span className="text-[11px] px-1.5 rounded bg-blue-50 text-blue-700" title={t('Added by the CEO')}>{t('Added by CEO')}</span>}
                   <span className="flex gap-1">
-                    {d.early_in && <span className="text-[11px] px-1.5 rounded bg-amber-100 text-amber-800">Early in</span>}
-                    {d.late_out && <span className="text-[11px] px-1.5 rounded bg-indigo-100 text-indigo-800">Late out</span>}
-                    {d.late_minutes > 0 && <span className={`text-[11px] px-1.5 rounded ${d.late_excused ? 'bg-slate-100 text-slate-500' : 'bg-red-100 text-red-700'}`}>Came late {d.late_minutes} min{d.late_excused ? ' (excused)' : ''}</span>}
+                    {d.early_in && <span className="text-[11px] px-1.5 rounded bg-amber-100 text-amber-800">{t('Early in')}</span>}
+                    {d.late_out && <span className="text-[11px] px-1.5 rounded bg-indigo-100 text-indigo-800">{t('Late out')}</span>}
+                    {d.late_minutes > 0 && <span className={`text-[11px] px-1.5 rounded ${d.late_excused ? 'bg-slate-100 text-slate-500' : 'bg-red-100 text-red-700'}`}>{t('Came late {n} min', { n: d.late_minutes })}{d.late_excused ? ` (${t('excused')})` : ''}</span>}
                   </span>
                   {(d.eligible > 0 || d.sanction_status) && (
                     <span className="ml-auto flex flex-wrap items-center gap-2">
                       {d.sanction_status ? <>
                         <span className={`text-xs px-2 py-0.5 rounded-full ${d.sanction_status === 'sanctioned' ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'}`}>
-                          {d.sanction_status === 'sanctioned' ? `${rupee(Number(d.sanction_amount))} sanctioned` : 'Rejected'}{d.sanction_note ? ` · ${d.sanction_note}` : ''}</span>
+                          {d.sanction_status === 'sanctioned' ? `${rupee(Number(d.sanction_amount))} ${t('sanctioned')}` : t('Rejected')}{d.sanction_note ? ` · ${d.sanction_note}` : ''}</span>
                         {isCeo && <button onClick={() => undo(d)} disabled={busy} className="text-xs text-green-700 hover:underline">Undo</button>}
                       </> : isCeo ? <>
                         <span className="text-xs text-amber-700">Eligible {rupee(d.eligible)}{d.welfare_parts ? ` (${d.welfare_parts})` : ''}</span>
@@ -410,7 +410,7 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
                           className="w-40 border border-slate-200 rounded px-2 py-0.5 text-xs" />
                         <button onClick={() => decide(d, false)} disabled={busy} className="text-xs bg-green-600 hover:bg-green-700 text-white px-2.5 py-1 rounded disabled:opacity-50">Sanction</button>
                         <button onClick={() => decide(d, true)} disabled={busy} className="text-xs border border-red-200 text-red-700 px-2.5 py-1 rounded hover:bg-red-50 disabled:opacity-50">Reject</button>
-                      </> : <span className="text-xs text-amber-700">Eligible {rupee(d.eligible)}{d.welfare_parts ? ` (${d.welfare_parts})` : ''} · waiting for the CEO</span>}
+                      </> : <span className="text-xs text-amber-700">{t('Eligible')} {rupee(d.eligible)}{d.welfare_parts ? ` (${d.welfare_parts})` : ''} · {t('waiting for the CEO')}</span>}
                     </span>)}
                 </li>)
             })}
@@ -419,7 +419,7 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
       {isCeo && addFor && (
         <AddAttendance person={{ id: addFor.employee_id, full_name: addFor.full_name }} day={addFor.day} hasAbsence={addFor.leave_type === 'absence'}
           onClose={() => setAddFor(null)} onSaved={m => { setAddFor(null); flash(m); load() }} />)}
-      {msg && <div className="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-sm px-4 py-2.5 rounded-lg shadow-lg z-50">{msg}</div>}
+      {msg && <div className="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-sm px-4 py-2.5 rounded-lg shadow-lg z-50">{t(msg)}</div>}
     </div>
   )
 }

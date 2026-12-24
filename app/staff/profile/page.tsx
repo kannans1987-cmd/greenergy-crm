@@ -7,6 +7,9 @@ import { format } from 'date-fns'
 import { User, Phone, Briefcase, Calendar, Shield, CheckCircle, AlertTriangle, Camera, Cake } from 'lucide-react'
 import Avatar from '@/components/staff/Avatar'
 import { setStaffPhoto, removeStaffPhoto, announceMyPhoto } from '@/lib/staff-photo'
+import LanguageSwitch from '@/components/staff/LanguageSwitch'
+import { useI18n } from '@/lib/i18n'
+import { Languages } from 'lucide-react'
 
 interface Profile {
   id: string
@@ -26,6 +29,7 @@ interface Profile {
 
 export default function ProfilePage() {
   const supabase  = createClient()
+  const { t, dfLocale } = useI18n()
   const [profile, setProfile] = useState<Profile | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -78,15 +82,15 @@ export default function ProfilePage() {
     try {
       const url = await setStaffPhoto(supabase, profile.id, file)
       setProfile(p => p ? { ...p, avatar_url: url } : p); announceMyPhoto(url)
-      setPhotoMsg('✅ Photo saved')
-    } catch (e: unknown) { setPhotoMsg('❌ ' + (e instanceof Error ? e.message : 'Could not save the photo')) }
+      setPhotoMsg(`✅ ${t('Photo saved')}`)
+    } catch (e: unknown) { setPhotoMsg('❌ ' + t(e instanceof Error ? e.message : 'Could not save the photo')) }
     finally { setPhotoBusy(false) }
   }
   const onRemovePhoto = async () => {
-    if (!profile || !window.confirm('Remove your photo?')) return
+    if (!profile || !window.confirm(t('Remove your photo?'))) return
     setPhotoBusy(true); setPhotoMsg('')
-    try { await removeStaffPhoto(supabase, profile.id); setProfile(p => p ? { ...p, avatar_url: null } : p); announceMyPhoto(null); setPhotoMsg('Photo removed') }
-    catch (e: unknown) { setPhotoMsg('❌ ' + (e instanceof Error ? e.message : 'Failed')) }
+    try { await removeStaffPhoto(supabase, profile.id); setProfile(p => p ? { ...p, avatar_url: null } : p); announceMyPhoto(null); setPhotoMsg(t('Photo removed')) }
+    catch (e: unknown) { setPhotoMsg('❌ ' + t(e instanceof Error ? e.message : 'Failed')) }
     finally { setPhotoBusy(false) }
   }
 
@@ -96,10 +100,10 @@ export default function ProfilePage() {
     setSaveMsg('')
     const { error } = await supabase.from('profiles').update({ phone: editPhone || null }).eq('id', profile.id)
     if (error) {
-      setSaveMsg('Failed to save: ' + error.message)
+      setSaveMsg(t('Failed to save:') + ' ' + t(error.message))
     } else {
       setProfile(prev => prev ? { ...prev, phone: editPhone || null } : prev)
-      setSaveMsg('Profile updated successfully!')
+      setSaveMsg(t('Profile updated successfully!'))
       setEditing(false)
     }
     setSaveLoading(false)
@@ -109,20 +113,20 @@ export default function ProfilePage() {
     if (!profile) return
     setDobBusy(true); setDobMsg('')
     const { error } = await supabase.rpc('set_birthday', { p_employee: profile.id, p_dob: dobEdit || null })
-    if (error) setDobMsg('❌ ' + (error.message.includes('set_birthday') ? 'Birthdays are not switched on yet. Please ask the CEO.' : error.message))
-    else { setDob(dobEdit || null); setDobOpen(false); setDobMsg(dobEdit ? '✅ Saved. Your team will be reminded on your birthday.' : 'Removed') }
+    if (error) setDobMsg('❌ ' + t(error.message.includes('set_birthday') ? 'Birthdays are not switched on yet. Please ask the CEO.' : error.message))
+    else { setDob(dobEdit || null); setDobOpen(false); setDobMsg(dobEdit ? `✅ ${t('Saved. Your team will be reminded on your birthday.')}` : t('Removed')) }
     setDobBusy(false)
   }
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault()
     if (pwForm.new !== pwForm.confirm) {
-      setPwMsg('New passwords do not match.')
+      setPwMsg(t('New passwords do not match.'))
       setPwMsgType('error')
       return
     }
     if (pwForm.new.length < 8) {
-      setPwMsg('New password must be at least 8 characters.')
+      setPwMsg(t('New password must be at least 8 characters.'))
       setPwMsgType('error')
       return
     }
@@ -130,10 +134,10 @@ export default function ProfilePage() {
     setPwMsg('')
     const { error } = await supabase.auth.updateUser({ password: pwForm.new })
     if (error) {
-      setPwMsg(error.message)
+      setPwMsg(t(error.message))
       setPwMsgType('error')
     } else {
-      setPwMsg('Password changed successfully!')
+      setPwMsg(t('Password changed successfully!'))
       setPwMsgType('success')
       setPwForm({ current: '', new: '', confirm: '' })
     }
@@ -166,69 +170,78 @@ export default function ProfilePage() {
           <div className="h-20 bg-gradient-to-r from-green-700 to-green-500" />
           <div className="px-5 pb-5">
             <div className="flex items-end gap-4 -mt-8 mb-4">
-              <label className="relative cursor-pointer group shrink-0" title={profile.avatar_url ? 'Change photo' : 'Add your photo'}>
+              <label className="relative cursor-pointer group shrink-0" title={t(profile.avatar_url ? 'Change photo' : 'Add your photo')}>
                 <Avatar name={profile.full_name} url={profile.avatar_url} size={80} square className="border-4 border-white shadow-md" />
                 <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-green-600 text-white flex items-center justify-center shadow group-hover:bg-green-700">
                   {photoBusy ? <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" /> : <Camera size={14} />}
                 </span>
                 <input type="file" accept="image/*" className="sr-only" disabled={photoBusy}
-                  onChange={e => { onPhoto(e.target.files?.[0]); e.target.value = '' }} aria-label="Choose your photo" />
+                  onChange={e => { onPhoto(e.target.files?.[0]); e.target.value = '' }} aria-label={t('Choose your photo')} />
               </label>
               <div className="pb-1">
                 <h2 className="text-lg font-bold text-slate-900">{profile.full_name}</h2>
-                <p className="text-sm text-slate-500">{profile.designation ?? 'Staff Member'}</p>
+                <p className="text-sm text-slate-500">{profile.designation ?? t('Staff Member')}</p>
               </div>
               <div className="ml-auto pb-1">
                 <span className={`px-3 py-1 rounded-full text-xs font-semibold ${
                   profile.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-600'
                 }`}>
-                  {profile.status}
+                  {t(profile.status)}
                 </span>
               </div>
             </div>
 
             <div className="-mt-2 mb-4 text-xs text-slate-500 flex flex-wrap items-center gap-3">
-              <span>{profile.avatar_url ? 'Tap the photo to change it.' : 'Tap the camera to add your photo (a clear face photo, like an ID card).'}</span>
-              {profile.avatar_url && !photoBusy && <button onClick={onRemovePhoto} className="text-red-600 hover:underline">Remove photo</button>}
+              <span>{t(profile.avatar_url ? 'Tap the photo to change it.' : 'Tap the camera to add your photo (a clear face photo, like an ID card).')}</span>
+              {profile.avatar_url && !photoBusy && <button onClick={onRemovePhoto} className="text-red-600 hover:underline">{t('Remove photo')}</button>}
               {photoMsg && <span className="text-slate-700">{photoMsg}</span>}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <InfoRow icon={User}     label="Full Name"   value={profile.full_name} />
-              <InfoRow icon={Shield}   label="Role"        value={profile.role === 'admin' && profile.super_admin ? 'Super Admin' : profile.role === 'admin' ? 'CEO' : profile.intern ? 'Intern' : roleLabel[profile.role] ?? profile.role} />
-              <InfoRow icon={Briefcase}label="Department"  value={profile.department ?? '—'} />
-              <InfoRow icon={Briefcase}label="Designation" value={profile.designation ?? '—'} />
+              <InfoRow icon={User}     label={t('Full Name')}   value={profile.full_name} />
+              <InfoRow icon={Shield}   label={t('Role')}        value={profile.role === 'admin' && profile.super_admin ? 'Super Admin' : profile.role === 'admin' ? 'CEO' : t(profile.intern ? 'Intern' : roleLabel[profile.role] ?? profile.role)} />
+              <InfoRow icon={Briefcase}label={t('Department')}  value={profile.department ?? '—'} />
+              <InfoRow icon={Briefcase}label={t('Designation')} value={profile.designation ?? '—'} />
               {profile.date_of_joining && (
-                <InfoRow icon={Calendar} label="Date of Joining"
-                  value={format(new Date(profile.date_of_joining), 'dd MMMM yyyy')} />
+                <InfoRow icon={Calendar} label={t('Date of Joining')}
+                  value={format(new Date(profile.date_of_joining), 'dd MMMM yyyy', { locale: dfLocale })} />
               )}
-              <InfoRow icon={Calendar} label="Member Since"
-                value={format(new Date(profile.created_at), 'MMM yyyy')} />
+              <InfoRow icon={Calendar} label={t('Member Since')}
+                value={format(new Date(profile.created_at), 'MMM yyyy', { locale: dfLocale })} />
             </div>
           </div>
+        </div>
+
+        {/* Language (lib/i18n.tsx): saved on the account, so it follows you to every phone and computer */}
+        <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2"><Languages size={16} className="text-green-600" /> {t('Language')}</h3>
+            <p className="text-xs text-slate-500 mt-0.5">{t('The CRM’s menus and buttons in English or Tamil. What people type stays as it is.')}</p>
+          </div>
+          <LanguageSwitch />
         </div>
 
         {/* Contact info */}
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-5">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2">
-              <Phone size={16} className="text-green-600" /> Contact Information
+              <Phone size={16} className="text-green-600" /> {t('Contact Information')}
             </h3>
             {!editing && (
               <button onClick={() => setEditing(true)}
                 className="text-xs text-green-600 hover:text-green-700 font-semibold">
-                Edit
+                {t('Edit')}
               </button>
             )}
           </div>
 
           <div className="space-y-3">
             <div>
-              <label className="text-xs text-slate-500">Email Address</label>
+              <label className="text-xs text-slate-500">{t('Email Address')}</label>
               <p className="text-sm text-slate-800 mt-0.5">{profile.email}</p>
-              <p className="text-xs text-slate-400">Email cannot be changed</p>
+              <p className="text-xs text-slate-400">{t('Email cannot be changed')}</p>
             </div>
             <div>
-              <label className="text-xs text-slate-500">Phone Number</label>
+              <label className="text-xs text-slate-500">{t('Phone Number')}</label>
               {editing ? (
                 <div className="mt-1 flex gap-2">
                   <input
@@ -239,11 +252,11 @@ export default function ProfilePage() {
                   />
                   <button onClick={handleSavePhone} disabled={saveLoading}
                     className="px-4 py-2 bg-green-600 text-white text-xs rounded-lg hover:bg-green-700 transition disabled:opacity-50">
-                    {saveLoading ? 'Saving…' : 'Save'}
+                    {t(saveLoading ? 'Saving…' : 'Save')}
                   </button>
                   <button onClick={() => { setEditing(false); setEditPhone(profile.phone ?? '') }}
                     className="px-3 py-2 text-xs text-slate-500 hover:bg-slate-100 rounded-lg transition">
-                    Cancel
+                    {t('Cancel')}
                   </button>
                 </div>
               ) : (
@@ -257,27 +270,27 @@ export default function ProfilePage() {
             </div>
             <div>
               <div className="flex items-center justify-between">
-                <label className="text-xs text-slate-500 flex items-center gap-1"><Cake size={12} /> Date of Birth</label>
+                <label className="text-xs text-slate-500 flex items-center gap-1"><Cake size={12} /> {t('Date of Birth')}</label>
                 {!dobOpen && (
                   <button onClick={() => { setDobOpen(true); setDobEdit(dob ?? '') }} className="text-xs text-green-600 hover:text-green-700 font-semibold">
-                    {dob ? 'Change' : 'Add'}
+                    {t(dob ? 'Change' : 'Add')}
                   </button>)}
               </div>
               {dobOpen ? (
                 <div className="mt-1 flex flex-wrap gap-2">
                   <input type="date" value={dobEdit} onChange={e => setDobEdit(e.target.value)} max={format(new Date(), 'yyyy-MM-dd')}
-                    aria-label="Date of birth"
+                    aria-label={t('Date of Birth')}
                     className="flex-1 min-w-[10rem] px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
                   <button onClick={handleSaveDob} disabled={dobBusy}
                     className="px-4 py-2 bg-green-600 text-white text-xs rounded-lg hover:bg-green-700 transition disabled:opacity-50">
-                    {dobBusy ? 'Saving…' : 'Save'}
+                    {t(dobBusy ? 'Saving…' : 'Save')}
                   </button>
-                  <button onClick={() => setDobOpen(false)} className="px-3 py-2 text-xs text-slate-500 hover:bg-slate-100 rounded-lg transition">Cancel</button>
+                  <button onClick={() => setDobOpen(false)} className="px-3 py-2 text-xs text-slate-500 hover:bg-slate-100 rounded-lg transition">{t('Cancel')}</button>
                 </div>
               ) : (
-                <p className="text-sm text-slate-800 mt-0.5">{dob ? format(new Date(dob + 'T00:00:00'), 'dd MMMM yyyy') : '—'}</p>
+                <p className="text-sm text-slate-800 mt-0.5">{dob ? format(new Date(dob + 'T00:00:00'), 'dd MMMM yyyy', { locale: dfLocale }) : '—'}</p>
               )}
-              <p className="text-xs text-slate-400">Your co-workers see only the day and month, never the year.</p>
+              <p className="text-xs text-slate-400">{t('Your co-workers see only the day and month, never the year.')}</p>
               {dobMsg && <p className="text-xs text-slate-700 mt-1">{dobMsg}</p>}
             </div>
           </div>
@@ -287,31 +300,31 @@ export default function ProfilePage() {
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-5">
           <div className="flex items-center justify-between mb-4">
             <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2">
-              <Shield size={16} className="text-green-600" /> Change Password
+              <Shield size={16} className="text-green-600" /> {t('Change Password')}
             </h3>
             <button onClick={() => setShowPw(!showPw)}
               className="text-xs text-slate-500 hover:text-slate-700">
-              {showPw ? 'Hide' : 'Show'}
+              {t(showPw ? 'Hide' : 'Show')}
             </button>
           </div>
 
           {showPw && (
             <form onSubmit={handleChangePassword} className="space-y-3">
               <div>
-                <label className="text-xs text-slate-500 block mb-1">New Password</label>
+                <label className="text-xs text-slate-500 block mb-1">{t('New Password')}</label>
                 <input
                   type="password" required value={pwForm.new} minLength={8}
                   onChange={e => setPwForm(p => ({ ...p, new: e.target.value }))}
-                  placeholder="At least 8 characters"
+                  placeholder={t('At least 8 characters')}
                   className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
                 />
               </div>
               <div>
-                <label className="text-xs text-slate-500 block mb-1">Confirm New Password</label>
+                <label className="text-xs text-slate-500 block mb-1">{t('Confirm New Password')}</label>
                 <input
                   type="password" required value={pwForm.confirm}
                   onChange={e => setPwForm(p => ({ ...p, confirm: e.target.value }))}
-                  placeholder="Repeat new password"
+                  placeholder={t('Repeat new password')}
                   className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
                 />
               </div>
@@ -327,7 +340,7 @@ export default function ProfilePage() {
 
               <button type="submit" disabled={pwLoading}
                 className="w-full py-2.5 bg-slate-800 text-white text-sm font-semibold rounded-lg hover:bg-slate-700 transition disabled:opacity-50">
-                {pwLoading ? 'Updating…' : 'Update Password'}
+                {t(pwLoading ? 'Updating…' : 'Update Password')}
               </button>
             </form>
           )}

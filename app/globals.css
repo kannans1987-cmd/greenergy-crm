@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&family=Noto+Sans+Tamil:wght@400;500;600;700;800&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -9,7 +9,7 @@
 }
 
 body {
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: 'Inter', 'Noto Sans Tamil', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -70,7 +70,12 @@ body {
 .staff-shell > main > * { animation: fadeIn 0.35s ease both; }
 
 /* Headings in a friendlier display face */
-:where(.staff-shell) :where(h1, h2, .staff-title) { font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif; letter-spacing: -0.01em; }
+:where(.staff-shell) :where(h1, h2, .staff-title) { font-family: 'Plus Jakarta Sans', 'Inter', 'Noto Sans Tamil', system-ui, sans-serif; letter-spacing: -0.01em; }
+
+/* Tamil (lib/i18n.tsx): Inter has no Tamil letters, so they come from Noto Sans Tamil. Tamil reads better
+   without the tightened or widened letter spacing used for English, and with a little more line height. */
+html:lang(ta) body { line-height: 1.6; }
+html:lang(ta) :where(.staff-shell) :where(h1, h2, .staff-title, [class*="tracking-"]) { letter-spacing: 0; }
 
 /* Cards: rounder light border, a soft lift on clickable ones */
 :where(.staff-shell) :where(.bg-white.rounded-xl, .bg-white.rounded-2xl) { border-color: rgb(226 232 240 / 0.75); }

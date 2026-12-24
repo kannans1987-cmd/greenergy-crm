@@ -8,6 +8,7 @@
 // and &weather=clear|partly|cloudy|fog|drizzle|rain|storm
 
 import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useT } from '@/lib/i18n'
 import {
   Sunrise, Sun, Sunset, Moon, MoonStar, CloudSun, CloudMoon, Cloud, Cloudy,
   CloudFog, CloudDrizzle, CloudRain, CloudLightning, Leaf, type LucideIcon,
@@ -112,6 +113,7 @@ function SolarFarm({ night }: { night: boolean }) {
 export type SkyInfo = { GreetIcon: LucideIcon; chips: ReactNode; sky: Sky; weather: Weather | null }
 
 export default function SkyHero({ children, className = '' }: { children: (info: SkyInfo) => ReactNode; className?: string }) {
+  const t = useT()
   const [override, setOverride] = useState<{ sky: SkyPhase | null; weather: WeatherKind | null }>({ sky: null, weather: null })
   const [now, setNow] = useState(() => new Date())
   const [weather, setWeather] = useState<Weather | null>(null)
@@ -162,30 +164,30 @@ export default function SkyHero({ children, className = '' }: { children: (info:
   const chipCls = 'inline-flex items-center gap-1.5 text-[11px] font-semibold rounded-full px-2.5 py-1 bg-white/15 backdrop-blur-sm'
   const moonNote = sky.moon
     ? !sky.moon.up
-      ? `Moon rises ${fmtClock(sky.moon.rises)}`
+      ? t('Moon rises {time}', { time: fmtClock(sky.moon.rises) })
       : sky.moon.name.includes('(')
-        ? sky.moon.name
-        : `${sky.moon.name} · ${Math.round(sky.moon.lit * 100)}%`
+        ? t(sky.moon.name)
+        : `${t(sky.moon.name)} · ${Math.round(sky.moon.lit * 100)}%`
     : null
   const lunarDay =
-    sky.fullMoonIn < 0.6 || sky.fullMoonIn > 28.9 ? 'Pournami today'
-    : sky.newMoonIn < 0.6 || sky.newMoonIn > 28.9 ? 'Amavasai today'
-    : sky.fullMoonIn <= 5 ? `Pournami in ${Math.ceil(sky.fullMoonIn)} day${Math.ceil(sky.fullMoonIn) > 1 ? 's' : ''}`
-    : sky.newMoonIn <= 5 ? `Amavasai in ${Math.ceil(sky.newMoonIn)} day${Math.ceil(sky.newMoonIn) > 1 ? 's' : ''}`
+    sky.fullMoonIn < 0.6 || sky.fullMoonIn > 28.9 ? t('Pournami today')
+    : sky.newMoonIn < 0.6 || sky.newMoonIn > 28.9 ? t('Amavasai today')
+    : sky.fullMoonIn <= 5 ? t('Pournami in {n} day(s)', { n: Math.ceil(sky.fullMoonIn) })
+    : sky.newMoonIn <= 5 ? t('Amavasai in {n} day(s)', { n: Math.ceil(sky.newMoonIn) })
     : null
 
   const chips = (
     <>
-      <span className={chipCls} title={w ? `Weather now${w.cloud != null ? ` · ${w.cloud}% cloud` : ''}` : 'Weather not available right now'}>
-        <WIcon size={12} /> {w?.temp != null ? `${w.temp}°C · ` : ''}{w?.label ?? (night ? 'Night sky' : 'Sky')}
+      <span className={chipCls} title={w ? `${t('Weather now')}${w.cloud != null ? ` · ${t('{n}% cloud', { n: w.cloud })}` : ''}` : t('Weather not available right now')}>
+        <WIcon size={12} /> {w?.temp != null ? `${w.temp}°C · ` : ''}{t(w?.label ?? (night ? 'Night sky' : 'Sky'))}
       </span>
       {day && (
-        <span className={chipCls} title={`Sunrise ${fmtClock(sky.sunrise)} · Sunset ${fmtClock(sky.sunset)}`}>
-          {sky.phase === 'dawn' ? <><Sunrise size={12} /> Sunrise {fmtClock(sky.sunrise)}</> : <><Sunset size={12} /> Sunset {fmtClock(sky.sunset)}</>}
+        <span className={chipCls} title={`${t('Sunrise')} ${fmtClock(sky.sunrise)} · ${t('Sunset')} ${fmtClock(sky.sunset)}`}>
+          {sky.phase === 'dawn' ? <><Sunrise size={12} /> {t('Sunrise')} {fmtClock(sky.sunrise)}</> : <><Sunset size={12} /> {t('Sunset')} {fmtClock(sky.sunset)}</>}
         </span>)}
       {moonNote && <span className={chipCls}><MoonStar size={12} /> {moonNote}</span>}
       {night && lunarDay && !moonNote?.includes('(') && <span className={chipCls}>{lunarDay}</span>}
-      <span className={`${chipCls} hidden sm:inline-flex`} title="Season"><Leaf size={12} /> {sky.season.label}</span>
+      <span className={`${chipCls} hidden sm:inline-flex`} title={t('Season')}><Leaf size={12} /> {t(sky.season.label)}</span>
     </>
   )
 

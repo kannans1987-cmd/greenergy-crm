@@ -11,6 +11,8 @@ import { PHOTO_EVENT } from '@/lib/staff-photo'
 import { dprNeeded, dprReviewer } from '@/lib/dpr'
 import { roleWorkVisible } from '@/lib/role-work'
 import { NAV_ITEMS, GROUP_LABEL, type NavGroup, type NavItem } from '@/components/staff/nav'
+import LanguageSwitch from '@/components/staff/LanguageSwitch'
+import { useT } from '@/lib/i18n'
 
 type Role = 'admin' | 'task_manager' | 'employee'
 type Profile = { id?: string; full_name: string; role: Role; designation?: string; price_access?: string | null; avatar_url?: string | null; super_admin?: boolean; allocation_level?: string | null; invoice_access?: boolean; dpr_required?: boolean | null; dpr_reviews?: boolean | null }
@@ -23,6 +25,7 @@ export default function Sidebar() {
   const pathname = usePathname()
   const router   = useRouter()
   const supabase = createClient()
+  const t = useT()
 
   const [collapsed,  setCollapsed]  = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -73,7 +76,7 @@ export default function Sidebar() {
   }
 
   const role: Role = profile?.role ?? 'employee'
-  const roleLabel = !profile ? '' : profile.role === 'admin' ? (profile.super_admin ? 'Super Admin' : 'CEO') : profile.role === 'task_manager' ? 'Admin manager' : (profile.designation || 'Staff')
+  const roleLabel = !profile ? '' : profile.role === 'admin' ? (profile.super_admin ? 'Super Admin' : 'CEO') : profile.role === 'task_manager' ? t('Admin manager') : (profile.designation || t('Staff'))
 
   const visibleItems = NAV_ITEMS.filter(item => {
     if (item.dpr && !dprNeeded(profile) && !dprReviewer(profile)) return false
@@ -93,8 +96,8 @@ export default function Sidebar() {
   const q = query.trim().toLowerCase()
   const grouped = useMemo(() => GROUPS.map(g => ({
     group: g,
-    items: visibleItems.filter(i => i.group === g && (!q || i.label.toLowerCase().includes(q))),
-  })).filter(g => g.items.length > 0), [visibleItems, q])
+    items: visibleItems.filter(i => i.group === g && (!q || i.label.toLowerCase().includes(q) || t(i.label).toLowerCase().includes(q))),
+  })).filter(g => g.items.length > 0), [visibleItems, q, t])
 
   const wide = !collapsed || mobileOpen   // the mobile drawer is always full width
 
@@ -106,7 +109,7 @@ export default function Sidebar() {
         key={item.href}
         href={item.href}
         onClick={() => setMobileOpen(false)}
-        title={!wide ? item.label : undefined}
+        title={!wide ? t(item.label) : undefined}
         aria-current={active ? 'page' : undefined}
         className={`group relative flex items-center gap-3 rounded-xl text-[13px] font-medium transition-all duration-200
           ${wide ? 'px-2 py-1.5' : 'justify-center p-1.5'}
@@ -117,7 +120,7 @@ export default function Sidebar() {
           ${active ? `bg-gradient-to-br ${item.tone.tile} text-white shadow-lg ${item.tone.ring}` : `${item.tone.soft} group-hover:scale-110`}`}>
           <Icon size={16} strokeWidth={2.2} />
         </span>
-        {wide && <span className="truncate">{item.label}</span>}
+        {wide && <span className="truncate">{t(item.label)}</span>}
       </Link>
     )
   }
@@ -137,7 +140,7 @@ export default function Sidebar() {
             : <Image src="/logo-mark.png" alt="Greenergy" width={36} height={36} className="object-contain" />}
         </Link>
         {mobileOpen && (
-          <button onClick={() => setMobileOpen(false)} aria-label="Close menu"
+          <button onClick={() => setMobileOpen(false)} aria-label={t('Close menu')}
             className="lg:hidden absolute top-4 right-3 grid place-items-center w-8 h-8 rounded-lg bg-white/10 text-white">
             <X size={16} />
           </button>)}
@@ -152,12 +155,12 @@ export default function Sidebar() {
               if (e.key === 'Escape') { setQuery(''); (e.target as HTMLInputElement).blur() }
               if (e.key === 'Enter' && grouped[0]?.items[0]) { router.push(grouped[0].items[0].href); setMobileOpen(false) }
             }}
-            placeholder="Find a page…" aria-label="Find a page"
+            placeholder={t('Find a page…')} aria-label={t('Find a page')}
             className="w-full rounded-xl bg-white/[0.06] border border-white/10 pl-8 pr-12 py-2 text-[13px] text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/50 focus:bg-white/[0.09] transition" />
           <kbd className="hidden lg:block absolute right-5 top-1/2 -translate-y-[calc(50%+4px)] text-[10px] text-slate-400 border border-white/15 rounded px-1.5 py-0.5 font-sans">Ctrl K</kbd>
         </div>
       ) : (
-        <button onClick={() => { toggleCollapsed(); setTimeout(() => searchRef.current?.focus(), 80) }} title="Find a page (Ctrl K)"
+        <button onClick={() => { toggleCollapsed(); setTimeout(() => searchRef.current?.focus(), 80) }} title={t('Find a page (Ctrl K)')}
           className="mx-auto mb-2 grid place-items-center w-9 h-9 rounded-xl bg-white/[0.06] text-slate-300 hover:text-white hover:bg-white/10">
           <Search size={15} />
         </button>
@@ -165,11 +168,11 @@ export default function Sidebar() {
 
       {/* Navigation */}
       <nav className="relative flex-1 overflow-y-auto staff-nav-scroll px-3 pb-4 space-y-4">
-        {grouped.length === 0 && <p className="px-2 py-6 text-center text-xs text-slate-400">No page called “{query}”.</p>}
+        {grouped.length === 0 && <p className="px-2 py-6 text-center text-xs text-slate-400">{t('No page called “{q}”.', { q: query })}</p>}
         {grouped.map(({ group, items }) => (
           <div key={group}>
             {wide
-              ? <p className="px-2 pt-2 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-200/40">{GROUP_LABEL[group]}</p>
+              ? <p className="px-2 pt-2 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-200/40">{t(GROUP_LABEL[group])}</p>
               : <div className="mx-auto my-2 h-px w-8 bg-white/10" />}
             <div className="space-y-0.5">
               {items.map(navLink)}
@@ -200,13 +203,14 @@ export default function Sidebar() {
             <Avatar name={profile.full_name} url={profile.avatar_url} size={34} className="ring-2 ring-emerald-400/60" />
           </Link>
         )}
+        <div className={`mb-2 ${wide ? 'px-1' : 'flex justify-center'}`}>{wide ? <LanguageSwitch dark /> : <LanguageSwitch dark compact />}</div>
         <button
           onClick={handleSignOut}
           className={`flex items-center gap-3 w-full px-3 py-2 rounded-xl text-[13px] text-slate-300/80 hover:text-rose-300 hover:bg-rose-500/10 transition ${wide ? '' : 'justify-center'}`}
-          title={!wide ? 'Sign Out' : undefined}
+          title={!wide ? t('Sign Out') : undefined}
         >
           <LogOut size={16} className="shrink-0" />
-          {wide && <span>Sign Out</span>}
+          {wide && <span>{t('Sign Out')}</span>}
         </button>
       </div>
     </div>
@@ -226,7 +230,7 @@ export default function Sidebar() {
         {sidebarContent}
         <button
           onClick={toggleCollapsed}
-          aria-label={collapsed ? 'Expand menu' : 'Collapse menu'}
+          aria-label={collapsed ? t('Expand menu') : t('Collapse menu')}
           className="absolute -right-3 top-20 z-40 grid place-items-center w-6 h-6 rounded-full bg-white text-slate-600 shadow-md ring-1 ring-slate-200 hover:text-emerald-600 hover:scale-110 transition"
         >
           {collapsed ? <ChevronRight size={13} /> : <ChevronLeft size={13} />}
@@ -242,7 +246,7 @@ export default function Sidebar() {
       )}
 
       {/* Mobile tab bar */}
-      <nav aria-label="Quick menu"
+      <nav aria-label={t('Quick menu')}
         className="staff-tabbar lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-slate-200/70 bg-white/85 backdrop-blur-xl shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.18)] pb-[env(safe-area-inset-bottom)]">
         <div className="grid grid-cols-5 max-w-lg mx-auto">
           {tabs.map(item => {
@@ -254,13 +258,13 @@ export default function Sidebar() {
                 <span className={`grid place-items-center w-9 h-7 rounded-full transition-all ${active ? `bg-gradient-to-br ${item.tone.tile} text-white shadow-md ${item.tone.ring}` : 'text-slate-500'}`}>
                   <Icon size={17} strokeWidth={2.2} />
                 </span>
-                <span className={active ? item.tone.text : 'text-slate-500'}>{item.short ?? item.label}</span>
+                <span className={`max-w-full truncate px-0.5 ${active ? item.tone.text : 'text-slate-500'}`}>{t(item.short ?? item.label)}</span>
               </Link>
             )
           })}
           <button onClick={() => setMobileOpen(true)} className="flex flex-col items-center gap-0.5 py-2 text-[10px] font-semibold text-slate-500">
             <span className="grid place-items-center w-9 h-7 rounded-full"><Menu size={18} /></span>
-            Menu
+            {t('Menu')}
           </button>
         </div>
       </nav>

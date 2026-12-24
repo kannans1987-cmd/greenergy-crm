@@ -43,10 +43,10 @@ interface LeaveRow {
   sr_by?: string | null; ceo_note?: string | null; sr_note?: string | null; sr_at?: string | null; approved_at?: string | null
   updated_at?: string | null; created_at: string; employee: { full_name: string } | null
 }
-const t12 = (t?: string | null) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
-const leaveWhat = (l: LeaveRow, t: T, locale: Locale) => {
+type Clock = (at: string | null | undefined) => string
+const leaveWhat = (l: LeaveRow, t: T, locale: Locale, clock: Clock) => {
   const d = format(new Date(l.from_date + 'T00:00:00'), 'dd MMM', { locale }) + (l.to_date !== l.from_date ? ' – ' + format(new Date(l.to_date + 'T00:00:00'), 'dd MMM', { locale }) : '')
-  if (l.type === 'permission') return `${t('Permission')} ${d}, ${t12(l.perm_from)}–${t12(l.perm_to)}`
+  if (l.type === 'permission') return `${t('Permission')} ${d}, ${clock(l.perm_from)}–${clock(l.perm_to)}`
   const kind = t({ casual: 'Casual leave', sick: 'Sick leave', earned: 'Earned leave', absence: 'Absent' }[l.type] ?? 'Leave')
   return `${kind}${l.duration === 'half' ? ` (${t(l.half_session === 'first' ? 'half day, morning' : 'half day, afternoon')})` : ''} ${d}`
 }
@@ -110,7 +110,7 @@ function StatusDot({ status }: { status: string }) {
 
 export default function EmployeeDashboard() {
   const supabase = createClient()
-  const { t, dfLocale } = useI18n()
+  const { t, dfLocale, clock } = useI18n()
   const [userId,      setUserId]      = useState<string | null>(null)
   const [profile,     setProfile]     = useState<{ full_name: string; designation?: string | null; avatar_url?: string | null; intern?: boolean } | null>(null)
   // CEO, admin manager, Sr / Jr Admin Manager: everyone's face with today's status
@@ -381,7 +381,7 @@ export default function EmployeeDashboard() {
             <div>
               <p className={`text-sm font-semibold ${isClockedIn ? 'text-green-800' : 'text-amber-800'}`}>
                 {isClockedIn
-                  ? t('Clocked in at {time}', { time: format(new Date(attendance!.clock_in_time), 'hh:mm a') })
+                  ? t('Clocked in at {time}', { time: clock(attendance!.clock_in_time, { pad: true }) })
                   : attendance?.clock_out_time
                     ? t('Clocked out — {h} hrs worked today', { h: todayHours.toFixed(1) })
                     : t('Not clocked in today')}
@@ -514,7 +514,7 @@ export default function EmployeeDashboard() {
 
 // CEO / Sr Admin Manager: leave and permission requests at a glance, with the CEO's latest decisions
 function LeaveTracker({ role, rows, today }: { role: 'ceo' | 'sr'; rows: LeaveRow[]; today: string }) {
-  const { t, dfLocale } = useI18n()
+  const { t, dfLocale, clock } = useI18n()
   // CEO: forwarded ones first, then those still with the Sr Admin Manager (a permission can be approved straight away)
   const mine = role === 'ceo'
     ? rows.filter(l => l.status === 'sr_approved').concat(rows.filter(l => l.status === 'pending'))
@@ -548,8 +548,8 @@ function LeaveTracker({ role, rows, today }: { role: 'ceo' | 'sr'; rows: LeaveRo
         <div>
           <p className="text-xs font-semibold text-amber-700 mb-1.5">{t(role === 'ceo' ? 'Waiting for your approval' : 'Waiting for you to forward to the CEO')}</p>
           <ul className="space-y-1">{mine.slice(0, 5).map(l => (
-            <li key={l.id} className="text-sm text-slate-700"><b>{l.employee?.full_name}</b> · {leaveWhat(l, t, dfLocale)}{role === 'ceo' && l.status === 'pending' && <span className="text-xs text-slate-400"> ({t('not forwarded yet')})</span>}
-              <span className="block text-xs text-slate-500">🕒 {t('Applied')} {appliedAt(l.created_at, dfLocale)}{shortNotice(l) && <span className="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-red-100 text-red-700">⚡ {t('Short notice:')} {shortNotice(l, t)}</span>}</span></li>))}</ul>
+            <li key={l.id} className="text-sm text-slate-700"><b>{l.employee?.full_name}</b> · {leaveWhat(l, t, dfLocale, clock)}{role === 'ceo' && l.status === 'pending' && <span className="text-xs text-slate-400"> ({t('not forwarded yet')})</span>}
+              <span className="block text-xs text-slate-500">🕒 {t('Applied')} {appliedAt(l.created_at, dfLocale, clock)}{shortNotice(l) && <span className="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-red-100 text-red-700">⚡ {t('Short notice:')} {shortNotice(l, t)}</span>}</span></li>))}</ul>
         </div>
       )}
       {decided.length > 0 && (
@@ -558,13 +558,13 @@ function LeaveTracker({ role, rows, today }: { role: 'ceo' | 'sr'; rows: LeaveRo
           <ul className="space-y-1.5">{decided.map(l => { const [c, cls] = chip(l); return (
             <li key={l.id} className="text-sm text-slate-700 flex flex-wrap items-center gap-x-2">
               <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${cls}`}>{c}</span>
-              <span><b>{l.employee?.full_name}</b> · {leaveWhat(l, t, dfLocale)}</span>
+              <span><b>{l.employee?.full_name}</b> · {leaveWhat(l, t, dfLocale, clock)}</span>
               {(l.ceo_note || (l.status === 'rejected' && l.sr_note)) && <span className="text-xs text-slate-500">— “{l.ceo_note || l.sr_note}”</span>}
             </li>) })}</ul>
         </div>
       )}
       {todayOff.length > 0 && (
-        <p className="text-xs text-slate-600"><b>{t('Today:')}</b> {todayOff.map(l => `${l.employee?.full_name} (${l.type === 'permission' ? `${t('permission')} ${t12(l.perm_from)}–${t12(l.perm_to)}` : t(l.duration === 'half' ? 'half day' : 'leave')})`).join(', ')}</p>
+        <p className="text-xs text-slate-600"><b>{t('Today:')}</b> {todayOff.map(l => `${l.employee?.full_name} (${l.type === 'permission' ? `${t('permission')} ${clock(l.perm_from)}–${clock(l.perm_to)}` : t(l.duration === 'half' ? 'half day' : 'leave')})`).join(', ')}</p>
       )}
     </div>
   )

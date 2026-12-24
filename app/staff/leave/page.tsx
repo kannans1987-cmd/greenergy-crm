@@ -391,7 +391,7 @@ function LeaveCard({ l, me, rules, showName, decider, onAttach, onWithdraw, onCe
   decider?: { ceo: boolean; decide: (l: Leave, approve: boolean, genuine: boolean, note: string, explained: boolean) => void }
   onAttach?: (l: Leave, f: File) => void; onWithdraw?: (l: Leave) => void; onCert: (l: Leave) => void
 }) {
-  const { t, dfLocale } = useI18n()
+  const { t, dfLocale, clock } = useI18n()
   const [genuine, setGenuine] = useState(!!l.genuine)
   const [note, setNote] = useState('')
   const [explained, setExplained] = useState(!!l.explanation_accepted)
@@ -417,7 +417,7 @@ function LeaveCard({ l, me, rules, showName, decider, onAttach, onWithdraw, onCe
             {l.notice_days != null && l.type !== 'absence' && !perm && <> · {l.notice_days >= 0 ? t('applied {n} day(s) before', { n: l.notice_days }) : t('applied {n} day(s) after it started', { n: Math.abs(l.notice_days) })}</>}</p>
           {l.type !== 'absence' && (
             <p className="text-xs text-slate-600 mt-0.5 flex items-center gap-2 flex-wrap">
-              <span>🕒 {t('Applied')} <b>{appliedAt(l.created_at, dfLocale)}</b></span>
+              <span>🕒 {t('Applied')} <b>{appliedAt(l.created_at, dfLocale, clock)}</b></span>
               {shortNotice(l) && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-100 text-red-700">⚡ {t('Short notice:')} {shortNotice(l, t)}</span>}
             </p>)}
         </div>

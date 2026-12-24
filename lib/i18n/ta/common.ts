@@ -173,7 +173,7 @@ export const COMMON: Record<string, string> = {
   'Incorrect email or password. Please try again.': 'மின்னஞ்சல் அல்லது கடவுச்சொல் தவறு. மீண்டும் முயற்சிக்கவும்.',
 
   // ── Monthly target banner ──
-  '{month} target · {min}–{max} projects': '{month} இலக்கு · {min}–{max} projects',
+  '{month} target · {min}–{max} projects': '{month} இலக்கு · {min}–{max} வேலைகள்',
   'job cards': 'job cards',
   'New record': 'புதிய சாதனை',
   'Where we should be today': 'இன்று நாம் இருக்க வேண்டிய இடம்',

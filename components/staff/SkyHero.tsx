@@ -8,13 +8,13 @@
 // and &weather=clear|partly|cloudy|fog|drizzle|rain|storm
 
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { useT } from '@/lib/i18n'
+import { useI18n } from '@/lib/i18n'
 import {
   Sunrise, Sun, Sunset, Moon, MoonStar, CloudSun, CloudMoon, Cloud, Cloudy,
   CloudFog, CloudDrizzle, CloudRain, CloudLightning, Leaf, type LucideIcon,
 } from 'lucide-react'
 import {
-  computeSky, fmtClock, loadWeather, weatherFromCode,
+  computeSky, loadWeather, weatherFromCode,
   type Sky, type SkyPhase, type Weather, type WeatherKind,
 } from '@/lib/sky'
 
@@ -113,7 +113,7 @@ function SolarFarm({ night }: { night: boolean }) {
 export type SkyInfo = { GreetIcon: LucideIcon; chips: ReactNode; sky: Sky; weather: Weather | null }
 
 export default function SkyHero({ children, className = '' }: { children: (info: SkyInfo) => ReactNode; className?: string }) {
-  const t = useT()
+  const { t, clock } = useI18n()
   const [override, setOverride] = useState<{ sky: SkyPhase | null; weather: WeatherKind | null }>({ sky: null, weather: null })
   const [now, setNow] = useState(() => new Date())
   const [weather, setWeather] = useState<Weather | null>(null)
@@ -164,7 +164,7 @@ export default function SkyHero({ children, className = '' }: { children: (info:
   const chipCls = 'inline-flex items-center gap-1.5 text-[11px] font-semibold rounded-full px-2.5 py-1 bg-white/15 backdrop-blur-sm'
   const moonNote = sky.moon
     ? !sky.moon.up
-      ? t('Moon rises {time}', { time: fmtClock(sky.moon.rises) })
+      ? t('Moon rises {time}', { time: clock(sky.moon.rises) })
       : sky.moon.name.includes('(')
         ? t(sky.moon.name)
         : `${t(sky.moon.name)} · ${Math.round(sky.moon.lit * 100)}%`
@@ -182,8 +182,8 @@ export default function SkyHero({ children, className = '' }: { children: (info:
         <WIcon size={12} /> {w?.temp != null ? `${w.temp}°C · ` : ''}{t(w?.label ?? (night ? 'Night sky' : 'Sky'))}
       </span>
       {day && (
-        <span className={chipCls} title={`${t('Sunrise')} ${fmtClock(sky.sunrise)} · ${t('Sunset')} ${fmtClock(sky.sunset)}`}>
-          {sky.phase === 'dawn' ? <><Sunrise size={12} /> {t('Sunrise')} {fmtClock(sky.sunrise)}</> : <><Sunset size={12} /> {t('Sunset')} {fmtClock(sky.sunset)}</>}
+        <span className={chipCls} title={`${t('Sunrise')} ${clock(sky.sunrise)} · ${t('Sunset')} ${clock(sky.sunset)}`}>
+          {sky.phase === 'dawn' ? <><Sunrise size={12} /> {t('Sunrise')} {clock(sky.sunrise)}</> : <><Sunset size={12} /> {t('Sunset')} {clock(sky.sunset)}</>}
         </span>)}
       {moonNote && <span className={chipCls}><MoonStar size={12} /> {moonNote}</span>}
       {night && lunarDay && !moonNote?.includes('(') && <span className={chipCls}>{lunarDay}</span>}

@@ -6,7 +6,9 @@ const en: Tr = (s, v) => v ? s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(
 // When a leave / permission was applied, and for a permission how long before it starts (leave_applied_time_v1.sql).
 // Under 2 hours (or after it started) is short notice.
 export const SHORT_NOTICE_MIN = 120
-export const appliedAt = (createdAt: string, locale?: Locale) => format(new Date(createdAt), 'dd MMM, hh:mm a', { locale })
+// clock: from useI18n(), so the time reads "காலை 9:10" in Tamil
+export const appliedAt = (createdAt: string, locale?: Locale, clock?: (at: Date, opts?: { pad?: boolean }) => string) =>
+  clock ? `${format(new Date(createdAt), 'dd MMM', { locale })}, ${clock(new Date(createdAt), { pad: true })}` : format(new Date(createdAt), 'dd MMM, hh:mm a', { locale })
 export function permissionNoticeMin(l: { type: string; from_date: string; perm_from?: string | null; created_at: string }): number | null {
   if (l.type !== 'permission' || !l.perm_from) return null
   const start = Date.parse(`${l.from_date}T${l.perm_from.slice(0, 5)}:00+05:30`)

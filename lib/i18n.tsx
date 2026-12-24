@@ -11,9 +11,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { LANG_COOKIE, isLang, type Lang } from '@/lib/i18n/lang'
-import { translate, intlLocale, dateFnsLocale, type T, type Vars } from '@/lib/i18n/translate'
+import { translate, intlLocale, dateFnsLocale, clockText, type T, type Vars } from '@/lib/i18n/translate'
 
-export { LANG_COOKIE, isLang, translate, intlLocale, dateFnsLocale, type Lang, type T, type Vars }
+export { LANG_COOKIE, isLang, translate, intlLocale, dateFnsLocale, clockText, type Lang, type T, type Vars }
 
 const PENDING = 'crm_lang_pending'   // chosen on the sign-in page, saved to the account after sign-in
 
@@ -83,5 +83,7 @@ export function useT(): T {
 export function useI18n() {
   const { lang, setLang } = useContext(LangContext)
   const t = useCallback((text: string, vars?: Vars) => translate(lang, text, vars), [lang])
-  return { t, lang, setLang, loc: intlLocale(lang), dfLocale: dateFnsLocale(lang) }
+  /** clock(time) → "9:10 AM" / "காலை 9:10" (lib/i18n/translate.ts) */
+  const clock = useCallback((at: Date | string | number | null | undefined, opts?: { pad?: boolean }) => clockText(lang, at, opts), [lang])
+  return { t, lang, setLang, clock, loc: intlLocale(lang), dfLocale: dateFnsLocale(lang) }
 }

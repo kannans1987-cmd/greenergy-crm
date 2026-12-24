@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { format } from 'date-fns'
 import { RefreshCw } from 'lucide-react'
 import { AUTO_REFRESH_EVENT, type AutoRefreshDetail } from '@/lib/auto-refresh'
 import { useI18n } from '@/lib/i18n'
@@ -37,7 +36,7 @@ function snapshot(el: Field) {
  */
 export default function AutoRefresh() {
   const router = useRouter()
-  const { t, dfLocale } = useI18n()
+  const { t, clock } = useI18n()
   const pathname = usePathname()
   const [routerPending, startTransition] = useTransition()
   const [pagesLoading, setPagesLoading] = useState(false)
@@ -140,7 +139,7 @@ export default function AutoRefresh() {
       className="fixed right-3 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] lg:bottom-3 z-30 pointer-events-auto select-none inline-flex items-center gap-1.5 rounded-full border border-slate-200/70 bg-white/85 backdrop-blur px-2.5 py-1 text-[11px] text-slate-500 shadow-sm print:hidden"
     >
       <RefreshCw size={11} className={busy ? 'animate-spin text-emerald-600' : 'text-slate-400'} />
-      {busy ? t('Refreshing…') : t('Last updated {time}', { time: format(lastUpdated, 'h:mm a', { locale: dfLocale }) })}
+      {busy ? t('Refreshing…') : t('Last updated {time}', { time: clock(lastUpdated) })}
       {held && <span className="text-amber-600">· {t('paused (unsaved changes)')}</span>}
     </div>
   )

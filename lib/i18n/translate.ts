@@ -32,5 +32,22 @@ export function translate(lang: Lang, text: string, vars?: Vars): string {
   return plural(fill(text, vars))
 }
 
+// Clock times. English "9:10 AM". Tamil the everyday way, the part of the day first: "காலை 9:10".
+// (Intl's ta-IN still prints AM/PM, and date-fns prints the formal முற்பகல் / பிற்பகல் after the time.)
+//   காலை 4:00–11:59 · மதியம் 12:00–15:59 · மாலை 16:00–18:59 · இரவு 19:00–3:59
+const TA_PERIOD = (h: number) => (h >= 4 && h < 12 ? 'காலை' : h >= 12 && h < 16 ? 'மதியம்' : h >= 16 && h < 19 ? 'மாலை' : 'இரவு')
+/** A clock time from a Date (the device's time zone), an ISO time string, "HH:mm[:ss]" or minutes after midnight */
+export function clockText(lang: Lang, at: Date | string | number | null | undefined, opts?: { pad?: boolean }): string {
+  if (at === null || at === undefined || at === '') return ''
+  let h: number, m: number
+  if (typeof at === 'number') { const x = ((Math.round(at) % 1440) + 1440) % 1440; h = Math.floor(x / 60); m = x % 60 }
+  else if (typeof at === 'string' && /^\d{1,2}:\d{2}(:\d{2})?$/.test(at)) { [h, m] = at.split(':').map(Number) }
+  else { const d = at instanceof Date ? at : new Date(at); if (isNaN(d.getTime())) return ''; h = d.getHours(); m = d.getMinutes() }
+  const h12 = h % 12 || 12
+  const mm = String(m).padStart(2, '0')
+  if (lang === 'ta') return `${TA_PERIOD(h)} ${h12}:${mm}`
+  return `${opts?.pad ? String(h12).padStart(2, '0') : h12}:${mm} ${h < 12 ? 'AM' : 'PM'}`
+}
+
 export const intlLocale = (lang: Lang) => (lang === 'ta' ? 'ta-IN' : 'en-IN')
 export const dateFnsLocale = (lang: Lang): Locale => (lang === 'ta' ? dfTa : dfEn)

@@ -23,6 +23,9 @@ export interface BoardTask {
   projects: { name: string } | null
   assignee: { full_name: string } | null
   assigner: { full_name: string } | null
+  confirmed_at?: string | null   // null = Done, waiting for the person who gave it (task_close_v1.sql)
+  returned_reason?: string | null
+  returned_at?: string | null
 }
 
 const COLS = [
@@ -37,7 +40,7 @@ const days = (from?: string | null) => (from ? Math.max(0, Math.floor((Date.now(
 const median = (a: number[]) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); const m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2 }
 const today = () => new Date().toISOString().slice(0, 10)
 
-export default function TaskBoard({ tasks, meId, fullManager, wip, agingDays, onMove, onBlock, onDelete, teamOf }: {
+export default function TaskBoard({ tasks, meId, fullManager, wip, agingDays, onMove, onBlock, onDelete, teamOf, canConfirm, onConfirm, onSendBack }: {
   tasks: BoardTask[]
   meId: string | undefined
   fullManager: boolean
@@ -47,6 +50,9 @@ export default function TaskBoard({ tasks, meId, fullManager, wip, agingDays, on
   onBlock: (t: BoardTask, blocked: boolean, reason?: string) => Promise<boolean>
   onDelete?: (t: BoardTask) => void   // CEO only
   teamOf?: (t: BoardTask) => string[] | undefined   // other people on the same group task (task_team_v1.sql)
+  canConfirm?: (t: BoardTask) => boolean            // the person who gave it, or a manager (task_close_v1.sql)
+  onConfirm?: (t: BoardTask) => void
+  onSendBack?: (t: BoardTask) => void
 }) {
   const { t: tr, loc } = useI18n()
   const [lanes, setLanes] = useState(false)
@@ -54,8 +60,12 @@ export default function TaskBoard({ tasks, meId, fullManager, wip, agingDays, on
   const [over, setOver] = useState<string | null>(null)
   const [showRules, setShowRules] = useState(false)
 
-  const canMove = (t: BoardTask) => fullManager || t.assigned_to === meId || t.assigned_by === meId
-  const recentDone = (t: BoardTask) => t.status !== 'completed' || (t.completed_at && Date.now() - new Date(t.completed_at).getTime() < 14 * DAY)
+  const waiting = (t: BoardTask) => t.status === 'completed' && t.confirmed_at === null
+  const closed = (t: BoardTask) => t.status === 'completed' && !!t.confirmed_at
+  // A closed task is locked for the person doing it
+  const canMove = (t: BoardTask) => fullManager || t.assigned_by === meId || (t.assigned_to === meId && !closed(t))
+  // Done cards waiting for confirmation stay on the board until they are closed
+  const recentDone = (t: BoardTask) => t.status !== 'completed' || waiting(t) || (t.completed_at && Date.now() - new Date(t.completed_at).getTime() < 14 * DAY)
   const live = tasks.filter(t => t.status !== 'cancelled' && recentDone(t))
 
   // Flow metrics (Kanban: measure and manage flow)
@@ -121,6 +131,15 @@ export default function TaskBoard({ tasks, meId, fullManager, wip, agingDays, on
             className="p-0.5 -mt-0.5 rounded text-slate-300 hover:text-red-600 hover:bg-red-50 shrink-0"><Trash2 size={13} /></button>}
         </div>
         {t.blocked && <p className="text-red-700 flex gap-1"><Ban size={12} className="shrink-0 mt-0.5" />{tr('Blocked:')} {t.blocked_reason}</p>}
+        {t.status !== 'completed' && t.returned_at && t.returned_reason && <p className="text-red-700">↩ {tr('Sent back:')} {t.returned_reason}</p>}
+        {waiting(t) && (canConfirm?.(t) && onConfirm && onSendBack ? (
+          <div className="flex flex-wrap items-center gap-1 bg-amber-50 border border-amber-200 rounded px-1.5 py-1">
+            <span className="text-amber-900 font-semibold mr-auto">{tr('Waiting for confirmation')}</span>
+            <button onClick={() => onConfirm(t)} className="px-1.5 py-0.5 rounded bg-green-600 text-white font-semibold">✓ {tr('Confirm & close')}</button>
+            <button onClick={() => onSendBack(t)} className="px-1.5 py-0.5 rounded text-red-700 hover:bg-red-50">↩ {tr('Send back')}</button>
+          </div>
+        ) : <p className="text-amber-800 font-semibold">{tr('Waiting for confirmation')}</p>)}
+        {closed(t) && <p className="text-green-700 font-semibold">🔒 {tr('Closed')}</p>}
         {(() => { const w = teamOf?.(t); return w && w.length ? <p className="text-violet-700">👥 {tr('with')} {w.join(', ')}</p> : null })()}
         <p className="text-slate-500">
           {!lanes && <>{t.assignee?.full_name ?? tr('Not given to anyone')}</>}
@@ -172,7 +191,8 @@ export default function TaskBoard({ tasks, meId, fullManager, wip, agingDays, on
         <ul className="text-xs text-slate-600 bg-white border border-slate-100 rounded-xl p-3 space-y-1 list-disc pl-6">
           <li><b>{tr("Pull, don't push:")}</b> {tr('move a card to Doing only when you start it.')}{wip ? ` ${tr('Each person can have {n} in Doing at a time;', { n: wip })}` : ''} {tr('finish or hand one over before starting another.')}</li>
           <li><b>{tr('Blocked:')}</b> {tr('flag a card the moment it is stuck and say why. The person who gave it is told, and blocked cards go to the top.')}</li>
-          <li><b>{tr('Review:')}</b> {tr('move it here when your part is done; the person who gave it checks it and moves it to Done.')}</li>
+          <li><b>{tr('Review:')}</b> {tr('move it here when you want the person who gave it to check your work before you finish.')}</li>
+          <li><b>{tr('Done:')}</b> {tr('move it here when the work is finished. The person who gave it then confirms and closes it, or sends it back with what is still needed.')}</li>
           <li><b>{tr('Ageing:')}</b> {tr('a card {n}+ days in the same column turns amber. Talk about amber and blocked cards first in the daily check-in.', { n: agingDays })}</li>
           <li>{tr('The coloured edge is the priority: red high, amber medium, green low.')}</li>
         </ul>

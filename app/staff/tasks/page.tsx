@@ -44,7 +44,14 @@ interface Task {
   blocked?: boolean | null
   blocked_reason?: string | null
   group_id?: string | null   // copies of one task given to several people (task_group_v1.sql)
+  confirmed_at?: string | null      // Done tasks: closed by the person who gave it (task_close_v1.sql)
+  returned_reason?: string | null   // why the person who gave it sent it back
+  returned_at?: string | null
 }
+
+// Done and waiting for the person who gave it (undefined before task_close_v1.sql is run: then nothing waits)
+const awaitingConfirm = (t: { status: string; confirmed_at?: string | null }) => t.status === 'completed' && t.confirmed_at === null
+const isClosed = (t: { status: string; confirmed_at?: string | null }) => t.status === 'completed' && !!t.confirmed_at
 
 interface Profile {
   id: string
@@ -105,10 +112,13 @@ const teamStatus = (copies: { status: string }[]) => {
   return 'pending'
 }
 
-function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, team, meId, copies }: {
+function TaskCard({ task, onUpdate, canEdit, canConfirm, onConfirm, onSendBack, onDelete, picking, picked, onPick, team, meId, copies }: {
   task: Task
   onUpdate: (id: string, status: string, notes?: string) => void
   canEdit: boolean
+  canConfirm: boolean                  // the person who gave it, or the CEO / admin manager
+  onConfirm: (list: Task[]) => void    // Confirm & close
+  onSendBack: (list: Task[]) => void   // back to To do, with a reason
   onDelete?: (task: Task) => void   // CEO only
   picking?: boolean                 // CEO choosing several tasks to delete
   picked?: boolean
@@ -120,6 +130,10 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
   const { t, dfLocale } = useI18n()
   const isGroup = !!copies && copies.length > 1
   const status = isGroup ? teamStatus(copies!) : task.status
+  const list = isGroup ? copies! : [task]
+  const waiting = list.filter(awaitingConfirm)
+  const closed = list.every(c => c.status === 'cancelled' || isClosed(c)) && list.some(isClosed)
+  const sentBack = !isGroup && task.status !== 'completed' && task.returned_at && task.returned_reason ? task.returned_reason : null
   const [expanded, setExpanded] = useState(false)
   const [notes,    setNotes]    = useState(task.completion_notes ?? '')
   const [updating, setUpdating] = useState(false)
@@ -164,6 +178,12 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
               <span className={`inline-flex text-[10px] font-semibold px-2 py-0.5 rounded-full border ${PRIORITY_COLORS[task.priority] ?? 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                 {t(task.priority).toUpperCase()}
               </span>
+              {waiting.length > 0 && (
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                  {isGroup ? t('{n} waiting for confirmation', { n: waiting.length }) : t('Waiting for confirmation')}</span>
+              )}
+              {closed && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-green-50 text-green-800 border border-green-200">🔒 {t('Closed')}</span>}
+              {sentBack && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">{t('Sent back')}</span>}
               {team && team.length > 1 && (
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-50 text-violet-700 border border-violet-100" title={`${t('Team:')} ${team.map(m => m.full_name ?? '—').join(', ')}`}>👥 {t('Team of {n}', { n: team.length })}</span>
               )}
@@ -210,6 +230,31 @@ function TaskCard({ task, onUpdate, canEdit, onDelete, picking, picked, onPick, 
           )}
           {(task.assigner || task.assignee) && (
             <p className="text-xs text-slate-400">{isGroup ? t('Given to {n} people', { n: copies!.length }) : task.assignee ? `${t('Assigned to:')} ${task.assignee.full_name}` : ''}{task.assignee && task.assigner ? ' · ' : ''}{task.assigner ? `${t('Assigned by:')} ${task.assigner.full_name}` : ''}</p>
+          )}
+
+          {sentBack && (
+            <p className="text-xs bg-red-50 border border-red-100 text-red-800 rounded-lg px-3 py-2">
+              <b>{t('Sent back:')}</b> {sentBack}</p>
+          )}
+          {waiting.length > 0 && (canConfirm ? (
+            <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 space-y-2">
+              <p className="text-xs text-amber-900">{isGroup
+                ? t('{n} of the team marked their copy Done. Check the work, then close it or send it back.', { n: waiting.length })
+                : t('{name} marked this Done. Check the work, then close it or send it back.', { name: task.assignee?.full_name ?? t('The person doing it') })}</p>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => onConfirm(waiting)} className="px-3 py-1.5 bg-green-600 text-white text-xs font-semibold rounded-lg hover:bg-green-700">
+                  ✓ {t('Confirm & close')}{isGroup ? ` (${waiting.length})` : ''}</button>
+                <button onClick={() => onSendBack(waiting)} className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-red-200 text-red-700 hover:bg-red-50">
+                  ↩ {t('Send back')}</button>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-3 py-2">
+              {t('Done. Waiting for {name} to confirm and close it.', { name: task.assigner?.full_name ?? t('the person who gave it') })}</p>
+          ))}
+          {closed && !canConfirm && (
+            <p className="text-xs bg-green-50 border border-green-200 text-green-800 rounded-lg px-3 py-2">
+              🔒 {t('Confirmed and closed. Ask the person who gave it if it needs to be reopened.')}</p>
           )}
 
           {canEdit && status !== 'cancelled' && (
@@ -279,7 +324,9 @@ export default function TasksPage() {
   const [projects,  setProjects]  = useState<Project[]>([])
   const [loading,   setLoading]   = useState(true)
   const [showCreate,setShowCreate]= useState(false)
-  const [activeTab, setActiveTab] = useState<'pending'|'in_progress'|'completed'|'all'>('pending')
+  const [activeTab, setActiveTab] = useState<'to_confirm'|'pending'|'in_progress'|'completed'|'all'>('pending')
+  // ?tab=to_confirm from the "please confirm" alert
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('tab') === 'to_confirm') setActiveTab('to_confirm') }, [])
   const [whose,     setWhose]     = useState<'all' | 'mine' | 'given'>('all')
   // Quotation work (site visit, preparing, follow-up) from Work allocation on each quotation
   const [qwork,     setQwork]     = useState<QuotationWorkItem[]>([])
@@ -406,6 +453,29 @@ export default function TasksPage() {
     setTasks(prev => prev.map(x => x.id === task.id ? data[0] as unknown as Task : x))
     return true
   }
+  // Done tasks: the person who gave it closes them, or sends them back to To do with a reason (task_close_v1.sql)
+  const TASK_COLS = '*,projects(name,job_number,customer_name),assignee:assigned_to(full_name),assigner:assigned_by(full_name)'
+  const putBack = (rows: Task[]) => { const m = new Map(rows.map(r => [r.id, r])); setTasks(prev => prev.map(x => m.get(x.id) ?? x)) }
+  const confirmTasks = async (list: Task[]) => {
+    const ids = list.filter(awaitingConfirm).map(x => x.id)
+    if (!ids.length) return
+    const { data, error } = await supabase.from('tasks').update({ confirmed_at: new Date().toISOString() }).in('id', ids).select(TASK_COLS)
+    if (error || !data?.length) { setNotice(error?.message ?? t('Only the person who gave the task, or a manager, can confirm and close it.')); return }
+    putBack(data as unknown as Task[])
+    setNotice(ids.length > 1 ? t('{n} tasks confirmed and closed', { n: ids.length }) : t('Task confirmed and closed'))
+  }
+  const sendBackTasks = async (list: Task[]) => {
+    const ids = list.filter(x => x.status === 'completed').map(x => x.id)
+    if (!ids.length) return
+    const reason = window.prompt(t('What still needs to be done? (the person doing it is told)'))?.trim()
+    if (!reason) return
+    // To do, not Doing: the doer's limit on tasks in Doing would refuse it
+    const { data, error } = await supabase.from('tasks').update({ status: 'pending', returned_reason: reason, returned_at: new Date().toISOString() }).in('id', ids).select(TASK_COLS)
+    if (error || !data?.length) { setNotice(error?.message ?? t('Could not change it.')); return }
+    putBack(data as unknown as Task[])
+    setNotice(t('Sent back — the person doing it has been told'))
+  }
+
   const blockCard = async (task: Task, blocked: boolean, reason?: string) => {
     const { data, error } = await supabase.from('tasks').update({ blocked, blocked_reason: blocked ? reason : null }).eq('id', task.id)
       .select('*,projects(name,job_number,customer_name),assignee:assigned_to(full_name),assigner:assigned_by(full_name)')
@@ -575,7 +645,11 @@ ${t('Cancel: go back.')}`)) { done(); return }
     whose === 'mine' ? t.assigned_to === profile?.id : whose === 'given' ? t.assigned_by === profile?.id : true
   const shownTasks = kind === 'quotation' ? [] : tasks
   const shownWork = kind === 'tasks' ? [] : qwork
-  const byTab = (t: { status: string }) => activeTab === 'all' || t.status === activeTab
+  // The person who gave it, the CEO and the admin manager confirm and close Done tasks
+  const canConfirmTask = (x: { assigned_by?: string | null }) => profile?.role === 'admin' || profile?.role === 'task_manager' || (!!x.assigned_by && x.assigned_by === profile?.id)
+  const toConfirm = (x: { status: string; confirmed_at?: string | null; assigned_by?: string | null }) => awaitingConfirm(x) && canConfirmTask(x)
+  const byTab = (t: { status: string; confirmed_at?: string | null; assigned_by?: string | null }) =>
+    activeTab === 'all' || (activeTab === 'to_confirm' ? toConfirm(t) : t.status === activeTab)
   const filteredTasks = shownTasks.filter(byWhose).filter(byTab)
   // A team task given to several people is one card for the giver and managers (each worker still sees their own copy).
   // It shows under a tab when any copy is in that state.
@@ -602,6 +676,7 @@ ${t('Cancel: go back.')}`)) { done(); return }
   // A team task counts once, like its card
   const cardCount = (rows: { id: string; group_id?: string | null }[]) => new Set(rows.map(t => t.group_id ?? t.id)).size
   const counts = {
+    to_confirm:  cardCount(shownTasks.filter(byWhose).filter(toConfirm)),
     pending:     cardCount(countable.filter(t => t.status === 'pending')),
     in_progress: cardCount(countable.filter(t => t.status === 'in_progress')),
     completed:   cardCount(countable.filter(t => t.status === 'completed')),
@@ -628,7 +703,13 @@ ${t('Cancel: go back.')}`)) { done(); return }
             {isManager && <button onClick={() => switchView('day')} aria-pressed={view === 'day'} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${view === 'day' ? 'bg-slate-900 text-white' : 'text-slate-500'}`}><CalendarClock size={13} /> {t('Day plan')}</button>}
             {isManager && <button onClick={() => switchView('flow')} aria-pressed={view === 'flow'} className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 ${view === 'flow' ? 'bg-slate-900 text-white' : 'text-slate-500'}`}><Network size={13} /> {t('Flow')}</button>}
           </div>
-          {view === 'list' && <div className="flex gap-1 bg-white rounded-xl p-1 border border-slate-100 shadow-sm">
+          {view === 'list' && <div className="flex gap-1 bg-white rounded-xl p-1 border border-slate-100 shadow-sm flex-wrap">
+            {(counts.to_confirm > 0 || activeTab === 'to_confirm') && (
+              <button onClick={() => setActiveTab('to_confirm')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${activeTab === 'to_confirm' ? 'bg-amber-600 text-white' : 'text-amber-700 bg-amber-50 hover:bg-amber-100'}`}>
+                {t('To confirm')} <span className="ml-1 opacity-70">({counts.to_confirm})</span>
+              </button>
+            )}
             {(['pending', 'in_progress', 'completed', 'all'] as const).map(tab => (
               <button
                 key={tab}
@@ -868,6 +949,7 @@ ${t('Cancel: go back.')}`)) { done(); return }
           <TaskBoard tasks={tasks.filter(t => whose === 'mine' ? t.assigned_to === profile?.id : whose === 'given' ? t.assigned_by === profile?.id : true)}
             meId={profile?.id} fullManager={fullManager} wip={kanban.wip} agingDays={kanban.aging}
             onMove={(t, s) => moveCard(t as Task, s)} onBlock={(t, b, r) => blockCard(t as Task, b, r)}
+            canConfirm={canConfirmTask} onConfirm={t => confirmTasks([t as Task])} onSendBack={t => sendBackTasks([t as Task])}
             onDelete={isCeo ? t => handleDeleteTask(t as Task) : undefined}
             teamOf={t => { const g = (t as Task).group_id; return g ? (teams.get(g) ?? []).filter(m => m.task_id !== t.id).map(m => m.full_name ?? '—') : undefined }} />
         )}
@@ -885,7 +967,7 @@ ${t('Cancel: go back.')}`)) { done(); return }
           {filteredWork.map(w => <QuotationWorkCard key={w.id} w={w} />)}
           {filteredTasks.length === 0 && filteredWork.length === 0 ? (
             <div className="bg-white rounded-xl border border-slate-100 p-10 text-center">
-              <p className="text-slate-400 text-sm">{t('No tasks found.')} ({t(activeTab.replace('_', ' '))})</p>
+              <p className="text-slate-400 text-sm">{t('No tasks found.')} ({t(activeTab === 'to_confirm' ? 'To confirm' : activeTab.replace('_', ' '))})</p>
             </div>
           ) : listItems.map(({ task, copies }) => (
             <TaskCard
@@ -893,7 +975,10 @@ ${t('Cancel: go back.')}`)) { done(); return }
               task={task}
               copies={copies}
               onUpdate={handleUpdateTask}
-              canEdit={fullManager || task.assigned_to === profile?.id || task.assigned_by === profile?.id}
+              canEdit={canConfirmTask(task) || (task.assigned_to === profile?.id && !isClosed(task))}
+              canConfirm={canConfirmTask(task)}
+              onConfirm={confirmTasks}
+              onSendBack={sendBackTasks}
               onDelete={isCeo ? t => handleDeleteTask(t, copies) : undefined}
               picking={isCeo && picking}
               picked={copies ? copies.every(c => picked.has(c.id)) : picked.has(task.id)}

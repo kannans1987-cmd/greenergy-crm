@@ -9,41 +9,13 @@
 // Only the portal's own words are translated. What staff type, customer documents and emails stay as they are.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ta as dfTa, enIN as dfEn } from 'date-fns/locale'
-import type { Locale } from 'date-fns'
 import { createClient } from '@/lib/supabase/client'
-import { TA, TA_PATTERNS } from '@/lib/i18n/ta'
 import { LANG_COOKIE, isLang, type Lang } from '@/lib/i18n/lang'
+import { translate, intlLocale, dateFnsLocale, type T, type Vars } from '@/lib/i18n/translate'
 
-export { LANG_COOKIE, isLang, type Lang }
-export type Vars = Record<string, string | number>
-export type T = (text: string, vars?: Vars) => string
+export { LANG_COOKIE, isLang, translate, intlLocale, dateFnsLocale, type Lang, type T, type Vars }
 
 const PENDING = 'crm_lang_pending'   // chosen on the sign-in page, saved to the account after sign-in
-const missing = new Set<string>()
-
-const fill = (s: string, vars?: Vars) => vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : s
-
-// English keys write plurals as "day(s)": after filling, "1 day(s)" → "1 day", "3 day(s)" → "3 days"
-const plural = (s: string) => s.includes('(s)') ? s.replace(/(\d+(?:\.\d+)?)(\D*?)\(s\)/g, (_, n, mid) => `${n}${mid}${Number(n) === 1 ? '' : 's'}`) : s
-
-export function translate(lang: Lang, text: string, vars?: Vars): string {
-  if (lang === 'en' || !text) return plural(fill(text, vars))
-  const hit = TA[text]
-  if (hit !== undefined) return fill(hit, vars)
-  // messages with names or numbers in them (mostly from the database)
-  for (const [re, out] of TA_PATTERNS) {
-    if (re.test(text)) return text.replace(re, out)
-  }
-  if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined' && /[a-z]/i.test(text) && !missing.has(text)) {
-    missing.add(text)
-    ;(window as unknown as { __crmMissingTamil?: string[] }).__crmMissingTamil = Array.from(missing)
-  }
-  return plural(fill(text, vars))
-}
-
-export const intlLocale = (lang: Lang) => (lang === 'ta' ? 'ta-IN' : 'en-IN')
-export const dateFnsLocale = (lang: Lang): Locale => (lang === 'ta' ? dfTa : dfEn)
 
 interface Ctx { lang: Lang; setLang: (l: Lang) => void }
 const LangContext = createContext<Ctx>({ lang: 'en', setLang: () => {} })

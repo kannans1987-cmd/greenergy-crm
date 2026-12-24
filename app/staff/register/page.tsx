@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { Sun, CheckCircle, ArrowLeft } from 'lucide-react'
+import { useI18n } from '@/lib/i18n'
 
 const DEPARTMENTS = [
   'Installation & Commissioning',
@@ -33,6 +34,7 @@ const DESIGNATIONS = [
 ]
 
 export default function RegisterPage() {
+  const { t } = useI18n()
   const [form, setForm] = useState({
     full_name: '', email: '', phone: '',
     designation: '', department: '', date_of_joining: '',
@@ -73,20 +75,19 @@ export default function RegisterPage() {
           <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
             <CheckCircle size={32} className="text-green-600" />
           </div>
-          <h2 className="text-2xl font-bold text-slate-900 mb-3">Request Submitted!</h2>
+          <h2 className="text-2xl font-bold text-slate-900 mb-3">{t('Request Submitted!')}</h2>
           <p className="text-slate-600 text-sm leading-relaxed mb-6">
-            Your registration request has been sent to the admin for approval.
-            Once approved, you will receive an email at{' '}
-            <strong className="text-slate-800">{form.email}</strong> with a link to set your password.
+            {t('Your registration request has been sent to the admin for approval. Once approved, you will receive an email at')}{' '}
+            <strong className="text-slate-800">{form.email}</strong> {t('with a link to set your password.')}
           </p>
           <p className="text-xs text-slate-400 mb-6">
-            This usually takes 1 business day. Please check your inbox and spam folder.
+            {t('This usually takes 1 business day. Please check your inbox and spam folder.')}
           </p>
           <Link
             href="/staff/login"
             className="inline-flex items-center gap-2 text-green-600 font-semibold text-sm hover:text-green-700 transition"
           >
-            <ArrowLeft size={16} /> Back to Login
+            <ArrowLeft size={16} /> {t('Back to Login')}
           </Link>
         </div>
       </div>
@@ -102,14 +103,14 @@ export default function RegisterPage() {
             <Sun size={20} className="text-green-400" />
           </div>
           <div>
-            <h1 className="text-white font-bold text-lg">Request Portal Access</h1>
-            <p className="text-slate-400 text-xs">Greenergy Solar Solutions — Employee Registration</p>
+            <h1 className="text-white font-bold text-lg">{t('Request Portal Access')}</h1>
+            <p className="text-slate-400 text-xs">{t('Greenergy Solar Solutions — Employee Registration')}</p>
           </div>
         </div>
 
         <div className="p-6">
           <p className="text-slate-500 text-sm mb-6 bg-amber-50 border border-amber-100 rounded-lg p-3">
-            ℹ️ Your request will be reviewed by the admin. You will receive an email invitation to set your password once approved.
+            {t('ℹ️ Your request will be reviewed by the admin. You will receive an email invitation to set your password once approved.')}
           </p>
 
           {error && (
@@ -121,29 +122,29 @@ export default function RegisterPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Full Name */}
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">Full Name <span className="text-red-500">*</span></label>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">{t('Full Name')} <span className="text-red-500">*</span></label>
               <input
                 name="full_name" type="text" required
                 value={form.full_name} onChange={handleChange}
-                placeholder="Your full name"
+                placeholder={t('Your full name')}
                 className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent transition"
               />
             </div>
 
             {/* Email */}
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">Email Address <span className="text-red-500">*</span></label>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">{t('Email Address')} <span className="text-red-500">*</span></label>
               <input
                 name="email" type="email" required
                 value={form.email} onChange={handleChange}
-                placeholder="your.email@example.com"
+                placeholder={t('your.email@example.com')}
                 className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent transition"
               />
             </div>
 
             {/* Phone */}
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">Phone Number <span className="text-red-500">*</span></label>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">{t('Phone Number')} <span className="text-red-500">*</span></label>
               <input
                 name="phone" type="tel" required
                 value={form.phone} onChange={handleChange}
@@ -154,33 +155,33 @@ export default function RegisterPage() {
 
             {/* Designation */}
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">Designation <span className="text-red-500">*</span></label>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">{t('Designation')} <span className="text-red-500">*</span></label>
               <select
                 name="designation" required
                 value={form.designation} onChange={handleChange}
                 className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent transition bg-white"
               >
-                <option value="">— Select Designation —</option>
+                <option value="">{t('— Select Designation —')}</option>
                 {DESIGNATIONS.map(d => <option key={d} value={d}>{d}</option>)}
               </select>
             </div>
 
             {/* Department */}
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">Department <span className="text-red-500">*</span></label>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">{t('Department')} <span className="text-red-500">*</span></label>
               <select
                 name="department" required
                 value={form.department} onChange={handleChange}
                 className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent transition bg-white"
               >
-                <option value="">— Select Department —</option>
+                <option value="">{t('— Select Department —')}</option>
                 {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
               </select>
             </div>
 
             {/* Date of Joining */}
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1.5">Date of Joining</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">{t('Date of Joining')}</label>
               <input
                 name="date_of_joining" type="date"
                 value={form.date_of_joining} onChange={handleChange}
@@ -195,14 +196,14 @@ export default function RegisterPage() {
             >
               {loading
                 ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                : 'Submit Registration Request'
+                : t('Submit Registration Request')
               }
             </button>
           </form>
 
           <p className="text-center text-xs text-slate-400 mt-6">
-            Already have an account?{' '}
-            <Link href="/staff/login" className="text-green-600 font-medium hover:text-green-700">Sign in</Link>
+            {t('Already have an account?')}{' '}
+            <Link href="/staff/login" className="text-green-600 font-medium hover:text-green-700">{t('Sign in')}</Link>
           </p>
         </div>
       </div>

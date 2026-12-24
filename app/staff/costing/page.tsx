@@ -8,6 +8,7 @@ import { inr, STAGES } from '@/lib/workflow'
 import { FLAG, CATEGORY_LABEL, indexTone, fmtIndex, type JobSummary } from '@/lib/jobcost'
 import { Loader2, Settings2, Info } from 'lucide-react'
 import { useAutoRefresh } from '@/lib/auto-refresh'
+import { useI18n } from '@/lib/i18n'
 
 // Job costing + Earned Value Management across all job cards (supabase/jobcost_v1.sql).
 // For the CEO and staff with "prices and margin" access. Money is in rupees before GST.
@@ -26,6 +27,7 @@ type Scope = 'active' | 'completed' | 'all'
 const FLAG_ORDER: Record<string, number> = { loss: 0, over_budget: 1, behind: 2, no_costs: 3, ok: 4 }
 
 export default function CostingPage() {
+  const { t: tr } = useI18n()
   const supabase = createClient()
   const [scope, setScope] = useState<Scope>('active')
   const [d, setD] = useState<Overview | null>(null)
@@ -60,7 +62,7 @@ export default function CostingPage() {
       <div className="flex-1 p-4 sm:p-6 max-w-7xl mx-auto w-full space-y-4">
         <div className="flex gap-1 bg-white rounded-xl p-1 border border-slate-100 shadow-sm w-fit">
           {([['active', 'Running jobs'], ['completed', 'Completed'], ['all', 'All']] as [Scope, string][]).map(([k, l]) => (
-            <button key={k} onClick={() => setScope(k)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${scope === k ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>{l}</button>))}
+            <button key={k} onClick={() => setScope(k)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${scope === k ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>{tr(l)}</button>))}
         </div>
 
         {err && <div className="bg-red-50 border border-red-200 text-red-800 rounded-xl p-4 text-sm">{err}</div>}
@@ -68,35 +70,35 @@ export default function CostingPage() {
 
         {d && t && (<>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Tile label={`Revenue · ${t.jobs} jobs`} value={inr(t.revenue)} sub={`budget ${inr(t.bac)}`} />
-            <Tile label="Spent so far" value={inr(t.ac)} sub={`earned value ${inr(t.ev)}`} />
-            <Tile label="CPI · SPI (all jobs)" value={`${fmtIndex(t.cpi)} · ${fmtIndex(t.spi)}`} tone={indexTone(Math.min(t.cpi ?? 1, t.spi ?? 1), 0.9)}
-              sub="cost and schedule efficiency" />
-            <Tile label="Margin: planned → forecast" value={`${pct(t.planned_margin, t.revenue)} → ${pct(t.forecast_margin, t.revenue)}`}
+            <Tile label={tr('Revenue · {jobs} jobs', { jobs: String(t.jobs) })} value={inr(t.revenue)} sub={tr('budget {v1}', { v1: String(inr(t.bac)) })} />
+            <Tile label={tr('Spent so far')} value={inr(t.ac)} sub={tr('earned value {v1}', { v1: String(inr(t.ev)) })} />
+            <Tile label={tr('CPI · SPI (all jobs)')} value={`${fmtIndex(t.cpi)} · ${fmtIndex(t.spi)}`} tone={indexTone(Math.min(t.cpi ?? 1, t.spi ?? 1), 0.9)}
+              sub={tr('cost and schedule efficiency')} />
+            <Tile label={tr('Margin: planned → forecast')} value={`${pct(t.planned_margin, t.revenue)} → ${pct(t.forecast_margin, t.revenue)}`}
               tone={t.forecast_margin < t.planned_margin * 0.9 ? 'text-red-700' : 'text-slate-900'} sub={`${inr(t.planned_margin)} → ${inr(t.forecast_margin)}`} />
           </div>
 
           <div className="flex flex-wrap gap-2 text-xs">
-            {t.over_budget > 0 && <span className="px-2.5 py-1 rounded-full bg-red-100 text-red-800 font-semibold">{t.over_budget} over budget or losing money</span>}
-            {t.behind > 0 && <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-semibold">{t.behind} behind the milestone plan</span>}
-            {t.no_costs > 0 && <span className="px-2.5 py-1 rounded-full bg-slate-200 text-slate-700 font-semibold">{t.no_costs} with work done but no costs entered</span>}
-            {t.estimated_budgets > 0 && <span className="px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 font-semibold">{t.estimated_budgets} budgets estimated (no quotation costing)</span>}
+            {t.over_budget > 0 && <span className="px-2.5 py-1 rounded-full bg-red-100 text-red-800 font-semibold">{t.over_budget} {tr('over budget or losing money')}</span>}
+            {t.behind > 0 && <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 font-semibold">{t.behind} {tr('behind the milestone plan')}</span>}
+            {t.no_costs > 0 && <span className="px-2.5 py-1 rounded-full bg-slate-200 text-slate-700 font-semibold">{t.no_costs} {tr('with work done but no costs entered')}</span>}
+            {t.estimated_budgets > 0 && <span className="px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 font-semibold">{t.estimated_budgets} {tr('budgets estimated (no quotation costing)')}</span>}
           </div>
 
           <div className={`${CARD} overflow-x-auto`}>
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-xs text-slate-500"><tr>
-                {['Job card', 'kW', 'Done', 'Budget', 'Spent', 'Forecast cost', 'CPI', 'SPI', 'Margin plan → forecast', ''].map(h => <th key={h} className="text-left px-3 py-2 whitespace-nowrap">{h}</th>)}
+                {['Job card', 'kW', 'Done', 'Budget', 'Spent', 'Forecast cost', 'CPI', 'SPI', 'Margin plan → forecast', ''].map(h => <th key={h} className="text-left px-3 py-2 whitespace-nowrap">{tr(h)}</th>)}
               </tr></thead>
               <tbody className="divide-y divide-slate-100">
-                {rows.length === 0 && <tr><td colSpan={10} className="px-3 py-8 text-center text-slate-400">No job cards here.</td></tr>}
+                {rows.length === 0 && <tr><td colSpan={10} className="px-3 py-8 text-center text-slate-400">{tr('No job cards here.')}</td></tr>}
                 {rows.map(r => (
                   <tr key={r.project_id} className="hover:bg-slate-50">
                     <td className="px-3 py-2"><Link href={`/staff/projects/${r.project_id}`} className="text-green-700 hover:underline font-medium">{r.job_number ?? r.project_number}</Link>
                       <span className="block text-xs text-slate-500 truncate max-w-[220px]">{r.customer_name ?? r.name}</span></td>
                     <td className="px-3 py-2 tabular-nums">{r.capacity_kwp ?? '—'}</td>
-                    <td className="px-3 py-2 tabular-nums">{r.pct_complete}%<span className="block text-[11px] text-slate-400">plan {r.pct_planned}%</span></td>
-                    <td className="px-3 py-2 tabular-nums">{inr(r.bac)}{r.bac_source !== 'costing' && <span className="block text-[11px] text-slate-400">{r.bac_source === 'estimate' ? 'estimate' : 'set by CEO'}</span>}</td>
+                    <td className="px-3 py-2 tabular-nums">{r.pct_complete}%<span className="block text-[11px] text-slate-400">{tr('plan')} {r.pct_planned}%</span></td>
+                    <td className="px-3 py-2 tabular-nums">{inr(r.bac)}{r.bac_source !== 'costing' && <span className="block text-[11px] text-slate-400">{tr(r.bac_source === 'estimate' ? 'estimate' : 'set by CEO')}</span>}</td>
                     <td className="px-3 py-2 tabular-nums">{inr(r.ac)}</td>
                     <td className="px-3 py-2 tabular-nums">{inr(r.eac)}</td>
                     <td className={`px-3 py-2 tabular-nums font-semibold ${indexTone(r.cpi, d.settings.cpi_warn)}`}>{fmtIndex(r.cpi)}</td>
@@ -111,21 +113,21 @@ export default function CostingPage() {
 
           {Object.keys(d.by_category).length > 0 && (
             <div className={`${CARD} p-4`}>
-              <h3 className="font-semibold text-sm mb-2">Bills entered, by kind</h3>
+              <h3 className="font-semibold text-sm mb-2">{tr('Bills entered, by kind')}</h3>
               <div className="flex flex-wrap gap-2 text-sm">
-                {Object.entries(d.by_category).sort((a, b) => b[1] - a[1]).map(([k, v]) => <span key={k} className="px-3 py-1.5 rounded-lg bg-slate-50">{CATEGORY_LABEL[k] ?? k}: <b>{inr(v)}</b></span>)}
+                {Object.entries(d.by_category).sort((a, b) => b[1] - a[1]).map(([k, v]) => <span key={k} className="px-3 py-1.5 rounded-lg bg-slate-50">{tr(CATEGORY_LABEL[k] ?? k)}: <b>{inr(v)}</b></span>)}
               </div>
-              <p className="text-[11px] text-slate-400 mt-2">Labour from attendance is not in this list; it is added per job card from the hours clocked in at the site.</p>
+              <p className="text-[11px] text-slate-400 mt-2">{tr('Labour from attendance is not in this list; it is added per job card from the hours clocked in at the site.')}</p>
             </div>
           )}
 
           <details className={`${CARD} p-4 text-sm text-slate-600`}>
-            <summary className="cursor-pointer font-semibold text-slate-800 flex items-center gap-2"><Info size={15} className="text-green-600" /> How to use this (Earned Value Management)</summary>
+            <summary className="cursor-pointer font-semibold text-slate-800 flex items-center gap-2"><Info size={15} className="text-green-600" /> {tr('How to use this (Earned Value Management)')}</summary>
             <ul className="mt-2 list-disc pl-5 space-y-1 text-[13px]">
-              <li><b>Budget (BAC)</b> is the quotation costing’s cost before profit. Jobs without a costing use revenue × (1 − target margin) until the CEO sets a budget.</li>
-              <li><b>Spent (AC)</b> = bills entered on the job card + attendance hours at the site × the labour rate. Enter bills the same week they come, or CPI looks better than it is.</li>
-              <li><b>Earned value</b> = budget × weighted milestones done. <b>CPI</b> below 1: the work done cost more than planned. <b>SPI</b> below 1: behind the milestone dates.</li>
-              <li><b>Weekly:</b> open the red and amber jobs first; ask what caused the overrun (rework, extra material, extra trips) and record the lesson.</li>
+              <li><b>{tr('Budget (BAC)')}</b> {tr('is the quotation costing’s cost before profit. Jobs without a costing use revenue × (1 − target margin) until the CEO sets a budget.')}</li>
+              <li><b>{tr('Spent (AC)')}</b> {tr('= bills entered on the job card + attendance hours at the site × the labour rate. Enter bills the same week they come, or CPI looks better than it is.')}</li>
+              <li><b>{tr('Earned value')}</b> {tr('= budget × weighted milestones done.')} <b>{tr('CPI')}</b> {tr('below 1: the work done cost more than planned.')} <b>{tr('SPI')}</b> {tr('below 1: behind the milestone dates.')}</li>
+              <li><b>{tr('Weekly:')}</b> {tr('open the red and amber jobs first; ask what caused the overrun (rework, extra material, extra trips) and record the lesson.')}</li>
             </ul>
           </details>
 
@@ -138,9 +140,10 @@ export default function CostingPage() {
 }
 
 function Tile({ label, value, sub, tone = 'text-slate-900' }: { label: string; value: string; sub?: string; tone?: string }) {
+  const { t } = useI18n()
   return (
     <div className={`${CARD} px-4 py-3`}>
-      <p className="text-xs text-slate-500">{label}</p>
+      <p className="text-xs text-slate-500">{t(label)}</p>
       <p className={`text-xl font-bold tabular-nums ${tone}`}>{value}</p>
       {sub && <p className="text-[11px] text-slate-400">{sub}</p>}
     </div>
@@ -148,6 +151,7 @@ function Tile({ label, value, sub, tone = 'text-slate-900' }: { label: string; v
 }
 
 function SettingsCard({ s, onSaved }: { s: Settings; onSaved: () => void }) {
+  const { t } = useI18n()
   const supabase = createClient()
   const [open, setOpen] = useState(false)
   const [v, setV] = useState({ labour_rate_hour: String(s.labour_rate_hour ?? 125), target_margin_pct: String(s.target_margin_pct ?? 20), cpi_warn: String(s.cpi_warn ?? 0.95), spi_warn: String(s.spi_warn ?? 0.9) })
@@ -163,16 +167,16 @@ function SettingsCard({ s, onSaved }: { s: Settings; onSaved: () => void }) {
   }
   return (
     <div className={`${CARD} p-4`}>
-      <button onClick={() => setOpen(!open)} className="font-semibold text-sm flex items-center gap-2"><Settings2 size={15} className="text-green-600" /> Settings (CEO)</button>
+      <button onClick={() => setOpen(!open)} className="font-semibold text-sm flex items-center gap-2"><Settings2 size={15} className="text-green-600" /> {t('Settings (CEO)')}</button>
       {open && (<div className="mt-3 space-y-3">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <label className="text-xs text-slate-500">Labour rate (₹ / hour)<input type="number" min="0" className={INPUT} value={v.labour_rate_hour} onChange={e => setV({ ...v, labour_rate_hour: e.target.value })} /></label>
-          <label className="text-xs text-slate-500">Target margin % (for estimates)<input type="number" min="0" max="80" className={INPUT} value={v.target_margin_pct} onChange={e => setV({ ...v, target_margin_pct: e.target.value })} /></label>
-          <label className="text-xs text-slate-500">Warn when CPI below<input type="number" step="0.01" min="0.5" max="1.2" className={INPUT} value={v.cpi_warn} onChange={e => setV({ ...v, cpi_warn: e.target.value })} /></label>
-          <label className="text-xs text-slate-500">Warn when SPI below<input type="number" step="0.01" min="0.5" max="1.2" className={INPUT} value={v.spi_warn} onChange={e => setV({ ...v, spi_warn: e.target.value })} /></label>
+          <label className="text-xs text-slate-500">{t('Labour rate (₹ / hour)')}<input type="number" min="0" className={INPUT} value={v.labour_rate_hour} onChange={e => setV({ ...v, labour_rate_hour: e.target.value })} /></label>
+          <label className="text-xs text-slate-500">{t('Target margin % (for estimates)')}<input type="number" min="0" max="80" className={INPUT} value={v.target_margin_pct} onChange={e => setV({ ...v, target_margin_pct: e.target.value })} /></label>
+          <label className="text-xs text-slate-500">{t('Warn when CPI below')}<input type="number" step="0.01" min="0.5" max="1.2" className={INPUT} value={v.cpi_warn} onChange={e => setV({ ...v, cpi_warn: e.target.value })} /></label>
+          <label className="text-xs text-slate-500">{t('Warn when SPI below')}<input type="number" step="0.01" min="0.5" max="1.2" className={INPUT} value={v.spi_warn} onChange={e => setV({ ...v, spi_warn: e.target.value })} /></label>
         </div>
         <div>
-          <p className="text-xs text-slate-500 mb-1">Milestone weights for earned value: how much of the job’s cost each milestone stands for (total {total}; only the ratio matters, 0 = not counted).</p>
+          <p className="text-xs text-slate-500 mb-1">{t('Milestone weights for earned value: how much of the job’s cost each milestone stands for (total')} {total}{t('; only the ratio matters, 0 = not counted).')}</p>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             {STAGES.map(st => (
               <label key={st.code} className="text-[11px] text-slate-500">{st.name}
@@ -180,7 +184,7 @@ function SettingsCard({ s, onSaved }: { s: Settings; onSaved: () => void }) {
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <button onClick={save} className="px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold">Save settings</button>
+          <button onClick={save} className="px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold">{t('Save settings')}</button>
           {msg && <span className={`text-xs ${msg.ok ? 'text-green-700' : 'text-red-700'}`}>{msg.t}</span>}
         </div>
       </div>)}
@@ -189,6 +193,7 @@ function SettingsCard({ s, onSaved }: { s: Settings; onSaved: () => void }) {
 }
 
 function LabourRates() {
+  const { t } = useI18n()
   const supabase = createClient()
   const [open, setOpen] = useState(false)
   const [rows, setRows] = useState<{ id: string; name: string; designation: string | null; rate: number | null }[] | null>(null)
@@ -202,20 +207,20 @@ function LabourRates() {
   const save = async (id: string) => {
     const raw = edit[id]
     const { error } = await supabase.rpc('set_labour_rate', { p_employee: id, p_rate: raw === '' ? null : Number(raw) })
-    if (error) setMsg(error.message); else { setMsg('Saved'); load() }
+    if (error) setMsg(error.message); else { setMsg(t('Saved')); load() }
   }
   return (
     <div className={`${CARD} p-4`}>
-      <button onClick={() => { setOpen(!open); if (!rows) load() }} className="font-semibold text-sm flex items-center gap-2"><Settings2 size={15} className="text-green-600" /> Labour rate per person (CEO only)</button>
+      <button onClick={() => { setOpen(!open); if (!rows) load() }} className="font-semibold text-sm flex items-center gap-2"><Settings2 size={15} className="text-green-600" /> {t('Labour rate per person (CEO only)')}</button>
       {open && (<div className="mt-2">
-        <p className="text-xs text-slate-500 mb-2">Cost to the company per hour (salary + benefits ÷ working hours). Leave empty to use the company rate. Only you see these.</p>
+        <p className="text-xs text-slate-500 mb-2">{t('Cost to the company per hour (salary + benefits ÷ working hours). Leave empty to use the company rate. Only you see these.')}</p>
         {msg && <p className="text-xs text-slate-600 mb-2">{msg}</p>}
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
           {(rows ?? []).map(r => (
             <div key={r.id} className="flex items-center gap-2 text-sm">
               <span className="flex-1 truncate">{r.name}<span className="text-[11px] text-slate-400"> {r.designation ?? ''}</span></span>
-              <input type="number" min="0" placeholder="company" className={`${INPUT} w-24`} value={edit[r.id] ?? (r.rate ?? '')} onChange={e => setEdit({ ...edit, [r.id]: e.target.value })} />
-              {edit[r.id] !== undefined && <button onClick={() => save(r.id)} className="text-xs text-green-700 font-semibold">Save</button>}
+              <input type="number" min="0" placeholder={t('company')} className={`${INPUT} w-24`} value={edit[r.id] ?? (r.rate ?? '')} onChange={e => setEdit({ ...edit, [r.id]: e.target.value })} />
+              {edit[r.id] !== undefined && <button onClick={() => save(r.id)} className="text-xs text-green-700 font-semibold">{t('Save')}</button>}
             </div>))}
         </div>
       </div>)}

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { PRICE_MODES, perKwWarning, buildPrice, GST_RATE, inr, type PriceMode } from '@/lib/workflow'
+import { useI18n } from '@/lib/i18n'
 
 // How the price is typed:
 //   per_kw      ₹/kW before GST (GST is added on top)
@@ -25,6 +26,7 @@ export default function PriceInput({ label = 'Price', kw, value, extras = 0, dis
   placeholder?: string
   price?: Omit<Parameters<typeof buildPrice>[0], 'kw' | 'pricePerKw' | 'extras' | 'discount'>   // region, panels … so subsidy matches
 }) {
+  const { t } = useI18n()
   const calc = (v: PriceValue) => kw > 0 && (v.ppk > 0 || (v.entry ?? 0) > 0)
     ? buildPrice({ ...(price ?? {}), kw, pricePerKw: v.ppk, extras, discount, entryMode: v.mode, entryValue: v.entry }) : null
   const textFor = (v: PriceValue) => v.mode === 'per_kw' ? (v.ppk > 0 ? String(Math.round(v.ppk * 100) / 100) : '') : v.entry ? String(v.entry) : ''
@@ -63,7 +65,7 @@ export default function PriceInput({ label = 'Price', kw, value, extras = 0, dis
     <div className="space-y-1">
       <span className="text-xs font-medium text-slate-600 block">{label}</span>
       <div className="flex gap-2 flex-col sm:flex-row">
-        <select className={`${INPUT} sm:w-auto shrink-0`} value={value.mode} disabled={disabled} onChange={e => switchMode(e.target.value as PriceMode)} aria-label="How the price is typed">
+        <select className={`${INPUT} sm:w-auto shrink-0`} value={value.mode} disabled={disabled} onChange={e => switchMode(e.target.value as PriceMode)} aria-label={t('How the price is typed')}>
           {PRICE_MODES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
         <input className={INPUT} type="number" min="0" step="1" inputMode="decimal" disabled={disabled} value={raw} placeholder={placeholder}
@@ -71,8 +73,8 @@ export default function PriceInput({ label = 'Price', kw, value, extras = 0, dis
       </div>
       {p && (
         <p className="text-[11px] text-slate-600">
-          Customer pays <b>{inr(p.total)}</b> incl. GST{value.mode === 'total_incl' ? ' (exactly as typed)' : value.mode === 'per_kw_incl' ? ` (${inr(value.entry)}/kW × ${kw} kW${extras - discount ? ' + extras − discount' : ''})` : ''}
-          {' '}= {inr(p.system)} + GST {inr(p.gst)} · {inr(Math.round(p.pricePerKw))}/kW before GST
+          {t('Customer pays')} <b>{inr(p.total)}</b> {t('incl. GST')}{value.mode === 'total_incl' ? t(' (exactly as typed)') : value.mode === 'per_kw_incl' ? t(' ({v1}/kW × {kw} kW{v3})', { v1: String(inr(value.entry)), kw: String(kw), v3: String(extras - discount ? ' + extras − discount' : '') }) : ''}
+          {' '}= {inr(p.system)} {t('+ GST')} {inr(p.gst)} · {inr(Math.round(p.pricePerKw))}{t('/kW before GST')}
         </p>
       )}
       {warn && <p className="text-[11px] text-amber-700 flex gap-1"><AlertTriangle size={12} className="shrink-0 mt-0.5" />{warn}</p>}

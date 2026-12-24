@@ -11,6 +11,7 @@ import { isManager } from '@/lib/workflow'
 import { lostLabel, SOURCE_LABELS } from '@/lib/growth'
 import { STAGES, STAGE_LABEL, SEGMENT_LABEL, lakh, monthName, shortDate, type DealRow } from '@/lib/pipeline'
 import { useAutoRefresh } from '@/lib/auto-refresh'
+import { useI18n } from '@/lib/i18n'
 
 type Tab = 'week' | 'forecast' | 'kpis'
 const CARD = 'bg-white rounded-xl border border-slate-100 shadow-sm'
@@ -51,20 +52,21 @@ function Tile({ k, v, s, tone }: { k: string; v: string; s?: string; tone?: stri
 }
 
 function Deals({ title, hint, rows, extra, empty }: { title: string; hint?: string; rows: DealRow[]; extra?: (r: DealRow) => React.ReactNode; empty: string }) {
+  const { t } = useI18n()
   return (
     <div className={CARD}>
       <div className="px-5 py-3 border-b border-slate-100 flex items-baseline gap-2 flex-wrap">
-        <h3 className="font-semibold text-sm">{title}</h3><span className={`text-xs font-bold ${rows.length ? 'text-amber-700' : 'text-slate-400'}`}>{rows.length}</span>
-        {hint && <span className="text-[11px] text-slate-400">{hint}</span>}
+        <h3 className="font-semibold text-sm">{t(title)}</h3><span className={`text-xs font-bold ${rows.length ? 'text-amber-700' : 'text-slate-400'}`}>{rows.length}</span>
+        {hint && <span className="text-[11px] text-slate-400">{t(hint)}</span>}
       </div>
       {rows.length === 0 ? <p className="px-5 py-4 text-sm text-slate-400">{empty}</p> : (
         <div className="overflow-x-auto"><table className="w-full text-xs">
-          <thead><tr className="border-b border-slate-100"><th className={`${TH} pl-5`}>Customer</th><th className={TH}>Stage</th><th className={`${TH} text-right`}>Value</th><th className={`${TH} text-right`}>Chance</th><th className={TH}>Owner</th><th className={TH}>Detail</th></tr></thead>
+          <thead><tr className="border-b border-slate-100"><th className={`${TH} pl-5`}>{t('Customer')}</th><th className={TH}>{t('Stage')}</th><th className={`${TH} text-right`}>{t('Value')}</th><th className={`${TH} text-right`}>{t('Chance')}</th><th className={TH}>{t('Owner')}</th><th className={TH}>{t('Detail')}</th></tr></thead>
           <tbody>{rows.map(r => (
             <tr key={r.id} className="border-b border-slate-50 hover:bg-slate-50">
               <td className={`${TD} pl-5`}><Link href={`/staff/quotations/${r.id}`} className="font-medium text-green-800 hover:underline">{r.customer}</Link>
-                <span className="block text-[10px] text-slate-400 font-mono">{r.number}{r.hot ? ' · 🔥' : ''}{r.grade ? ` · grade ${r.grade}` : ''}</span></td>
-              <td className={`${TD} text-slate-600`}>{STAGE_LABEL[r.stage] ?? r.stage}</td>
+                <span className="block text-[10px] text-slate-400 font-mono">{r.number}{r.hot ? ' · 🔥' : ''}{r.grade ? t(' · grade {grade}', { grade: String(r.grade) }) : ''}</span></td>
+              <td className={`${TD} text-slate-600`}>{t(STAGE_LABEL[r.stage] ?? r.stage)}</td>
               <td className={`${TD} text-right tabular-nums`}>{lakh(r.value)}</td>
               <td className={`${TD} text-right tabular-nums text-slate-600`}>{r.prob}%</td>
               <td className={`${TD} text-slate-600`}>{r.owner ?? '—'}</td>
@@ -77,6 +79,7 @@ function Deals({ title, hint, rows, extra, empty }: { title: string; hint?: stri
 }
 
 export default function PipelinePage() {
+  const { t: tr } = useI18n()
   const supabase = createClient()
   const [ok, setOk] = useState<boolean | null>(null)
   const [isCeo, setIsCeo] = useState(false)
@@ -154,7 +157,7 @@ export default function PipelinePage() {
   }
 
   if (ok === null) return <div className="flex items-center justify-center h-screen"><Loader2 className="animate-spin text-green-600" /></div>
-  if (!ok) return <div className="p-10 text-center text-slate-500">The pipeline review is for the CEO, the admin managers and the Business Development Manager.</div>
+  if (!ok) return <div className="p-10 text-center text-slate-500">{tr('The pipeline review is for the CEO, the admin managers and the Business Development Manager.')}</div>
 
   const tabs: [Tab, string][] = [['week', 'This week'], ['forecast', 'Forecast'], ['kpis', 'KPIs & velocity']]
   return (
@@ -164,7 +167,7 @@ export default function PipelinePage() {
         <div className="flex gap-1 bg-white border border-slate-100 rounded-xl p-1 w-fit shadow-sm" role="tablist">
           {tabs.map(([k, l]) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-              className={`px-4 py-1.5 rounded-lg text-sm font-semibold ${tab === k ? 'bg-green-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{l}</button>
+              className={`px-4 py-1.5 rounded-lg text-sm font-semibold ${tab === k ? 'bg-green-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{tr(l)}</button>
           ))}
         </div>
         {err && <p className="text-sm text-red-600 bg-red-50 rounded-lg px-4 py-2">{err}</p>}
@@ -172,7 +175,7 @@ export default function PipelinePage() {
         {/* ── THIS WEEK ── */}
         {tab === 'week' && (!rv ? <Loader2 className="animate-spin text-green-600" /> : (
           <>
-            <p className="text-sm text-slate-600">Week of <b>{shortDate(rv.week_start)}</b> – {shortDate(rv.week_end)}. Go through each list with the team, agree the next step for every deal, then record the review below.</p>
+            <p className="text-sm text-slate-600">{tr('Week of')} <b>{shortDate(rv.week_start)}</b> – {shortDate(rv.week_end)}{tr('. Go through each list with the team, agree the next step for every deal, then record the review below.')}</p>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <Tile k="Open deals" v={String(rv.summary.open)} s={`${lakh(rv.summary.value)} before GST`} />
               <Tile k="Weighted pipeline" v={lakh(rv.summary.weighted)} s="value × win chance" />
@@ -180,31 +183,31 @@ export default function PipelinePage() {
               <Tile k="This week's review" v={rv.review ? 'Done' : 'Not yet'} s={rv.review ? `${rv.review.done_by_name} · ${shortDate(rv.review.done_at)}` : 'record it below'}
                 tone={rv.review ? 'bg-emerald-50 border border-emerald-200' : 'bg-amber-50 border border-amber-200'} />
             </div>
-            <Deals title="Follow-ups overdue" rows={rv.overdue} empty="No overdue follow-ups. 👏"
-              extra={r => <span className="text-red-600 font-semibold">{r.days_overdue} day{r.days_overdue === 1 ? '' : 's'} late</span>} />
-            <Deals title="Stale deals" hint="stuck in a stage longer than the limit" rows={rv.stale} empty="Nothing stuck."
-              extra={r => <span>{r.days_in_stage} days in stage (limit {rv.stale_days[r.stage] ?? '—'}) · last touched {r.idle_days}d ago</span>} />
-            <Deals title="Closing this month" hint="by weighted value" rows={rv.closing} empty="No deals expected to close this month — set close dates on quotations with customers."
-              extra={r => <span>closes {shortDate(r.close)} · weighted {lakh(r.weighted)}{r.slips ? ` · moved ${r.slips}×` : ''}</span>} />
-            <Deals title="Close date has passed" hint="still open — win it, lose it or move the date" rows={rv.slipped} empty="None."
-              extra={r => <span className="text-red-600">was {shortDate(r.close)}{r.slips ? ` · moved ${r.slips}×` : ''}</span>} />
-            <Deals title="With the customer but no close date" rows={rv.no_date} empty="Every quotation with a customer has a close date."
-              extra={() => <span className="text-amber-700">open it and set a close date</span>} />
-            <Deals title="New losses (last 7 days)" rows={rv.losses} empty="No losses this week."
+            <Deals title={tr('Follow-ups overdue')} rows={rv.overdue} empty={tr('No overdue follow-ups. 👏')}
+              extra={r => <span className="text-red-600 font-semibold">{r.days_overdue} {tr('day')}{r.days_overdue === 1 ? '' : 's'} {tr('late')}</span>} />
+            <Deals title={tr('Stale deals')} hint={tr('stuck in a stage longer than the limit')} rows={rv.stale} empty={tr('Nothing stuck.')}
+              extra={r => <span>{r.days_in_stage} {tr('days in stage (limit')} {rv.stale_days[r.stage] ?? '—'}{tr(') · last touched')} {r.idle_days}{tr('d ago')}</span>} />
+            <Deals title={tr('Closing this month')} hint={tr('by weighted value')} rows={rv.closing} empty={tr('No deals expected to close this month — set close dates on quotations with customers.')}
+              extra={r => <span>{tr('closes')} {shortDate(r.close)} {tr('· weighted')} {lakh(r.weighted)}{r.slips ? tr(' · moved {slips}×', { slips: String(r.slips) }) : ''}</span>} />
+            <Deals title={tr('Close date has passed')} hint={tr('still open — win it, lose it or move the date')} rows={rv.slipped} empty={tr('None.')}
+              extra={r => <span className="text-red-600">{tr('was')} {shortDate(r.close)}{r.slips ? tr(' · moved {slips}×', { slips: String(r.slips) }) : ''}</span>} />
+            <Deals title={tr('With the customer but no close date')} rows={rv.no_date} empty={tr('Every quotation with a customer has a close date.')}
+              extra={() => <span className="text-amber-700">{tr('open it and set a close date')}</span>} />
+            <Deals title={tr('New losses (last 7 days)')} rows={rv.losses} empty={tr('No losses this week.')}
               extra={r => <span><b>{lostLabel(r.reason ?? null)}</b>{r.note ? ` — ${r.note}` : ''}{r.lost_by ? ` · ${r.lost_by}` : ''}</span>} />
-            <Deals title="Wins (last 7 days)" rows={rv.wins} empty="No job cards this week yet."
-              extra={r => <span className="text-emerald-700 font-semibold">{r.job_number ?? 'job card'} · {shortDate(r.won_at ?? null)}</span>} />
+            <Deals title={tr('Wins (last 7 days)')} rows={rv.wins} empty={tr('No job cards this week yet.')}
+              extra={r => <span className="text-emerald-700 font-semibold">{r.job_number ?? tr('job card')} · {shortDate(r.won_at ?? null)}</span>} />
 
             <div className={`${CARD} p-5 space-y-3`}>
-              <h3 className="font-semibold text-sm flex items-center gap-2">{rv.review ? <CheckCircle2 size={16} className="text-emerald-600" /> : <AlertTriangle size={16} className="text-amber-600" />} Record this week&apos;s review</h3>
+              <h3 className="font-semibold text-sm flex items-center gap-2">{rv.review ? <CheckCircle2 size={16} className="text-emerald-600" /> : <AlertTriangle size={16} className="text-amber-600" />} {tr('Record this week\'s review')}</h3>
               <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3} maxLength={3000}
-                placeholder="Main decisions: which deals to push, which to drop, who does what by when"
+                placeholder={tr('Main decisions: which deals to push, which to drop, who does what by when')}
                 className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm" />
               <button onClick={saveReview} disabled={busy} className="px-4 py-2 rounded-lg bg-green-700 text-white text-sm font-semibold hover:bg-green-800 disabled:opacity-50">
-                {rv.review ? 'Update review notes' : 'Mark review done'}</button>
+                {tr(rv.review ? 'Update review notes' : 'Mark review done')}</button>
               {rv.past_reviews.length > 0 && (
                 <ul className="text-xs text-slate-600 space-y-1 border-t border-slate-100 pt-3">
-                  {rv.past_reviews.map(p => <li key={p.week_start}><b>Week of {shortDate(p.week_start)}</b> · {p.done_by_name}: {p.notes}</li>)}
+                  {rv.past_reviews.map(p => <li key={p.week_start}><b>{tr('Week of')} {shortDate(p.week_start)}</b> · {p.done_by_name}: {p.notes}</li>)}
                 </ul>
               )}
             </div>
@@ -220,10 +223,10 @@ export default function PipelinePage() {
           return (
             <>
               <div className={`rounded-xl border p-5 ${status[0]}`}>
-                <p className="text-xs text-slate-600">{monthName(fc.month)} · job cards</p>
-                <p className="text-3xl font-bold text-slate-900 tabular-nums">{expected} <span className="text-base font-semibold text-slate-600">expected</span></p>
-                <p className="text-sm text-slate-700">{fc.target.won} won so far + {thisMonth?.expected_jobs ?? 0} expected from {thisMonth?.n ?? 0} deals due to close this month · target {fc.target.min}–{fc.target.max} · <b>{status[1]}</b></p>
-                <p className="text-[11px] text-slate-500 mt-1">Expected = Σ win chance of each deal with a close date this month. Deals without a close date are not counted.</p>
+                <p className="text-xs text-slate-600">{monthName(fc.month)} {tr('· job cards')}</p>
+                <p className="text-3xl font-bold text-slate-900 tabular-nums">{expected} <span className="text-base font-semibold text-slate-600">{tr('expected')}</span></p>
+                <p className="text-sm text-slate-700">{fc.target.won} {tr('won so far +')} {thisMonth?.expected_jobs ?? 0} {tr('expected from')} {thisMonth?.n ?? 0} {tr('deals due to close this month · target')} {fc.target.min}–{fc.target.max} · <b>{status[1]}</b></p>
+                <p className="text-[11px] text-slate-500 mt-1">{tr('Expected = Σ win chance of each deal with a close date this month. Deals without a close date are not counted.')}</p>
               </div>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <Tile k="Open pipeline" v={lakh(fc.totals.value)} s={`${fc.totals.n} deals, before GST`} />
@@ -233,9 +236,9 @@ export default function PipelinePage() {
               </div>
 
               <div className={`${CARD} p-5`}>
-                <h3 className="font-semibold text-sm mb-3">Forecast by expected close month</h3>
+                <h3 className="font-semibold text-sm mb-3">{tr('Forecast by expected close month')}</h3>
                 <div className="overflow-x-auto"><table className="w-full text-xs">
-                  <thead><tr className="border-b border-slate-100"><th className={TH}>Month</th><th className={`${TH} text-right`}>Deals</th><th className={`${TH} text-right`}>Value</th><th className={`${TH} w-1/3`}>Weighted</th><th className={`${TH} text-right`}>Expected job cards</th><th className={TH}>Home · C&amp;I · Agri (weighted)</th></tr></thead>
+                  <thead><tr className="border-b border-slate-100"><th className={TH}>{tr('Month')}</th><th className={`${TH} text-right`}>{tr('Deals')}</th><th className={`${TH} text-right`}>{tr('Value')}</th><th className={`${TH} w-1/3`}>{tr('Weighted')}</th><th className={`${TH} text-right`}>{tr('Expected job cards')}</th><th className={TH}>{tr('Home · C&I · Agri (weighted)')}</th></tr></thead>
                   <tbody>
                     {fc.months.map(m => (
                       <tr key={m.month} className="border-b border-slate-50">
@@ -247,26 +250,26 @@ export default function PipelinePage() {
                         <td className={`${TD} text-slate-600`}>{['home', 'ci', 'agri'].map(s => lakh(m.segments[s]?.weighted ?? 0)).join(' · ')}</td>
                       </tr>
                     ))}
-                    <tr className="text-slate-500"><td className={TD}>Later</td><td className={`${TD} text-right`}>{fc.later.n}</td><td className={TD} /><td className={TD}>{lakh(fc.later.weighted)}</td><td className={TD} /><td className={TD} /></tr>
+                    <tr className="text-slate-500"><td className={TD}>{tr('Later')}</td><td className={`${TD} text-right`}>{fc.later.n}</td><td className={TD} /><td className={TD}>{lakh(fc.later.weighted)}</td><td className={TD} /><td className={TD} /></tr>
                   </tbody>
                 </table></div>
-                <p className="text-[11px] text-slate-400 mt-2">Whole pipeline: {Object.entries(fc.segments).map(([k, b]) => `${SEGMENT_LABEL[k] ?? k} ${b.n} deals, ${lakh(b.weighted)} weighted`).join(' · ') || '—'}.
-                  {fc.totals.estimated > 0 && ` ${fc.totals.estimated} deal values are estimated at ${lakh(fc.price_per_kw)}/kW until priced.`}</p>
+                <p className="text-[11px] text-slate-400 mt-2">{tr('Whole pipeline:')} {Object.entries(fc.segments).map(([k, b]) => `${SEGMENT_LABEL[k] ?? k} ${b.n} deals, ${lakh(b.weighted)} weighted`).join(' · ') || '—'}.
+                  {fc.totals.estimated > 0 && tr(' {estimated} deal values are estimated at {v2}/kW until priced.', { estimated: String(fc.totals.estimated), v2: String(lakh(fc.price_per_kw)) })}</p>
               </div>
 
               <div className="grid lg:grid-cols-2 gap-5">
                 <div className={`${CARD} p-5`}>
-                  <h3 className="font-semibold text-sm mb-3">Pipeline by stage</h3>
+                  <h3 className="font-semibold text-sm mb-3">{tr('Pipeline by stage')}</h3>
                   <table className="w-full text-xs">
-                    <thead><tr className="border-b border-slate-100"><th className={TH}>Stage</th><th className={`${TH} text-right`}>Win chance</th><th className={`${TH} text-right`}>Deals</th><th className={`${TH} text-right`}>Value</th><th className={`${TH} text-right`}>Weighted</th></tr></thead>
+                    <thead><tr className="border-b border-slate-100"><th className={TH}>{tr('Stage')}</th><th className={`${TH} text-right`}>{tr('Win chance')}</th><th className={`${TH} text-right`}>{tr('Deals')}</th><th className={`${TH} text-right`}>{tr('Value')}</th><th className={`${TH} text-right`}>{tr('Weighted')}</th></tr></thead>
                     <tbody>{fc.stages.map(s => (
-                      <tr key={s.stage} className="border-b border-slate-50"><td className={TD}>{STAGE_LABEL[s.stage]}</td><td className={`${TD} text-right`}>{s.prob}%</td>
+                      <tr key={s.stage} className="border-b border-slate-50"><td className={TD}>{tr(STAGE_LABEL[s.stage])}</td><td className={`${TD} text-right`}>{s.prob}%</td>
                         <td className={`${TD} text-right tabular-nums`}>{s.n}</td><td className={`${TD} text-right tabular-nums`}>{lakh(s.value)}</td><td className={`${TD} text-right tabular-nums font-semibold`}>{lakh(s.weighted)}</td></tr>))}</tbody>
                   </table>
                 </div>
                 <div className={`${CARD} p-5`}>
-                  <h3 className="font-semibold text-sm mb-3">Biggest deals due this month</h3>
-                  {fc.top.length === 0 ? <p className="text-sm text-slate-400">No close dates this month yet.</p> : (
+                  <h3 className="font-semibold text-sm mb-3">{tr('Biggest deals due this month')}</h3>
+                  {fc.top.length === 0 ? <p className="text-sm text-slate-400">{tr('No close dates this month yet.')}</p> : (
                     <ul className="text-xs divide-y divide-slate-50">{fc.top.map(t => (
                       <li key={t.id} className="py-1.5 flex items-center gap-2">
                         <Link href={`/staff/quotations/${t.id}`} className="font-medium text-green-800 hover:underline truncate">{t.customer}</Link>
@@ -280,40 +283,40 @@ export default function PipelinePage() {
 
               <div className={`${CARD} p-5 space-y-3`}>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="font-semibold text-sm">Are the win chances right?</h3>
+                  <h3 className="font-semibold text-sm">{tr('Are the win chances right?')}</h3>
                   <span className={`text-[11px] px-2 py-0.5 rounded-full ${fc.calibration.ready ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>
-                    {fc.calibration.ready ? 'Enough history to recalibrate' : `${fc.calibration.months_of_history} of 6 months of history · ${fc.calibration.closed} closed deals (need 10)`}</span>
-                  {fc.calibrated_at && <span className="text-[11px] text-slate-400">last set from real history {shortDate(fc.calibrated_at)}</span>}
+                    {fc.calibration.ready ? tr('Enough history to recalibrate') : tr('{months_of_history} of 6 months of history · {closed} closed deals (need 10)', { months_of_history: String(fc.calibration.months_of_history), closed: String(fc.calibration.closed) })}</span>
+                  {fc.calibrated_at && <span className="text-[11px] text-slate-400">{tr('last set from real history')} {shortDate(fc.calibrated_at)}</span>}
                   {isCeo && !cfg && <span className="ml-auto flex gap-2">
-                    <button onClick={() => openCfg(false)} className="text-xs font-semibold text-green-700 hover:underline">Edit settings</button>
-                    <button onClick={() => openCfg(true)} disabled={!fc.calibration.ready} title={fc.calibration.ready ? '' : 'Wait for 6 months and 10 closed deals'}
-                      className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-green-700 text-white disabled:opacity-40">Use real win rates</button></span>}
+                    <button onClick={() => openCfg(false)} className="text-xs font-semibold text-green-700 hover:underline">{tr('Edit settings')}</button>
+                    <button onClick={() => openCfg(true)} disabled={!fc.calibration.ready} title={tr(fc.calibration.ready ? '' : 'Wait for 6 months and 10 closed deals')}
+                      className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-green-700 text-white disabled:opacity-40">{tr('Use real win rates')}</button></span>}
                 </div>
                 <table className="w-full text-xs">
-                  <thead><tr className="border-b border-slate-100"><th className={TH}>Stage reached</th><th className={`${TH} text-right`}>Chance used now</th><th className={`${TH} text-right`}>Closed deals that reached it (12 months)</th><th className={`${TH} text-right`}>Won</th><th className={`${TH} text-right`}>Real win rate</th></tr></thead>
+                  <thead><tr className="border-b border-slate-100"><th className={TH}>{tr('Stage reached')}</th><th className={`${TH} text-right`}>{tr('Chance used now')}</th><th className={`${TH} text-right`}>{tr('Closed deals that reached it (12 months)')}</th><th className={`${TH} text-right`}>{tr('Won')}</th><th className={`${TH} text-right`}>{tr('Real win rate')}</th></tr></thead>
                   <tbody>{fc.calibration.stages.map(s => (
-                    <tr key={s.stage} className="border-b border-slate-50"><td className={TD}>{STAGE_LABEL[s.stage]}</td><td className={`${TD} text-right`}>{fc.probs[s.stage]}%</td>
+                    <tr key={s.stage} className="border-b border-slate-50"><td className={TD}>{tr(STAGE_LABEL[s.stage])}</td><td className={`${TD} text-right`}>{fc.probs[s.stage]}%</td>
                       <td className={`${TD} text-right tabular-nums`}>{s.reached}</td><td className={`${TD} text-right tabular-nums`}>{s.won}</td>
                       <td className={`${TD} text-right font-semibold ${s.rate != null && Math.abs(s.rate - fc.probs[s.stage]) >= 15 ? 'text-amber-700' : ''}`}>{s.rate == null ? '—' : `${s.rate}%`}</td></tr>))}</tbody>
                 </table>
-                <p className="text-[11px] text-slate-400">Start with the default chances. After 6 months, compare them with the real win rate of deals that reached each stage and use the real numbers (amber = more than 15 points apart).</p>
+                <p className="text-[11px] text-slate-400">{tr('Start with the default chances. After 6 months, compare them with the real win rate of deals that reached each stage and use the real numbers (amber = more than 15 points apart).')}</p>
                 {cfg && (
                   <div className="border-t border-slate-100 pt-3 space-y-3">
                     <div className="overflow-x-auto"><table className="text-xs">
-                      <thead><tr><th className={TH}>Stage</th><th className={TH}>Win chance %</th><th className={TH}>Stale after (days)</th></tr></thead>
+                      <thead><tr><th className={TH}>{tr('Stage')}</th><th className={TH}>{tr('Win chance %')}</th><th className={TH}>{tr('Stale after (days)')}</th></tr></thead>
                       <tbody>{STAGES.map(s => (
-                        <tr key={s}><td className={TD}>{STAGE_LABEL[s]}</td>
-                          <td className={TD}><input type="number" min={0} max={100} value={cfg.probs[s]} onChange={e => setCfg({ ...cfg, probs: { ...cfg.probs, [s]: e.target.value } })} className="w-20 border border-slate-200 rounded px-2 py-1" aria-label={`${STAGE_LABEL[s]} win chance`} /></td>
-                          <td className={TD}><input type="number" min={1} max={90} value={cfg.stale[s]} onChange={e => setCfg({ ...cfg, stale: { ...cfg.stale, [s]: e.target.value } })} className="w-20 border border-slate-200 rounded px-2 py-1" aria-label={`${STAGE_LABEL[s]} stale days`} /></td></tr>))}</tbody>
+                        <tr key={s}><td className={TD}>{tr(STAGE_LABEL[s])}</td>
+                          <td className={TD}><input type="number" min={0} max={100} value={cfg.probs[s]} onChange={e => setCfg({ ...cfg, probs: { ...cfg.probs, [s]: e.target.value } })} className="w-20 border border-slate-200 rounded px-2 py-1" aria-label={tr('{v1} win chance', { v1: String(STAGE_LABEL[s]) })} /></td>
+                          <td className={TD}><input type="number" min={1} max={90} value={cfg.stale[s]} onChange={e => setCfg({ ...cfg, stale: { ...cfg.stale, [s]: e.target.value } })} className="w-20 border border-slate-200 rounded px-2 py-1" aria-label={tr('{v1} stale days', { v1: String(STAGE_LABEL[s]) })} /></td></tr>))}</tbody>
                     </table></div>
                     <div className="flex flex-wrap gap-4 text-xs text-slate-600">
-                      <label>Default close date after sharing (days) <input type="number" value={cfg.close} onChange={e => setCfg({ ...cfg, close: e.target.value })} className="ml-1 w-20 border border-slate-200 rounded px-2 py-1" /></label>
-                      <label>₹ per kW for unpriced deals (before GST) <input type="number" value={cfg.price} onChange={e => setCfg({ ...cfg, price: e.target.value })} className="ml-1 w-28 border border-slate-200 rounded px-2 py-1" /></label>
+                      <label>{tr('Default close date after sharing (days)')} <input type="number" value={cfg.close} onChange={e => setCfg({ ...cfg, close: e.target.value })} className="ml-1 w-20 border border-slate-200 rounded px-2 py-1" /></label>
+                      <label>{tr('₹ per kW for unpriced deals (before GST)')} <input type="number" value={cfg.price} onChange={e => setCfg({ ...cfg, price: e.target.value })} className="ml-1 w-28 border border-slate-200 rounded px-2 py-1" /></label>
                     </div>
                     <div className="flex gap-2">
-                      <button onClick={() => saveCfg(false)} disabled={busy} className="px-4 py-2 rounded-lg bg-green-700 text-white text-sm font-semibold disabled:opacity-50">Save</button>
-                      {fc.calibration.ready && <button onClick={() => saveCfg(true)} disabled={busy} className="px-4 py-2 rounded-lg bg-emerald-50 text-emerald-800 text-sm font-semibold border border-emerald-200">Save as recalibrated</button>}
-                      <button onClick={() => setCfg(null)} className="px-3 py-2 rounded-lg text-sm text-slate-600 hover:bg-slate-100">Cancel</button>
+                      <button onClick={() => saveCfg(false)} disabled={busy} className="px-4 py-2 rounded-lg bg-green-700 text-white text-sm font-semibold disabled:opacity-50">{tr('Save')}</button>
+                      {fc.calibration.ready && <button onClick={() => saveCfg(true)} disabled={busy} className="px-4 py-2 rounded-lg bg-emerald-50 text-emerald-800 text-sm font-semibold border border-emerald-200">{tr('Save as recalibrated')}</button>}
+                      <button onClick={() => setCfg(null)} className="px-3 py-2 rounded-lg text-sm text-slate-600 hover:bg-slate-100">{tr('Cancel')}</button>
                     </div>
                   </div>
                 )}
@@ -327,7 +330,7 @@ export default function PipelinePage() {
           <>
             <div className="flex gap-1 flex-wrap">
               {[['30 days', 30], ['90 days', 90], ['6 months', 182], ['12 months', 365]].map(([l, d]) => (
-                <button key={l} onClick={() => setDays(Number(d))} className={`px-3 py-1 rounded-full text-xs font-semibold ${days === d ? 'bg-green-700 text-white' : 'bg-white border border-slate-200 text-slate-600'}`}>{l}</button>
+                <button key={l} onClick={() => setDays(Number(d))} className={`px-3 py-1 rounded-full text-xs font-semibold ${days === d ? 'bg-green-700 text-white' : 'bg-white border border-slate-200 text-slate-600'}`}>{tr(String(l))}</button>
               ))}
             </div>
             {!kp ? <Loader2 className="animate-spin text-green-600" /> : (
@@ -339,17 +342,17 @@ export default function PipelinePage() {
                   <Tile k="Sales cycle" v={kp.avg_cycle == null ? '—' : `${kp.avg_cycle} days`} s={kp.median_cycle == null ? 'enquiry → job card' : `median ${kp.median_cycle} days · enquiry → job card`} />
                 </div>
                 <div className="rounded-xl border border-green-200 bg-green-50 p-5">
-                  <p className="text-xs text-green-900 font-semibold">Sales velocity</p>
-                  <p className="text-3xl font-bold text-slate-900 tabular-nums">{kp.velocity_day == null ? '—' : `${lakh(kp.velocity_day)} / day`}
-                    {kp.velocity_day != null && <span className="text-base font-semibold text-slate-600"> · {lakh(kp.velocity_day * 30)} / month</span>}</p>
-                  <p className="text-sm text-slate-700 mt-1">{kp.open} open deals × {lakh(kp.avg_deal)} average deal × {kp.win_rate ?? '—'}% win rate ÷ {kp.avg_cycle ?? '—'} days</p>
-                  <p className="text-[11px] text-slate-500 mt-1">To raise it: more qualified deals, a bigger average deal (₹/kW, batteries, upgrades), a higher win rate, or a shorter cycle (faster site visits and approvals).</p>
+                  <p className="text-xs text-green-900 font-semibold">{tr('Sales velocity')}</p>
+                  <p className="text-3xl font-bold text-slate-900 tabular-nums">{kp.velocity_day == null ? '—' : tr('{v1} / day', { v1: String(lakh(kp.velocity_day)) })}
+                    {kp.velocity_day != null && <span className="text-base font-semibold text-slate-600"> · {lakh(kp.velocity_day * 30)} {tr('/ month')}</span>}</p>
+                  <p className="text-sm text-slate-700 mt-1">{kp.open} {tr('open deals ×')} {lakh(kp.avg_deal)} {tr('average deal ×')} {kp.win_rate ?? '—'}{tr('% win rate ÷')} {kp.avg_cycle ?? '—'} {tr('days')}</p>
+                  <p className="text-[11px] text-slate-500 mt-1">{tr('To raise it: more qualified deals, a bigger average deal (₹/kW, batteries, upgrades), a higher win rate, or a shorter cycle (faster site visits and approvals).')}</p>
                 </div>
 
                 <div className={`${CARD} p-5`}>
-                  <h3 className="font-semibold text-sm mb-3">Last 6 months</h3>
+                  <h3 className="font-semibold text-sm mb-3">{tr('Last 6 months')}</h3>
                   <div className="overflow-x-auto"><table className="w-full text-xs">
-                    <thead><tr className="border-b border-slate-100"><th className={TH}>Month</th><th className={`${TH} text-right`}>Won</th><th className={`${TH} text-right`}>Lost</th><th className={`${TH} text-right`}>Win rate</th><th className={`${TH} text-right`}>Value won</th><th className={`${TH} text-right`}>₹ / kW</th><th className={`${TH} text-right`}>Cycle (days)</th></tr></thead>
+                    <thead><tr className="border-b border-slate-100"><th className={TH}>{tr('Month')}</th><th className={`${TH} text-right`}>{tr('Won')}</th><th className={`${TH} text-right`}>{tr('Lost')}</th><th className={`${TH} text-right`}>{tr('Win rate')}</th><th className={`${TH} text-right`}>{tr('Value won')}</th><th className={`${TH} text-right`}>{tr('₹ / kW')}</th><th className={`${TH} text-right`}>{tr('Cycle (days)')}</th></tr></thead>
                     <tbody>{kp.trend.map(t => (
                       <tr key={t.month} className="border-b border-slate-50"><td className={TD}>{monthName(t.month)}</td><td className={`${TD} text-right`}>{t.won}</td><td className={`${TD} text-right`}>{t.lost}</td>
                         <td className={`${TD} text-right font-semibold`}>{t.won + t.lost ? `${Math.round((100 * t.won) / (t.won + t.lost))}%` : '—'}</td>
@@ -359,21 +362,21 @@ export default function PipelinePage() {
 
                 <div className="grid lg:grid-cols-2 gap-5">
                   <div className={`${CARD} p-5`}>
-                    <h3 className="font-semibold text-sm mb-3">By lead source <span className="font-normal text-slate-400">(enquiries in the period)</span></h3>
+                    <h3 className="font-semibold text-sm mb-3">{tr('By lead source')} <span className="font-normal text-slate-400">{tr('(enquiries in the period)')}</span></h3>
                     <table className="w-full text-xs">
-                      <thead><tr className="border-b border-slate-100"><th className={TH}>Source</th><th className={`${TH} text-right`}>Leads</th><th className={`${TH} text-right`}>Won</th><th className={`${TH} text-right`}>Lost</th><th className={`${TH} text-right`}>Win rate</th><th className={`${TH} text-right`}>Value won</th></tr></thead>
+                      <thead><tr className="border-b border-slate-100"><th className={TH}>{tr('Source')}</th><th className={`${TH} text-right`}>{tr('Leads')}</th><th className={`${TH} text-right`}>{tr('Won')}</th><th className={`${TH} text-right`}>{tr('Lost')}</th><th className={`${TH} text-right`}>{tr('Win rate')}</th><th className={`${TH} text-right`}>{tr('Value won')}</th></tr></thead>
                       <tbody>{kp.by_source.map(s => (
-                        <tr key={s.source} className="border-b border-slate-50"><td className={TD}>{SOURCE_LABELS[s.source] ?? s.source}</td><td className={`${TD} text-right`}>{s.leads}</td><td className={`${TD} text-right`}>{s.won}</td><td className={`${TD} text-right`}>{s.lost}</td>
+                        <tr key={s.source} className="border-b border-slate-50"><td className={TD}>{tr(SOURCE_LABELS[s.source] ?? s.source)}</td><td className={`${TD} text-right`}>{s.leads}</td><td className={`${TD} text-right`}>{s.won}</td><td className={`${TD} text-right`}>{s.lost}</td>
                           <td className={`${TD} text-right font-semibold`}>{s.win_rate == null ? '—' : `${s.win_rate}%`}</td><td className={`${TD} text-right tabular-nums`}>{lakh(s.won_value)}</td></tr>))}</tbody>
                     </table>
                   </div>
                   <div className={`${CARD} p-5`}>
-                    <h3 className="font-semibold text-sm mb-3">Why deals were lost <span className="font-normal text-slate-400">(lost in the period)</span></h3>
-                    {kp.lost_reasons.length === 0 ? <p className="text-sm text-slate-400">No losses in this period.</p> : (
+                    <h3 className="font-semibold text-sm mb-3">{tr('Why deals were lost')} <span className="font-normal text-slate-400">{tr('(lost in the period)')}</span></h3>
+                    {kp.lost_reasons.length === 0 ? <p className="text-sm text-slate-400">{tr('No losses in this period.')}</p> : (
                       <ul className="space-y-2">{kp.lost_reasons.map(r => {
                         const max = Math.max(...kp.lost_reasons.map(x => x.n))
                         return <li key={r.code} className="grid grid-cols-[minmax(0,10rem)_1fr_auto] items-center gap-3 text-xs">
-                          <span className="text-slate-700 truncate">{r.code === 'not_given' ? 'Reason not given' : lostLabel(r.code)}</span>
+                          <span className="text-slate-700 truncate">{r.code === 'not_given' ? tr('Reason not given') : lostLabel(r.code)}</span>
                           <span className="h-2.5 bg-slate-100 rounded-r"><span className="block h-2.5 bg-green-700 rounded-r" style={{ width: `${(100 * r.n) / max}%` }} /></span>
                           <span className="font-semibold tabular-nums">{r.n}</span></li>
                       })}</ul>
@@ -382,9 +385,9 @@ export default function PipelinePage() {
                 </div>
 
                 <div className={`${CARD} p-5`}>
-                  <h3 className="font-semibold text-sm mb-3">By person <span className="font-normal text-slate-400">(follow-up person, else the quotation preparer)</span></h3>
+                  <h3 className="font-semibold text-sm mb-3">{tr('By person')} <span className="font-normal text-slate-400">{tr('(follow-up person, else the quotation preparer)')}</span></h3>
                   <div className="overflow-x-auto"><table className="w-full text-xs">
-                    <thead><tr className="border-b border-slate-100"><th className={TH}>Person</th><th className={`${TH} text-right`}>Open deals</th><th className={`${TH} text-right`}>Open value</th><th className={`${TH} text-right`}>Weighted</th><th className={`${TH} text-right`}>Won</th><th className={`${TH} text-right`}>Lost</th><th className={`${TH} text-right`}>Win rate</th><th className={`${TH} text-right`}>Follow-ups late</th></tr></thead>
+                    <thead><tr className="border-b border-slate-100"><th className={TH}>{tr('Person')}</th><th className={`${TH} text-right`}>{tr('Open deals')}</th><th className={`${TH} text-right`}>{tr('Open value')}</th><th className={`${TH} text-right`}>{tr('Weighted')}</th><th className={`${TH} text-right`}>{tr('Won')}</th><th className={`${TH} text-right`}>{tr('Lost')}</th><th className={`${TH} text-right`}>{tr('Win rate')}</th><th className={`${TH} text-right`}>{tr('Follow-ups late')}</th></tr></thead>
                     <tbody>{kp.people.map(p => (
                       <tr key={p.id} className="border-b border-slate-50"><td className={`${TD} font-medium`}>{p.name}</td><td className={`${TD} text-right`}>{p.open}</td>
                         <td className={`${TD} text-right tabular-nums`}>{lakh(p.open_value)}</td><td className={`${TD} text-right tabular-nums font-semibold`}>{lakh(p.weighted)}</td>

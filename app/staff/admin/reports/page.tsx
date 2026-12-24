@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import Header from '@/components/staff/Header'
 import { format, startOfMonth, endOfMonth, subMonths } from 'date-fns'
 import { BarChart3, Clock, Users, CheckSquare, Briefcase, TrendingUp } from 'lucide-react'
+import { getI18n } from '@/lib/i18n/server'
 
 interface AttendanceSummary {
   employee_id: string
@@ -150,13 +151,14 @@ const STATUS_COLORS: Record<string, string> = {
 }
 
 export default async function ReportsPage() {
+  const { t, dfLocale, loc } = getI18n()
   const data = await getReportData()
 
   return (
     <div className="flex flex-col min-h-screen bg-slate-50">
       <Header
         title="Reports"
-        subtitle={`Data for ${format(data.now, 'MMMM yyyy')}`}
+        subtitle={t('Data for {v1}', { v1: String(format(data.now, 'MMMM yyyy', { locale: dfLocale })) })}
       />
 
       <div className="flex-1 p-4 sm:p-6 max-w-6xl mx-auto w-full space-y-6">
@@ -174,7 +176,7 @@ export default async function ReportsPage() {
                 <kpi.icon size={18} className="text-white" />
               </div>
               <p className="text-2xl font-bold text-slate-900">{kpi.value}</p>
-              <p className="text-xs text-slate-500 mt-0.5">{kpi.label}</p>
+              <p className="text-xs text-slate-500 mt-0.5">{t(kpi.label)}</p>
             </div>
           ))}
         </div>
@@ -183,23 +185,23 @@ export default async function ReportsPage() {
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-5">
           <div className="flex items-center gap-2 mb-4">
             <TrendingUp size={16} className="text-green-600" />
-            <h3 className="font-semibold text-slate-900 text-sm">Month-over-Month Hours</h3>
+            <h3 className="font-semibold text-slate-900 text-sm">{t('Month-over-Month Hours')}</h3>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="bg-green-50 rounded-xl p-4 text-center border border-green-100">
               <p className="text-3xl font-bold text-green-700">{data.totalThisHours}h</p>
-              <p className="text-xs text-green-600 mt-1">{format(data.now, 'MMMM yyyy')} (this month)</p>
+              <p className="text-xs text-green-600 mt-1">{format(data.now, 'MMMM yyyy', { locale: dfLocale })} {t('(this month)')}</p>
             </div>
             <div className="bg-slate-50 rounded-xl p-4 text-center border border-slate-200">
               <p className="text-3xl font-bold text-slate-700">{data.totalLastHours}h</p>
-              <p className="text-xs text-slate-500 mt-1">{format(subMonths(data.now, 1), 'MMMM yyyy')} (last month)</p>
+              <p className="text-xs text-slate-500 mt-1">{format(subMonths(data.now, 1), 'MMMM yyyy', { locale: dfLocale })} {t('(last month)')}</p>
             </div>
           </div>
           {data.totalLastHours > 0 && (
             <p className="text-xs text-center mt-3 text-slate-500">
               {data.totalThisHours >= data.totalLastHours
-                ? <span className="text-green-600 font-semibold">▲ {Math.round(((data.totalThisHours - data.totalLastHours) / data.totalLastHours) * 100)}% vs last month</span>
-                : <span className="text-red-500 font-semibold">▼ {Math.round(((data.totalLastHours - data.totalThisHours) / data.totalLastHours) * 100)}% vs last month</span>
+                ? <span className="text-green-600 font-semibold">▲ {Math.round(((data.totalThisHours - data.totalLastHours) / data.totalLastHours) * 100)}{t('% vs last month')}</span>
+                : <span className="text-red-500 font-semibold">▼ {Math.round(((data.totalLastHours - data.totalThisHours) / data.totalLastHours) * 100)}{t('% vs last month')}</span>
               }
             </p>
           )}
@@ -210,7 +212,7 @@ export default async function ReportsPage() {
           <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
             <Clock size={16} className="text-green-600" />
             <h3 className="font-semibold text-slate-900 text-sm">
-              Attendance — {format(data.now, 'MMMM yyyy')}
+              {t('Attendance —')} {format(data.now, 'MMMM yyyy', { locale: dfLocale })}
             </h3>
           </div>
           <div className="overflow-x-auto">
@@ -218,26 +220,26 @@ export default async function ReportsPage() {
               <thead className="bg-slate-50 border-b border-slate-100">
                 <tr>
                   {['Employee', 'Designation', 'Days Present', 'Total Hours', 'Avg/Day'].map(h => (
-                    <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
+                    <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">{t(h)}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
                 {data.thisMonthSummary.length === 0 ? (
-                  <tr><td colSpan={5} className="text-center py-8 text-slate-400 text-sm">No attendance data for this month</td></tr>
+                  <tr><td colSpan={5} className="text-center py-8 text-slate-400 text-sm">{t('No attendance data for this month')}</td></tr>
                 ) : data.thisMonthSummary.map(emp => (
                   <tr key={emp.employee_id} className="hover:bg-slate-50 transition">
                     <td className="px-4 py-3 font-medium text-slate-800">{emp.full_name}</td>
                     <td className="px-4 py-3 text-slate-500 text-xs">{emp.designation ?? '—'}</td>
                     <td className="px-4 py-3">
                       <span className="font-semibold text-slate-800">{emp.total_days}</span>
-                      <span className="text-slate-400 text-xs ml-1">days</span>
+                      <span className="text-slate-400 text-xs ml-1">{t('days')}</span>
                     </td>
                     <td className="px-4 py-3">
                       <span className="font-semibold text-slate-800">{emp.total_hours}</span>
-                      <span className="text-slate-400 text-xs ml-1">hrs</span>
+                      <span className="text-slate-400 text-xs ml-1">{t('hrs')}</span>
                     </td>
-                    <td className="px-4 py-3 text-slate-600">{emp.avg_hours_per_day}h/day</td>
+                    <td className="px-4 py-3 text-slate-600">{emp.avg_hours_per_day}{t('h/day')}</td>
                   </tr>
                 ))}
               </tbody>
@@ -249,20 +251,20 @@ export default async function ReportsPage() {
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
             <CheckSquare size={16} className="text-green-600" />
-            <h3 className="font-semibold text-slate-900 text-sm">Task Performance (All Time)</h3>
+            <h3 className="font-semibold text-slate-900 text-sm">{t('Task Performance (All Time)')}</h3>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 border-b border-slate-100">
                 <tr>
                   {['Employee', 'Total Tasks', 'Completed', 'In Progress', 'Pending', 'Completion %'].map(h => (
-                    <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
+                    <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">{t(h)}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
                 {data.taskSummary.length === 0 ? (
-                  <tr><td colSpan={6} className="text-center py-8 text-slate-400 text-sm">No task data</td></tr>
+                  <tr><td colSpan={6} className="text-center py-8 text-slate-400 text-sm">{t('No task data')}</td></tr>
                 ) : data.taskSummary.map(emp => {
                   const pct = emp.total > 0 ? Math.round((emp.completed / emp.total) * 100) : 0
                   return (
@@ -292,20 +294,20 @@ export default async function ReportsPage() {
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
             <BarChart3 size={16} className="text-green-600" />
-            <h3 className="font-semibold text-slate-900 text-sm">Project Man-Hours</h3>
+            <h3 className="font-semibold text-slate-900 text-sm">{t('Project Man-Hours')}</h3>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 border-b border-slate-100">
                 <tr>
                   {['Project', 'Status', 'Team Size', 'Total Man-Hours'].map(h => (
-                    <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
+                    <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">{t(h)}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
                 {data.projectSummary.length === 0 ? (
-                  <tr><td colSpan={4} className="text-center py-8 text-slate-400 text-sm">No project data</td></tr>
+                  <tr><td colSpan={4} className="text-center py-8 text-slate-400 text-sm">{t('No project data')}</td></tr>
                 ) : data.projectSummary.map(proj => (
                   <tr key={proj.id} className="hover:bg-slate-50 transition">
                     <td className="px-4 py-3">
@@ -317,7 +319,7 @@ export default async function ReportsPage() {
                         {proj.status.replace('_', ' ')}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-slate-700">{proj.employee_count} {proj.employee_count === 1 ? 'person' : 'people'}</td>
+                    <td className="px-4 py-3 text-slate-700">{proj.employee_count} {t(proj.employee_count === 1 ? 'person' : 'people')}</td>
                     <td className="px-4 py-3 font-semibold text-slate-800">{proj.total_manhours}h</td>
                   </tr>
                 ))}

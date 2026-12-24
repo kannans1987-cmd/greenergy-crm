@@ -9,6 +9,7 @@ import { inr, isManager } from '@/lib/workflow'
 import { halves, r2, downloadCsv, type ProjectInvoice } from '@/lib/invoice'
 import PastInvoiceForm, { type PickProject } from '@/components/staff/PastInvoiceForm'
 import { useAutoRefresh } from '@/lib/auto-refresh'
+import { useI18n } from '@/lib/i18n'
 
 // Monthly invoice register for the GST return: project tax invoices (project_invoice_v1.sql) and service / AMC
 // invoices (service_v1.sql), with the GSTR-1 style summaries: B2B, B2C large (inter-state, unregistered, over
@@ -29,6 +30,7 @@ const istDay = (ts: string) => new Date(new Date(ts).getTime() + 330 * 60000).to
 const STATE_OF: Record<string, [string, string]> = { puducherry: ['Puducherry', '34'], tamilnadu: ['Tamil Nadu', '33'] }
 
 export default function InvoiceRegister() {
+  const { t, dfLocale, loc } = useI18n()
   const supabase = createClient()
   const now = new Date(Date.now() + 330 * 60000)
   const [month, setMonth] = useState(now.toISOString().slice(0, 7))
@@ -148,7 +150,7 @@ export default function InvoiceRegister() {
 
   function exportCsv() {
     if (!lines || !v) return
-    const label = new Date(month + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
+    const label = new Date(month + '-01T00:00:00').toLocaleDateString(loc, { month: 'long', year: 'numeric' })
     const gst = (l: Line, rate: number) => sum(l.parts.filter(p => p.rate === rate).map(p => p.cgst + p.sgst + p.igst))
     const rows: (string | number | null)[][] = [
       [`Invoice register — ${label}`], [],
@@ -175,14 +177,14 @@ export default function InvoiceRegister() {
     downloadCsv(`invoice-register-${month}.csv`, rows)
   }
 
-  if (role === 'no') return <div className="p-10 text-center text-slate-500">Only the CEO, the admin manager and staff given invoice access see invoices.</div>
+  if (role === 'no') return <div className="p-10 text-center text-slate-500">{t('Only the CEO, the admin manager and staff given invoice access see invoices.')}</div>
   const TH = 'text-left px-3 py-2 font-medium whitespace-nowrap'
   const Sum = ({ title, rows, head }: { title: string; head: string; rows: [string, { taxable: number; cgst: number; sgst: number; igst: number; value: number }][] }) => (
     <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-x-auto">
-      <h3 className="px-4 py-3 font-semibold text-sm border-b border-slate-100">{title}</h3>
-      {rows.length === 0 ? <p className="px-4 py-3 text-xs text-slate-400">None this month.</p> : (
+      <h3 className="px-4 py-3 font-semibold text-sm border-b border-slate-100">{t(title)}</h3>
+      {rows.length === 0 ? <p className="px-4 py-3 text-xs text-slate-400">{t('None this month.')}</p> : (
         <table className="w-full text-xs tabular-nums"><thead className="bg-slate-50 text-slate-500"><tr>
-          <th className={TH}>{head}</th><th className={TH}>Rate</th><th className={`${TH} text-right`}>Taxable</th><th className={`${TH} text-right`}>IGST</th><th className={`${TH} text-right`}>CGST</th><th className={`${TH} text-right`}>SGST</th></tr></thead>
+          <th className={TH}>{head}</th><th className={TH}>{t('Rate')}</th><th className={`${TH} text-right`}>{t('Taxable')}</th><th className={`${TH} text-right`}>{t('IGST')}</th><th className={`${TH} text-right`}>{t('CGST')}</th><th className={`${TH} text-right`}>{t('SGST')}</th></tr></thead>
           <tbody>{rows.map(([k, x]) => <tr key={k} className="border-t border-slate-50"><td className="px-3 py-1.5">{k.split('|')[0]}</td><td className="px-3 py-1.5">{k.split('|')[1]}%</td>
             <td className="px-3 py-1.5 text-right">{money(x.taxable)}</td><td className="px-3 py-1.5 text-right">{money(x.igst)}</td><td className="px-3 py-1.5 text-right">{money(x.cgst)}</td><td className="px-3 py-1.5 text-right">{money(x.sgst)}</td></tr>)}</tbody>
         </table>)}
@@ -193,18 +195,18 @@ export default function InvoiceRegister() {
       <Header title="Invoices & GST" subtitle="Monthly invoice register for your accounts and GST return" />
       <div className="flex-1 p-4 sm:p-6 max-w-7xl mx-auto w-full space-y-5">
         <div className="flex flex-wrap items-center gap-3">
-          <label className="text-sm text-slate-600 flex items-center gap-2">Month
+          <label className="text-sm text-slate-600 flex items-center gap-2">{t('Month')}
             <input type="month" value={month} max={now.toISOString().slice(0, 7)} onChange={e => e.target.value && setMonth(e.target.value)} className="border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm bg-white" /></label>
-          <Link href="/staff/invoices/new" className="ml-auto px-4 py-2 bg-slate-900 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"><FilePlus2 size={14} /> New invoice</Link>
-          <Link href="/staff/invoices/items" className="px-4 py-2 border border-slate-300 bg-white text-slate-700 rounded-lg text-sm font-semibold flex items-center gap-1.5"><Package size={14} /> Materials list</Link>
-          <button onClick={openPast} disabled={missing} className=" px-4 py-2 border border-amber-300 text-amber-800 bg-white rounded-lg text-sm font-semibold disabled:opacity-50">Record an old invoice</button>
-          <button onClick={exportCsv} disabled={!lines} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5 disabled:opacity-50"><Download size={14} /> Download for Excel</button>
+          <Link href="/staff/invoices/new" className="ml-auto px-4 py-2 bg-slate-900 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"><FilePlus2 size={14} /> {t('New invoice')}</Link>
+          <Link href="/staff/invoices/items" className="px-4 py-2 border border-slate-300 bg-white text-slate-700 rounded-lg text-sm font-semibold flex items-center gap-1.5"><Package size={14} /> {t('Materials list')}</Link>
+          <button onClick={openPast} disabled={missing} className=" px-4 py-2 border border-amber-300 text-amber-800 bg-white rounded-lg text-sm font-semibold disabled:opacity-50">{t('Record an old invoice')}</button>
+          <button onClick={exportCsv} disabled={!lines} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5 disabled:opacity-50"><Download size={14} /> {t('Download for Excel')}</button>
         </div>
         {note && <p className="text-sm bg-green-50 text-green-800 rounded-lg px-3 py-2">{note}</p>}
         {pickList && <div className="bg-white rounded-xl border border-amber-200 shadow-sm">
           <PastInvoiceForm projects={pickList} onClose={() => setPickList(null)} onDone={m => { setPickList(null); setNote(m); load() }} /></div>}
-        {missing && <p className="text-sm bg-amber-50 text-amber-800 rounded-lg px-3 py-2">Project invoices need the database update first (supabase/project_invoice_v1.sql). Service invoices are shown below.</p>}
-        <p className="text-xs text-slate-500"><b>New invoice</b> makes an item-wise tax invoice for any buyer (materials, labour, spares …) in the same number series. Raise a project invoice from the project page (Projects &amp; Milestones → open the project → Tax invoice), once commissioning is done; a project without a job card can be invoiced there too. Invoices issued before the CRM: <b>Record an old invoice</b> with the original number and date; it shows in the month of its date. Cancelled invoices stay listed and count in “Documents issued”.</p>
+        {missing && <p className="text-sm bg-amber-50 text-amber-800 rounded-lg px-3 py-2">{t('Project invoices need the database update first (supabase/project_invoice_v1.sql). Service invoices are shown below.')}</p>}
+        <p className="text-xs text-slate-500"><b>{t('New invoice')}</b> {t('makes an item-wise tax invoice for any buyer (materials, labour, spares …) in the same number series. Raise a project invoice from the project page (Projects & Milestones → open the project → Tax invoice), once commissioning is done; a project without a job card can be invoiced there too. Invoices issued before the CRM:')} <b>{t('Record an old invoice')}</b> {t('with the original number and date; it shows in the month of its date. Cancelled invoices stay listed and count in “Documents issued”.')}</p>
 
         {!lines || !v ? <div className="flex justify-center py-10"><Loader2 className="animate-spin text-green-600" /></div> : (<>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -215,20 +217,20 @@ export default function InvoiceRegister() {
           <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-x-auto">
             <table className="w-full text-xs tabular-nums">
               <thead className="bg-slate-50 text-slate-500"><tr>
-                {['Invoice number', 'Date', 'Customer', 'GSTIN', 'Place of supply'].map(h => <th key={h} className={TH}>{h}</th>)}
-                {['Amount', 'GST @ 5%', 'GST @ other rates', 'CGST', 'SGST', 'IGST', 'Grand total'].map(h => <th key={h} className={`${TH} text-right`}>{h}</th>)}
+                {['Invoice number', 'Date', 'Customer', 'GSTIN', 'Place of supply'].map(h => <th key={h} className={TH}>{t(h)}</th>)}
+                {['Amount', 'GST @ 5%', 'GST @ other rates', 'CGST', 'SGST', 'IGST', 'Grand total'].map(h => <th key={h} className={`${TH} text-right`}>{t(h)}</th>)}
               </tr></thead>
               <tbody>
-                {lines.length === 0 && <tr><td colSpan={12} className="px-3 py-6 text-center text-slate-400">No invoices in this month.</td></tr>}
+                {lines.length === 0 && <tr><td colSpan={12} className="px-3 py-6 text-center text-slate-400">{t('No invoices in this month.')}</td></tr>}
                 {lines.map(l => {
                   const g5 = sum(l.parts.filter(p => p.rate === 5).map(p => p.cgst + p.sgst + p.igst))
                   const g18 = sum(l.parts.filter(p => p.rate !== 5).map(p => p.cgst + p.sgst + p.igst))
                   return (
                     <tr key={l.kind + l.no} className={`border-t border-slate-50 ${l.cancelled ? 'text-slate-400 line-through' : ''}`}>
                       <td className="px-3 py-1.5 font-mono"><Link href={l.link} target="_blank" className="text-green-700 hover:underline">{l.no}</Link>
-                        <span className="ml-1 text-[10px] text-slate-400 no-underline">{l.items ? 'Items' : l.kind}{l.old ? ' · old' : ''}</span></td>
+                        <span className="ml-1 text-[10px] text-slate-400 no-underline">{l.items ? t('Items') : l.kind}{t(l.old ? ' · old' : '')}</span></td>
                       <td className="px-3 py-1.5 whitespace-nowrap">{dmy(l.date)}</td>
-                      <td className="px-3 py-1.5">{l.customer}{l.cancelled && <span className="block text-[10px] no-underline">Cancelled: {l.reason}</span>}</td>
+                      <td className="px-3 py-1.5">{l.customer}{l.cancelled && <span className="block text-[10px] no-underline">{t('Cancelled:')} {l.reason}</span>}</td>
                       <td className="px-3 py-1.5 font-mono">{l.gstin ?? <span className="text-slate-400">B2C</span>}</td>
                       <td className="px-3 py-1.5">{l.posCode}-{l.pos}</td>
                       <td className="px-3 py-1.5 text-right">{money(sum(l.parts.map(p => p.taxable)))}</td>
@@ -245,18 +247,18 @@ export default function InvoiceRegister() {
           </div>
 
           <div className="grid lg:grid-cols-2 gap-5">
-            <Sum title="B2C others (GSTR-1 table 7): by place of supply and rate" head="Place of supply" rows={v.b2csSum} />
+            <Sum title={t('B2C others (GSTR-1 table 7): by place of supply and rate')} head="Place of supply" rows={v.b2csSum} />
             <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-4 text-xs space-y-1">
-              <h3 className="font-semibold text-sm mb-2">Return checklist</h3>
-              <p><b>B2B (table 4A):</b> {v.b2b.length} invoice{v.b2b.length === 1 ? '' : 's'} to customers with a GSTIN — entered invoice by invoice.</p>
-              <p><b>B2C large (table 5):</b> {v.b2cl.length} — inter-state (IGST) to unregistered customers above ₹1 lakh, invoice by invoice.</p>
-              <p><b>B2C others (table 7):</b> {v.b2cs.length} invoice{v.b2cs.length === 1 ? '' : 's'}, entered as the totals on the left.</p>
-              <p><b>Documents issued (table 13):</b> {v.docs.map(d => `${d.kind} ${d.from}${d.to !== d.from ? ' to ' + d.to : ''} (${d.total}, cancelled ${d.cancelled})`).join(' · ') || 'none'}</p>
-              {lines.some(l => l.no.length > 16) && <p className="text-amber-700"><b>Note:</b> some invoice numbers are longer than 16 characters, which the GST portal does not accept. Ask Claude to shorten the service invoice series.</p>}
-              <p className="text-slate-400 pt-1">The download has every section ready to copy into the GST portal or give to your accountant.</p>
+              <h3 className="font-semibold text-sm mb-2">{t('Return checklist')}</h3>
+              <p><b>{t('B2B (table 4A):')}</b> {v.b2b.length} {t('invoice')}{v.b2b.length === 1 ? '' : 's'} {t('to customers with a GSTIN — entered invoice by invoice.')}</p>
+              <p><b>{t('B2C large (table 5):')}</b> {v.b2cl.length} {t('— inter-state (IGST) to unregistered customers above ₹1 lakh, invoice by invoice.')}</p>
+              <p><b>{t('B2C others (table 7):')}</b> {v.b2cs.length} {t('invoice')}{v.b2cs.length === 1 ? '' : 's'}{t(', entered as the totals on the left.')}</p>
+              <p><b>{t('Documents issued (table 13):')}</b> {v.docs.map(d => `${d.kind} ${d.from}${d.to !== d.from ? ' to ' + d.to : ''} (${d.total}, cancelled ${d.cancelled})`).join(' · ') || t('none')}</p>
+              {lines.some(l => l.no.length > 16) && <p className="text-amber-700"><b>{t('Note:')}</b> {t('some invoice numbers are longer than 16 characters, which the GST portal does not accept. Ask Claude to shorten the service invoice series.')}</p>}
+              <p className="text-slate-400 pt-1">{t('The download has every section ready to copy into the GST portal or give to your accountant.')}</p>
             </div>
-            <Sum title="HSN summary — B2B (table 12)" head="HSN / SAC" rows={v.hsnB2b} />
-            <Sum title="HSN summary — B2C (table 12)" head="HSN / SAC" rows={v.hsnB2c} />
+            <Sum title={t('HSN summary — B2B (table 12)')} head="HSN / SAC" rows={v.hsnB2b} />
+            <Sum title={t('HSN summary — B2C (table 12)')} head="HSN / SAC" rows={v.hsnB2c} />
           </div>
         </>)}
       </div>

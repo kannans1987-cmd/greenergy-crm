@@ -10,6 +10,7 @@ import { ClipboardCheck, ListChecks, Users, Settings2, CheckCircle2, XCircle, Mi
 import { ROLE_LABEL, ROLES, REVIEWER_LABEL, WEEKDAYS, type WorkRole } from '@/lib/role-work'
 import { istToday, addDays } from '@/lib/dpr'
 import { useAutoRefresh } from '@/lib/auto-refresh'
+import { useI18n } from '@/lib/i18n'
 
 type Status = 'done' | 'na' | 'not_done'
 interface Entry { id: string; status: Status; proof: string | null; note: string | null; done_on: string; late: boolean; submitted_at: string; review_status: 'ok' | 'redo' | null; review_note: string | null }
@@ -31,19 +32,21 @@ const FREQ: Record<string, string> = { daily: 'Daily', weekly: 'This week', mont
 const dueText = (c: { frequency: string; due_date: string }) => c.frequency === 'daily' ? '' : `due ${fmt(c.due_date, { weekday: c.frequency === 'weekly' ? 'short' : undefined, day: '2-digit', month: 'short' })}`
 
 function StatusPill({ e }: { e: Entry | null }) {
-  if (!e) return <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">Not filled</span>
+  const { t } = useI18n()
+  if (!e) return <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">{t('Not filled')}</span>
   const m = { done: ['Done', 'bg-green-100 text-green-700'], na: ['N/A', 'bg-slate-100 text-slate-600'], not_done: ['Not done', 'bg-red-100 text-red-700'] }[e.status]
   return (
     <span className="flex gap-1 flex-wrap">
       <span className={`text-[11px] px-2 py-0.5 rounded-full ${m[1]}`}>{m[0]}</span>
-      {e.late && <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">late</span>}
-      {e.review_status === 'ok' && <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">Reviewed OK</span>}
-      {e.review_status === 'redo' && <span className="text-[11px] px-2 py-0.5 rounded-full bg-red-100 text-red-700">Sent back</span>}
+      {e.late && <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">{t('late')}</span>}
+      {e.review_status === 'ok' && <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">{t('Reviewed OK')}</span>}
+      {e.review_status === 'redo' && <span className="text-[11px] px-2 py-0.5 rounded-full bg-red-100 text-red-700">{t('Sent back')}</span>}
     </span>
   )
 }
 
 export default function RoleWorkPage() {
+  const { t: tr } = useI18n()
   const supabase = createClient()
   const [me, setMe] = useState<Me | null>(null)
   const [mine, setMine] = useState<Mine | null>(null)
@@ -83,14 +86,14 @@ export default function RoleWorkPage() {
         {dbErr && <div className="bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded-xl p-4">{dbErr}</div>}
         {!dbErr && (
           <div className="flex gap-2 flex-wrap">
-            {mine?.work_role && <Tab on={tab === 'mine'} onClick={() => setTab('mine')} icon={ClipboardCheck} label="My checklist" />}
-            {(queueCount > 0 || canTrack) && <Tab on={tab === 'review'} onClick={() => setTab('review')} icon={ListChecks} label={`To review${queueCount ? ` (${queueCount})` : ''}`} />}
-            {canTrack && <Tab on={tab === 'track'} onClick={() => setTab('track')} icon={Users} label="Tracker" />}
-            {isCeo && <Tab on={tab === 'setup'} onClick={() => setTab('setup')} icon={Settings2} label="Roles & items" />}
+            {mine?.work_role && <Tab on={tab === 'mine'} onClick={() => setTab('mine')} icon={ClipboardCheck} label={tr('My checklist')} />}
+            {(queueCount > 0 || canTrack) && <Tab on={tab === 'review'} onClick={() => setTab('review')} icon={ListChecks} label={tr('To review{v1}', { v1: String(queueCount ? ` (${queueCount})` : '') })} />}
+            {canTrack && <Tab on={tab === 'track'} onClick={() => setTab('track')} icon={Users} label={tr('Tracker')} />}
+            {isCeo && <Tab on={tab === 'setup'} onClick={() => setTab('setup')} icon={Settings2} label={tr('Roles & items')} />}
           </div>
         )}
         {!dbErr && !mine?.work_role && !canTrack && queueCount === 0 && (
-          <div className="bg-white rounded-xl border border-slate-100 p-6 text-sm text-slate-600">No role checklist is set for you. The CEO assigns them to the Sr / Jr Admin managers, Project manager and Office assistant.</div>
+          <div className="bg-white rounded-xl border border-slate-100 p-6 text-sm text-slate-600">{tr('No role checklist is set for you. The CEO assigns them to the Sr / Jr Admin managers, Project manager and Office assistant.')}</div>
         )}
         {tab === 'mine' && mine?.work_role && <MyChecklist flash={flash} />}
         {tab === 'review' && <ReviewQueue flash={flash} onCount={setQueueCount} />}
@@ -103,11 +106,13 @@ export default function RoleWorkPage() {
 }
 
 function Tab({ on, onClick, icon: Icon, label }: { on: boolean; onClick: () => void; icon: React.ElementType; label: string }) {
-  return <button onClick={onClick} className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border ${on ? 'bg-green-600 text-white border-green-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}><Icon size={15} /> {label}</button>
+  const { t } = useI18n()
+  return <button onClick={onClick} className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border ${on ? 'bg-green-600 text-white border-green-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}><Icon size={15} /> {t(label)}</button>
 }
 
 // ── My checklist ──
 function MyChecklist({ flash }: { flash: (m: string) => void }) {
+  const { t } = useI18n()
   const supabase = createClient()
   const today = istToday()
   const [day, setDay] = useState(today)
@@ -145,34 +150,34 @@ function MyChecklist({ flash }: { flash: (m: string) => void }) {
     const { data: n, error } = await supabase.rpc('save_role_checks', { p_date: day, p_items: items })
     setSaving(false)
     if (error) { setErr(needsDb(error.message)); return }
-    flash(`✅ Saved ${n} item${n === 1 ? '' : 's'}`); load()
+    flash(t('✅ Saved {n} item{v2}', { n: String(n), v2: String(n === 1 ? '' : 's') })); load()
   }
 
   return (
     <div className="space-y-4">
       <div className="bg-white rounded-xl border border-slate-100 p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs text-slate-500">My role</p>
-          <p className="font-semibold text-slate-900">{ROLE_LABEL[data.work_role!]}</p>
+          <p className="text-xs text-slate-500">{t('My role')}</p>
+          <p className="font-semibold text-slate-900">{t(ROLE_LABEL[data.work_role!])}</p>
           <button onClick={() => setShowDuties(v => !v)} className="text-xs text-green-700 hover:underline flex items-center gap-1 mt-0.5">
-            {showDuties ? <ChevronDown size={13} /> : <ChevronRight size={13} />} My duties ({data.duties.length})
+            {showDuties ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {t('My duties (')}{data.duties.length})
           </button>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={() => setDay(today)} className={`px-3 py-1.5 rounded-lg text-sm border ${day === today ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-200'}`}>Today</button>
-          <button onClick={() => setDay(addDays(today, -1))} className={`px-3 py-1.5 rounded-lg text-sm border ${day !== today ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-200'}`}>Yesterday</button>
+          <button onClick={() => setDay(today)} className={`px-3 py-1.5 rounded-lg text-sm border ${day === today ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-200'}`}>{t('Today')}</button>
+          <button onClick={() => setDay(addDays(today, -1))} className={`px-3 py-1.5 rounded-lg text-sm border ${day !== today ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-200'}`}>{t('Yesterday')}</button>
         </div>
         <div className="text-right">
           <p className="text-2xl font-bold text-slate-900">{filled}<span className="text-sm text-slate-400"> / {daily.length}</span></p>
-          <p className="text-xs text-slate-500">daily checks filled · {dayLabel(day)}</p>
+          <p className="text-xs text-slate-500">{t('daily checks filled ·')} {dayLabel(day)}</p>
         </div>
       </div>
       {showDuties && (
         <ol className="bg-white rounded-xl border border-slate-100 p-4 list-decimal list-inside space-y-1 text-sm text-slate-700">
-          {data.duties.map(d => <li key={d.id}>{d.title}</li>)}
+          {data.duties.map(d => <li key={d.id}>{t(d.title)}</li>)}
         </ol>
       )}
-      {past8pm(day) && filled < daily.length && <p className="text-xs bg-amber-50 text-amber-800 border border-amber-200 rounded-lg px-3 py-2">It is past 8 PM: items filled now are marked late.</p>}
+      {past8pm(day) && filled < daily.length && <p className="text-xs bg-amber-50 text-amber-800 border border-amber-200 rounded-lg px-3 py-2">{t('It is past 8 PM: items filled now are marked late.')}</p>}
 
       {groups.map(([f, list]) => (
         <div key={f} className="bg-white rounded-xl border border-slate-100 overflow-hidden">
@@ -186,31 +191,31 @@ function MyChecklist({ flash }: { flash: (m: string) => void }) {
                 <div key={c.id} className={`px-4 py-3 ${c.entry?.review_status === 'redo' ? 'bg-red-50/50' : ''}`}>
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex-1 min-w-[220px]">
-                      <p className="text-sm font-medium text-slate-900">{f === 'daily' ? `${i + 1}. ` : ''}{c.title}</p>
-                      <p className="text-xs text-slate-500 mt-0.5">Proof: {c.proof ?? '—'} · Reviewed by {REVIEWER_LABEL[c.reviewer] ?? c.reviewer}
-                        {c.frequency !== 'daily' && <span className={`ml-1 ${overdue ? 'text-red-600 font-semibold' : ''}`}>· {dueText(c)}{overdue ? ' (overdue)' : ''}</span>}</p>
+                      <p className="text-sm font-medium text-slate-900">{f === 'daily' ? `${i + 1}. ` : ''}{t(c.title)}</p>
+                      <p className="text-xs text-slate-500 mt-0.5">{t('Proof:')} {c.proof ?? '—'} {t('· Reviewed by')} {t(REVIEWER_LABEL[c.reviewer] ?? c.reviewer)}
+                        {c.frequency !== 'daily' && <span className={`ml-1 ${overdue ? 'text-red-600 font-semibold' : ''}`}>· {dueText(c)}{t(overdue ? ' (overdue)' : '')}</span>}</p>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      {locked ? <span className="text-xs text-blue-700 flex items-center gap-1"><Lock size={12} /> Reviewed OK</span> : (
+                      {locked ? <span className="text-xs text-blue-700 flex items-center gap-1"><Lock size={12} /> {t('Reviewed OK')}</span> : (
                         ([['done', 'Done', CheckCircle2, 'bg-green-600 border-green-600'], ['na', 'N/A', MinusCircle, 'bg-slate-600 border-slate-600'], ['not_done', 'Not done', XCircle, 'bg-red-600 border-red-600']] as const).map(([s, l, Icon, on]) => (
                           <button key={s} onClick={() => set(c.id, { status: d.status === s ? '' : s })}
                             className={`flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border ${d.status === s ? `${on} text-white` : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
-                            <Icon size={13} /> {l}
+                            <Icon size={13} /> {t(l)}
                           </button>
                         ))
                       )}
                     </div>
                   </div>
-                  {c.entry?.review_status === 'redo' && c.entry.review_note && <p className="mt-1.5 text-xs text-red-700"><RotateCcw size={11} className="inline mr-1" />Sent back: {c.entry.review_note}</p>}
+                  {c.entry?.review_status === 'redo' && c.entry.review_note && <p className="mt-1.5 text-xs text-red-700"><RotateCcw size={11} className="inline mr-1" />{t('Sent back:')} {c.entry.review_note}</p>}
                   {!locked && d.status === 'done' && (
-                    <input value={d.proof} onChange={e => set(c.id, { proof: e.target.value })} placeholder={`Proof: ${c.proof ?? 'reference numbers'}`}
+                    <input value={d.proof} onChange={e => set(c.id, { proof: e.target.value })} placeholder={t('Proof: {v1}', { v1: String(c.proof ?? 'reference numbers') })}
                       className="mt-2 w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
                   )}
                   {!locked && (d.status === 'not_done' || d.status === 'na') && (
-                    <input value={d.note} onChange={e => set(c.id, { note: e.target.value })} placeholder={d.status === 'not_done' ? 'Why not done, and when it will be done (required)' : 'Note (optional), e.g. no material sent today'}
+                    <input value={d.note} onChange={e => set(c.id, { note: e.target.value })} placeholder={t(d.status === 'not_done' ? 'Why not done, and when it will be done (required)' : 'Note (optional), e.g. no material sent today')}
                       className="mt-2 w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm" />
                   )}
-                  {locked && c.entry && <p className="mt-1 text-xs text-slate-600">{c.entry.status === 'done' ? `Proof: ${c.entry.proof}` : c.entry.note}</p>}
+                  {locked && c.entry && <p className="mt-1 text-xs text-slate-600">{c.entry.status === 'done' ? t('Proof: {proof}', { proof: String(c.entry.proof) }) : c.entry.note}</p>}
                 </div>
               )
             })}
@@ -220,7 +225,7 @@ function MyChecklist({ flash }: { flash: (m: string) => void }) {
       {err && <p className="text-sm text-red-600">{err}</p>}
       <div className="sticky bottom-3 flex justify-end">
         <button onClick={save} disabled={saving || !changed.length} className="flex items-center gap-1.5 bg-green-600 hover:bg-green-700 disabled:opacity-40 text-white text-sm font-medium px-5 py-2.5 rounded-lg shadow-lg">
-          <Save size={15} /> {saving ? 'Saving…' : `Save checklist${changed.length ? ` (${changed.length})` : ''}`}
+          <Save size={15} /> {saving ? t('Saving…') : t('Save checklist{v1}', { v1: String(changed.length ? ` (${changed.length})` : '') })}
         </button>
       </div>
     </div>
@@ -229,6 +234,7 @@ function MyChecklist({ flash }: { flash: (m: string) => void }) {
 
 // ── Review queue ──
 function ReviewQueue({ flash, onCount }: { flash: (m: string) => void; onCount: (n: number) => void }) {
+  const { t } = useI18n()
   const supabase = createClient()
   const [rows, setRows] = useState<QItem[] | null>(null)
   const [notes, setNotes] = useState<Record<string, string>>({})
@@ -246,7 +252,7 @@ function ReviewQueue({ flash, onCount }: { flash: (m: string) => void; onCount: 
       const { error } = await supabase.rpc('review_role_check', { p_id: id, p_status: status, p_note: notes[id] ?? '' })
       if (error) { setBusy(false); flash('❌ ' + error.message); load(); return }
     }
-    setBusy(false); flash(status === 'ok' ? `✅ ${ids.length} marked OK` : 'Sent back'); load()
+    setBusy(false); flash(status === 'ok' ? t('✅ {length} marked OK', { length: String(ids.length) }) : 'Sent back'); load()
   }
   const groups = useMemo(() => {
     const m = new Map<string, QItem[]>()
@@ -254,7 +260,7 @@ function ReviewQueue({ flash, onCount }: { flash: (m: string) => void; onCount: 
     return Array.from(m.entries())
   }, [rows])
   if (!rows) return null
-  if (!rows.length) return <div className="bg-white rounded-xl border border-slate-100 p-6 text-sm text-slate-500">Nothing waiting for your review. 👍</div>
+  if (!rows.length) return <div className="bg-white rounded-xl border border-slate-100 p-6 text-sm text-slate-500">{t('Nothing waiting for your review. 👍')}</div>
   return (
     <div className="space-y-4">
       {groups.map(([k, list]) => (
@@ -262,22 +268,22 @@ function ReviewQueue({ flash, onCount }: { flash: (m: string) => void; onCount: 
           <div className="px-4 py-2.5 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold text-slate-800">{list[0].name} <span className="font-normal text-slate-500">· {list[0].designation ?? ''} · {dayLabel(list[0].done_on)}</span></p>
             <button disabled={busy} onClick={() => review(list.filter(r => r.status !== 'not_done').map(r => r.id), 'ok')}
-              className="text-xs bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg disabled:opacity-50">OK all done / N/A ({list.filter(r => r.status !== 'not_done').length})</button>
+              className="text-xs bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg disabled:opacity-50">{t('OK all done / N/A (')}{list.filter(r => r.status !== 'not_done').length})</button>
           </div>
           <div className="divide-y divide-slate-100">
             {list.map(r => (
               <div key={r.id} className="px-4 py-3 text-sm">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="flex-1 min-w-[220px]">
-                    <p className="font-medium text-slate-900">{r.title}</p>
-                    <p className="text-xs text-slate-500">Expected proof: {r.proof_hint ?? '—'} · {FREQ[r.frequency]} · sent {clock(r.submitted_at)}</p>
+                    <p className="font-medium text-slate-900">{t(r.title)}</p>
+                    <p className="text-xs text-slate-500">{t('Expected proof:')} {r.proof_hint ?? '—'} · {FREQ[r.frequency]} {t('· sent')} {clock(r.submitted_at)}</p>
                     <div className="mt-1 flex items-center gap-2 flex-wrap"><StatusPill e={{ status: r.status, late: r.late, review_status: null } as Entry} />
-                      <span className="text-slate-700">{r.status === 'done' ? `Proof: ${r.proof}` : r.note ?? ''}</span></div>
+                      <span className="text-slate-700">{r.status === 'done' ? t('Proof: {proof}', { proof: String(r.proof) }) : r.note ?? ''}</span></div>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <input value={notes[r.id] ?? ''} onChange={e => setNotes(s => ({ ...s, [r.id]: e.target.value }))} placeholder="Comment (needed to send back)" className="border border-slate-200 rounded-lg px-2 py-1 text-xs w-48" />
-                    <button disabled={busy} onClick={() => review([r.id], 'ok')} className="text-xs bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-1.5 rounded-lg disabled:opacity-50">OK</button>
-                    <button disabled={busy} onClick={() => review([r.id], 'redo')} className="text-xs border border-red-200 text-red-700 hover:bg-red-50 px-2.5 py-1.5 rounded-lg disabled:opacity-50">Send back</button>
+                    <input value={notes[r.id] ?? ''} onChange={e => setNotes(s => ({ ...s, [r.id]: e.target.value }))} placeholder={t('Comment (needed to send back)')} className="border border-slate-200 rounded-lg px-2 py-1 text-xs w-48" />
+                    <button disabled={busy} onClick={() => review([r.id], 'ok')} className="text-xs bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-1.5 rounded-lg disabled:opacity-50">{t('OK')}</button>
+                    <button disabled={busy} onClick={() => review([r.id], 'redo')} className="text-xs border border-red-200 text-red-700 hover:bg-red-50 px-2.5 py-1.5 rounded-lg disabled:opacity-50">{t('Send back')}</button>
                   </div>
                 </div>
               </div>
@@ -291,12 +297,13 @@ function ReviewQueue({ flash, onCount }: { flash: (m: string) => void; onCount: 
 
 // ── Tracker: day and month ──
 function Tracker({ flash }: { flash: (m: string) => void }) {
+  const { t } = useI18n()
   const [view, setView] = useState<'day' | 'month'>('day')
   return (
     <div className="space-y-3">
       <div className="flex gap-1.5">
-        <button onClick={() => setView('day')} className={`px-3 py-1.5 rounded-lg text-sm border ${view === 'day' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-200'}`}>By day</button>
-        <button onClick={() => setView('month')} className={`px-3 py-1.5 rounded-lg text-sm border ${view === 'month' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-200'}`}>Month</button>
+        <button onClick={() => setView('day')} className={`px-3 py-1.5 rounded-lg text-sm border ${view === 'day' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-200'}`}>{t('By day')}</button>
+        <button onClick={() => setView('month')} className={`px-3 py-1.5 rounded-lg text-sm border ${view === 'month' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-200'}`}>{t('Month')}</button>
       </div>
       {view === 'day' ? <TrackerDay flash={flash} /> : <TrackerMonth />}
     </div>
@@ -315,6 +322,7 @@ function personStats(p: TPerson, day: string) {
 }
 
 function TrackerDay({ flash }: { flash: (m: string) => void }) {
+  const { t } = useI18n()
   const supabase = createClient()
   const [day, setDay] = useState(istToday())
   const [rows, setRows] = useState<TPerson[] | null>(null)
@@ -328,7 +336,7 @@ function TrackerDay({ flash }: { flash: (m: string) => void }) {
   useEffect(() => { load() }, [load])
   useAutoRefresh(load)
   const review = async (id: string, status: 'ok' | 'redo') => {
-    const note = status === 'redo' ? prompt('What needs to be corrected?') ?? '' : ''
+    const note = status === 'redo' ? prompt(t('What needs to be corrected?')) ?? '' : ''
     if (status === 'redo' && !note.trim()) return
     const { error } = await supabase.rpc('review_role_check', { p_id: id, p_status: status, p_note: note })
     if (error) { flash('❌ ' + error.message); return }
@@ -339,9 +347,9 @@ function TrackerDay({ flash }: { flash: (m: string) => void }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
-        <button onClick={() => setDay(addDays(day, -1))} className="p-1.5 rounded hover:bg-slate-200" aria-label="Previous day"><ChevronLeft size={16} /></button>
+        <button onClick={() => setDay(addDays(day, -1))} className="p-1.5 rounded hover:bg-slate-200" aria-label={t('Previous day')}><ChevronLeft size={16} /></button>
         <input type="date" value={day} max={istToday()} onChange={e => e.target.value && setDay(e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1 text-sm" />
-        <button onClick={() => setDay(addDays(day, 1))} disabled={day >= istToday()} className="p-1.5 rounded hover:bg-slate-200 disabled:opacity-30" aria-label="Next day"><ChevronRight size={16} /></button>
+        <button onClick={() => setDay(addDays(day, 1))} disabled={day >= istToday()} className="p-1.5 rounded hover:bg-slate-200 disabled:opacity-30" aria-label={t('Next day')}><ChevronRight size={16} /></button>
         <span className="text-sm text-slate-600">{dayLabel(day)}</span>
       </div>
       {err && <p className="text-sm text-red-600">{err}</p>}
@@ -349,11 +357,11 @@ function TrackerDay({ flash }: { flash: (m: string) => void }) {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {[['Missing items', totals.missing, 'bg-red-50 text-red-700'], ['Not done', totals.notDone, 'bg-orange-50 text-orange-700'],
             ['Weekly / monthly overdue', totals.overdue, 'bg-amber-50 text-amber-800'], ['Waiting for review', totals.toReview, 'bg-blue-50 text-blue-700']].map(([l, v, c]) => (
-            <div key={l as string} className={`rounded-xl px-4 py-3 ${c}`}><p className="text-xs font-medium opacity-80">{l}</p><p className="text-2xl font-bold">{v}</p></div>
+            <div key={l as string} className={`rounded-xl px-4 py-3 ${c}`}><p className="text-xs font-medium opacity-80">{t(String(l))}</p><p className="text-2xl font-bold">{v}</p></div>
           ))}
         </div>
       )}
-      {rows?.length === 0 && <p className="text-sm text-slate-500">Nobody has a role checklist yet. Set them in "Roles & items".</p>}
+      {rows?.length === 0 && <p className="text-sm text-slate-500">{t('Nobody has a role checklist yet. Set them in "Roles & items".')}</p>}
       {rows?.map(p => {
         const s = personStats(p, day)
         const pct = s.daily ? Math.round((s.done / s.daily) * 100) : 0
@@ -364,19 +372,19 @@ function TrackerDay({ flash }: { flash: (m: string) => void }) {
               {isOpen ? <ChevronDown size={16} className="text-slate-400" /> : <ChevronRight size={16} className="text-slate-400" />}
               <div className="flex-1 min-w-[180px]">
                 <p className="font-semibold text-slate-900 text-sm">{p.name}</p>
-                <p className="text-xs text-slate-500">{ROLE_LABEL[p.work_role]}{p.designation ? ` · ${p.designation}` : ''}</p>
+                <p className="text-xs text-slate-500">{t(ROLE_LABEL[p.work_role])}{p.designation ? ` · ${p.designation}` : ''}</p>
               </div>
-              {!s.expected ? <span className="text-xs px-2 py-1 rounded-full bg-slate-100 text-slate-600">{p.on_leave ? 'On leave' : p.sunday ? 'Sunday' : 'Before start'}</span> : (
+              {!s.expected ? <span className="text-xs px-2 py-1 rounded-full bg-slate-100 text-slate-600">{t(p.on_leave ? 'On leave' : p.sunday ? 'Sunday' : 'Before start')}</span> : (
                 <div className="w-40">
                   <div className="h-2 rounded-full bg-slate-100 overflow-hidden"><div className={`h-full ${pct === 100 ? 'bg-green-500' : pct >= 60 ? 'bg-amber-400' : 'bg-red-400'}`} style={{ width: `${pct}%` }} /></div>
-                  <p className="text-[11px] text-slate-500 mt-0.5">{s.done} / {s.daily} daily done</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{s.done} / {s.daily} {t('daily done')}</p>
                 </div>
               )}
               <div className="flex gap-1 flex-wrap">
-                {s.missing > 0 && <span className="text-[11px] px-2 py-0.5 rounded-full bg-red-100 text-red-700">{s.missing} missing</span>}
-                {s.notDone > 0 && <span className="text-[11px] px-2 py-0.5 rounded-full bg-orange-100 text-orange-700">{s.notDone} not done</span>}
-                {s.overdue > 0 && <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">{s.overdue} overdue</span>}
-                {s.toReview > 0 && <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">{s.toReview} to review</span>}
+                {s.missing > 0 && <span className="text-[11px] px-2 py-0.5 rounded-full bg-red-100 text-red-700">{s.missing} {t('missing')}</span>}
+                {s.notDone > 0 && <span className="text-[11px] px-2 py-0.5 rounded-full bg-orange-100 text-orange-700">{s.notDone} {t('not done')}</span>}
+                {s.overdue > 0 && <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">{s.overdue} {t('overdue')}</span>}
+                {s.toReview > 0 && <span className="text-[11px] px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">{s.toReview} {t('to review')}</span>}
               </div>
             </button>
             {isOpen && (
@@ -386,16 +394,16 @@ function TrackerDay({ flash }: { flash: (m: string) => void }) {
                   return (
                     <div key={i.item_id} className={`px-4 py-2.5 text-sm flex flex-wrap items-start gap-3 ${!i.entry && s.expected && i.frequency === 'daily' && s.missing ? 'bg-red-50/40' : overdue ? 'bg-amber-50/50' : ''}`}>
                       <div className="flex-1 min-w-[220px]">
-                        <p className="text-slate-900">{i.title}</p>
-                        <p className="text-xs text-slate-500">{FREQ[i.frequency]}{i.frequency !== 'daily' ? ` · ${dueText(i)}` : ''} · Reviewed by {REVIEWER_LABEL[i.reviewer] ?? i.reviewer}</p>
-                        {i.entry && <p className="text-xs text-slate-700 mt-0.5">{i.entry.status === 'done' ? `Proof: ${i.entry.proof}` : i.entry.note ?? ''}{i.entry.review_note ? ` · Reviewer: ${i.entry.review_note}` : ''}</p>}
+                        <p className="text-slate-900">{t(i.title)}</p>
+                        <p className="text-xs text-slate-500">{FREQ[i.frequency]}{i.frequency !== 'daily' ? ` · ${dueText(i)}` : ''} {t('· Reviewed by')} {t(REVIEWER_LABEL[i.reviewer] ?? i.reviewer)}</p>
+                        {i.entry && <p className="text-xs text-slate-700 mt-0.5">{i.entry.status === 'done' ? t('Proof: {proof}', { proof: String(i.entry.proof) }) : i.entry.note ?? ''}{i.entry.review_note ? t(' · Reviewer: {review_note}', { review_note: String(i.entry.review_note) }) : ''}</p>}
                       </div>
                       <div className="flex items-center gap-1.5">
-                        {overdue ? <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 flex items-center gap-1"><AlertTriangle size={11} /> Overdue</span> : <StatusPill e={i.entry} />}
+                        {overdue ? <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 flex items-center gap-1"><AlertTriangle size={11} /> {t('Overdue')}</span> : <StatusPill e={i.entry} />}
                         {i.entry && !i.entry.review_status && (
                           <>
-                            <button onClick={() => review(i.entry!.id, 'ok')} className="text-[11px] bg-blue-600 text-white px-2 py-1 rounded">OK</button>
-                            <button onClick={() => review(i.entry!.id, 'redo')} className="text-[11px] border border-red-200 text-red-700 px-2 py-1 rounded">Send back</button>
+                            <button onClick={() => review(i.entry!.id, 'ok')} className="text-[11px] bg-blue-600 text-white px-2 py-1 rounded">{t('OK')}</button>
+                            <button onClick={() => review(i.entry!.id, 'redo')} className="text-[11px] border border-red-200 text-red-700 px-2 py-1 rounded">{t('Send back')}</button>
                           </>
                         )}
                       </div>
@@ -412,6 +420,7 @@ function TrackerDay({ flash }: { flash: (m: string) => void }) {
 }
 
 function TrackerMonth() {
+  const { t } = useI18n()
   const supabase = createClient()
   const [month, setMonth] = useState(istToday().slice(0, 7) + '-01')
   const [rows, setRows] = useState<MPerson[] | null>(null)
@@ -434,17 +443,17 @@ function TrackerMonth() {
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
-        <button onClick={() => shift(-1)} className="p-1.5 rounded hover:bg-slate-200" aria-label="Previous month"><ChevronLeft size={16} /></button>
+        <button onClick={() => shift(-1)} className="p-1.5 rounded hover:bg-slate-200" aria-label={t('Previous month')}><ChevronLeft size={16} /></button>
         <span className="text-sm font-medium min-w-[8rem] text-center">{fmt(month, { month: 'long', year: 'numeric' })}</span>
-        <button onClick={() => shift(1)} disabled={month >= istToday().slice(0, 7) + '-01'} className="p-1.5 rounded hover:bg-slate-200 disabled:opacity-30" aria-label="Next month"><ChevronRight size={16} /></button>
+        <button onClick={() => shift(1)} disabled={month >= istToday().slice(0, 7) + '-01'} className="p-1.5 rounded hover:bg-slate-200 disabled:opacity-30" aria-label={t('Next month')}><ChevronRight size={16} /></button>
       </div>
       {err && <p className="text-sm text-red-600">{err}</p>}
       <div className="bg-white rounded-xl border border-slate-100 overflow-x-auto">
         <table className="text-xs w-full">
           <thead><tr className="bg-slate-50 text-slate-500">
-            <th className="text-left px-3 py-2 sticky left-0 bg-slate-50 min-w-[160px]">Person</th>
+            <th className="text-left px-3 py-2 sticky left-0 bg-slate-50 min-w-[160px]">{t('Person')}</th>
             {rows?.[0]?.days.map(d => <th key={d.day} className="px-0.5 py-2 font-medium w-7">{Number(d.day.slice(8))}</th>)}
-            <th className="px-2 py-2">Score</th>
+            <th className="px-2 py-2">{t('Score')}</th>
           </tr></thead>
           <tbody>
             {rows?.map(p => {
@@ -452,7 +461,7 @@ function TrackerMonth() {
               const score = work.length && p.daily_items ? Math.round(work.reduce((a, d) => a + Math.min(d.done / p.daily_items, 1), 0) / work.length * 100) : null
               return (
                 <tr key={p.employee_id} className="border-t border-slate-100">
-                  <td className="px-3 py-2 sticky left-0 bg-white"><p className="font-semibold text-slate-800">{p.name}</p><p className="text-[10px] text-slate-500">{ROLE_LABEL[p.work_role]}</p></td>
+                  <td className="px-3 py-2 sticky left-0 bg-white"><p className="font-semibold text-slate-800">{p.name}</p><p className="text-[10px] text-slate-500">{t(ROLE_LABEL[p.work_role])}</p></td>
                   {p.days.map(d => (
                     <td key={d.day} className="px-0.5 py-1">
                       <div title={`${dayLabel(d.day)}: ${d.state === 'work' ? `${d.done}/${p.daily_items} done, ${d.not_done} not done, ${d.ok} reviewed OK` : d.state}`}
@@ -468,10 +477,10 @@ function TrackerMonth() {
           </tbody>
         </table>
       </div>
-      <p className="text-[11px] text-slate-500">Each box shows daily items done that day. 🟩 all done · light green 60%+ · 🟧 some · 🟥 none · grey Sunday · L leave. Score = average daily completion on working days.</p>
+      <p className="text-[11px] text-slate-500">{t('Each box shows daily items done that day. 🟩 all done · light green 60%+ · 🟧 some · 🟥 none · grey Sunday · L leave. Score = average daily completion on working days.')}</p>
       {rows?.some(p => p.periodic.length) && (
         <div className="bg-white rounded-xl border border-slate-100 overflow-hidden">
-          <p className="px-4 py-2.5 bg-slate-50 text-xs font-semibold text-slate-600 uppercase tracking-wide">Weekly and monthly items due this month</p>
+          <p className="px-4 py-2.5 bg-slate-50 text-xs font-semibold text-slate-600 uppercase tracking-wide">{t('Weekly and monthly items due this month')}</p>
           <div className="divide-y divide-slate-100">
             {rows.flatMap(p => p.periodic.map((x, k) => {
               const overdue = !x.status && x.due_date < istToday()
@@ -479,8 +488,8 @@ function TrackerMonth() {
                 <div key={p.employee_id + k} className={`px-4 py-2 text-sm flex flex-wrap items-center gap-3 ${overdue ? 'bg-red-50/50' : ''}`}>
                   <span className="w-24 text-xs text-slate-500">{fmt(x.due_date, { day: '2-digit', month: 'short' })}</span>
                   <span className="w-36 text-xs font-medium text-slate-700">{p.name}</span>
-                  <span className="flex-1 min-w-[200px] text-slate-800">{x.title}</span>
-                  {overdue ? <span className="text-[11px] px-2 py-0.5 rounded-full bg-red-100 text-red-700">Overdue</span>
+                  <span className="flex-1 min-w-[200px] text-slate-800">{t(x.title)}</span>
+                  {overdue ? <span className="text-[11px] px-2 py-0.5 rounded-full bg-red-100 text-red-700">{t('Overdue')}</span>
                     : <StatusPill e={x.status ? { status: x.status, review_status: x.review_status, late: false } as Entry : null} />}
                 </div>
               )
@@ -498,6 +507,7 @@ interface Item { id: string; role_key: WorkRole; kind: 'duty' | 'check'; sort: n
 const BLANK: Omit<Item, 'id' | 'role_key'> = { kind: 'check', sort: 50, title: '', proof: '', reviewer: 'sr_admin', frequency: 'daily', due_day: null, active: true }
 
 function Setup({ flash }: { flash: (m: string) => void }) {
+  const { t } = useI18n()
   const supabase = createClient()
   const [people, setPeople] = useState<PersonRow[]>([])
   const [items, setItems] = useState<Item[]>([])
@@ -517,7 +527,7 @@ function Setup({ flash }: { flash: (m: string) => void }) {
   const setWho = async (id: string, v: string) => {
     const { error } = await supabase.rpc('set_work_role', { p_user: id, p_role: v })
     if (error) { flash('❌ ' + error.message); return }
-    flash('✅ Saved'); load()
+    flash(t('✅ Saved')); load()
   }
   const saveItem = async () => {
     if (!edit) return
@@ -526,7 +536,7 @@ function Setup({ flash }: { flash: (m: string) => void }) {
       p_reviewer: e.kind === 'check' ? e.reviewer : null, p_frequency: e.kind === 'check' ? e.frequency : 'daily',
       p_due_day: e.frequency === 'daily' || e.kind === 'duty' ? null : e.due_day, p_sort: e.sort, p_active: e.active })
     if (error) { flash('❌ ' + error.message); return }
-    flash('✅ Item saved'); setEdit(null); load()
+    flash(t('✅ Item saved')); setEdit(null); load()
   }
   const roleItems = items.filter(i => i.role_key === role && (showAll || i.active))
   const shown = people.filter(p => p.work_role || p.override || showAll)
@@ -535,43 +545,43 @@ function Setup({ flash }: { flash: (m: string) => void }) {
     <div className="space-y-5">
       <div className="bg-white rounded-xl border border-slate-100 overflow-hidden">
         <div className="px-4 py-3 bg-slate-50 flex items-center justify-between">
-          <p className="text-sm font-semibold text-slate-800">Who follows which role checklist</p>
-          <label className="text-xs text-slate-600 flex items-center gap-1.5"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} /> Show all staff and switched-off items</label>
+          <p className="text-sm font-semibold text-slate-800">{t('Who follows which role checklist')}</p>
+          <label className="text-xs text-slate-600 flex items-center gap-1.5"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} /> {t('Show all staff and switched-off items')}</label>
         </div>
         <div className="divide-y divide-slate-100">
           {shown.map(p => (
             <div key={p.id} className="px-4 py-2.5 flex flex-wrap items-center gap-3 text-sm">
               <div className="flex-1 min-w-[180px]"><p className="font-medium text-slate-900">{p.name}</p><p className="text-xs text-slate-500">{p.designation ?? '—'}</p></div>
               <select value={p.override ?? 'auto'} onChange={e => setWho(p.id, e.target.value)} className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm">
-                <option value="auto">Automatic{p.auto ? ` (${ROLE_LABEL[p.auto]})` : ' (none)'}</option>
-                {ROLES.map(r => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
-                <option value="none">No checklist</option>
+                <option value="auto">{t('Automatic')}{p.auto ? ` (${ROLE_LABEL[p.auto]})` : t(' (none)')}</option>
+                {ROLES.map(r => <option key={r} value={r}>{t(ROLE_LABEL[r])}</option>)}
+                <option value="none">{t('No checklist')}</option>
               </select>
             </div>
           ))}
-          {!shown.length && <p className="px-4 py-3 text-sm text-slate-500">Nobody matches a role automatically. Tick &quot;Show all staff&quot; to choose.</p>}
+          {!shown.length && <p className="px-4 py-3 text-sm text-slate-500">{t('Nobody matches a role automatically. Tick "Show all staff" to choose.')}</p>}
         </div>
       </div>
 
       <div className="bg-white rounded-xl border border-slate-100 overflow-hidden">
         <div className="px-4 py-3 bg-slate-50 flex flex-wrap items-center gap-2 justify-between">
           <div className="flex gap-1.5 flex-wrap">
-            {ROLES.map(r => <button key={r} onClick={() => { setRole(r); setEdit(null) }} className={`px-3 py-1.5 rounded-lg text-xs border ${role === r ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-200'}`}>{ROLE_LABEL[r]}</button>)}
+            {ROLES.map(r => <button key={r} onClick={() => { setRole(r); setEdit(null) }} className={`px-3 py-1.5 rounded-lg text-xs border ${role === r ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-200'}`}>{t(ROLE_LABEL[r])}</button>)}
           </div>
-          <button onClick={() => setEdit({ ...BLANK })} className="flex items-center gap-1 text-xs bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg"><Plus size={13} /> Add item</button>
+          <button onClick={() => setEdit({ ...BLANK })} className="flex items-center gap-1 text-xs bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg"><Plus size={13} /> {t('Add item')}</button>
         </div>
         {edit && <ItemForm edit={edit} setEdit={setEdit} onSave={saveItem} />}
         {(['check', 'duty'] as const).map(k => (
           <div key={k}>
-            <p className="px-4 pt-3 pb-1 text-xs font-semibold text-slate-500 uppercase tracking-wide">{k === 'check' ? 'Checklist items' : 'Duties'}</p>
+            <p className="px-4 pt-3 pb-1 text-xs font-semibold text-slate-500 uppercase tracking-wide">{t(k === 'check' ? 'Checklist items' : 'Duties')}</p>
             <div className="divide-y divide-slate-100">
               {roleItems.filter(i => i.kind === k).sort((a, b) => (a.frequency === b.frequency ? 0 : a.frequency === 'daily' ? -1 : b.frequency === 'daily' ? 1 : a.frequency === 'weekly' ? -1 : 1) || a.sort - b.sort).map(i => (
                 <div key={i.id} className={`px-4 py-2 flex flex-wrap items-start gap-3 text-sm ${i.active ? '' : 'opacity-50'}`}>
                   <div className="flex-1 min-w-[220px]">
-                    <p className="text-slate-900">{i.title}</p>
-                    {k === 'check' && <p className="text-xs text-slate-500">{FREQ[i.frequency]}{i.frequency === 'weekly' && i.due_day ? ` · ${WEEKDAYS[i.due_day - 1]}` : i.frequency === 'monthly' && i.due_day ? ` · by ${i.due_day}` : ''} · Proof: {i.proof ?? '—'} · Reviewed by {REVIEWER_LABEL[i.reviewer ?? ''] ?? '—'}</p>}
+                    <p className="text-slate-900">{t(i.title)}</p>
+                    {k === 'check' && <p className="text-xs text-slate-500">{FREQ[i.frequency]}{i.frequency === 'weekly' && i.due_day ? ` · ${WEEKDAYS[i.due_day - 1]}` : i.frequency === 'monthly' && i.due_day ? t(' · by {due_day}', { due_day: String(i.due_day) }) : ''} {t('· Proof:')} {i.proof ?? '—'} {t('· Reviewed by')} {t(REVIEWER_LABEL[i.reviewer ?? ''] ?? '—')}</p>}
                   </div>
-                  <button onClick={() => setEdit(i)} className="text-xs text-green-700 hover:underline">Edit</button>
+                  <button onClick={() => setEdit(i)} className="text-xs text-green-700 hover:underline">{t('Edit')}</button>
                 </div>
               ))}
             </div>
@@ -583,34 +593,35 @@ function Setup({ flash }: { flash: (m: string) => void }) {
 }
 
 function ItemForm({ edit, setEdit, onSave }: { edit: Partial<Item>; setEdit: (e: Partial<Item> | null) => void; onSave: () => void }) {
+  const { t } = useI18n()
   const e = { ...BLANK, ...edit }
   const up = (p: Partial<Item>) => setEdit({ ...edit, ...p })
   return (
     <div className="m-4 border border-green-200 bg-green-50/40 rounded-lg p-3 space-y-2 text-sm">
       <div className="flex flex-wrap gap-2">
         <select value={e.kind} onChange={x => up({ kind: x.target.value as Item['kind'] })} className="border border-slate-200 rounded px-2 py-1">
-          <option value="check">Checklist item</option><option value="duty">Duty</option>
+          <option value="check">{t('Checklist item')}</option><option value="duty">{t('Duty')}</option>
         </select>
         {e.kind === 'check' && (
           <>
             <select value={e.frequency} onChange={x => up({ frequency: x.target.value as Item['frequency'], due_day: x.target.value === 'weekly' ? 6 : x.target.value === 'monthly' ? 10 : null })} className="border border-slate-200 rounded px-2 py-1">
-              <option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option>
+              <option value="daily">{t('Daily')}</option><option value="weekly">{t('Weekly')}</option><option value="monthly">{t('Monthly')}</option>
             </select>
             {e.frequency === 'weekly' && <select value={e.due_day ?? 6} onChange={x => up({ due_day: Number(x.target.value) })} className="border border-slate-200 rounded px-2 py-1">{WEEKDAYS.map((w, i) => <option key={w} value={i + 1}>{w}</option>)}</select>}
-            {e.frequency === 'monthly' && <label className="flex items-center gap-1 text-xs">due by day <input type="number" min={1} max={31} value={e.due_day ?? 10} onChange={x => up({ due_day: Number(x.target.value) })} className="w-16 border border-slate-200 rounded px-2 py-1" /></label>}
+            {e.frequency === 'monthly' && <label className="flex items-center gap-1 text-xs">{t('due by day')} <input type="number" min={1} max={31} value={e.due_day ?? 10} onChange={x => up({ due_day: Number(x.target.value) })} className="w-16 border border-slate-200 rounded px-2 py-1" /></label>}
             <select value={e.reviewer ?? ''} onChange={x => up({ reviewer: x.target.value })} className="border border-slate-200 rounded px-2 py-1">
-              {Object.entries(REVIEWER_LABEL).map(([k, v]) => <option key={k} value={k}>Reviewed by {v}</option>)}
+              {Object.entries(REVIEWER_LABEL).map(([k, v]) => <option key={k} value={k}>{t('Reviewed by')} {v}</option>)}
             </select>
           </>
         )}
-        <label className="flex items-center gap-1 text-xs">Order <input type="number" value={e.sort} onChange={x => up({ sort: Number(x.target.value) })} className="w-16 border border-slate-200 rounded px-2 py-1" /></label>
-        <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={e.active} onChange={x => up({ active: x.target.checked })} /> Active</label>
+        <label className="flex items-center gap-1 text-xs">{t('Order')} <input type="number" value={e.sort} onChange={x => up({ sort: Number(x.target.value) })} className="w-16 border border-slate-200 rounded px-2 py-1" /></label>
+        <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={e.active} onChange={x => up({ active: x.target.checked })} /> {t('Active')}</label>
       </div>
-      <textarea value={e.title} onChange={x => up({ title: x.target.value })} rows={2} placeholder={e.kind === 'check' ? 'What must be done' : 'Duty'} className="w-full border border-slate-200 rounded px-2 py-1.5" />
-      {e.kind === 'check' && <input value={e.proof ?? ''} onChange={x => up({ proof: x.target.value })} placeholder="Proof to show (e.g. receipt numbers)" className="w-full border border-slate-200 rounded px-2 py-1.5" />}
+      <textarea value={e.title} onChange={x => up({ title: x.target.value })} rows={2} placeholder={t(e.kind === 'check' ? 'What must be done' : 'Duty')} className="w-full border border-slate-200 rounded px-2 py-1.5" />
+      {e.kind === 'check' && <input value={e.proof ?? ''} onChange={x => up({ proof: x.target.value })} placeholder={t('Proof to show (e.g. receipt numbers)')} className="w-full border border-slate-200 rounded px-2 py-1.5" />}
       <div className="flex gap-2">
-        <button onClick={onSave} className="bg-green-600 hover:bg-green-700 text-white text-xs px-4 py-1.5 rounded-lg">Save</button>
-        <button onClick={() => setEdit(null)} className="text-xs border border-slate-200 px-3 py-1.5 rounded-lg bg-white">Cancel</button>
+        <button onClick={onSave} className="bg-green-600 hover:bg-green-700 text-white text-xs px-4 py-1.5 rounded-lg">{t('Save')}</button>
+        <button onClick={() => setEdit(null)} className="text-xs border border-slate-200 px-3 py-1.5 rounded-lg bg-white">{t('Cancel')}</button>
       </div>
     </div>
   )

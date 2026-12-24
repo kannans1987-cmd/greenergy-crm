@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { GitPullRequest, Loader2, CheckCircle, XCircle } from 'lucide-react'
+import { useI18n } from '@/lib/i18n'
 
 // Change requests (quotation_view_v1.sql): staff with "view all" ask, the CEO decides.
 
@@ -57,6 +58,7 @@ export default function QuotationChangeRequests({ quotationId, current, requests
   onDone: () => void
   notify: (msg: string, ok?: boolean) => void
 }) {
+  const { t } = useI18n()
   const start = () => Object.fromEntries(FIELDS.map(f => [f.key, current[f.key] == null ? '' : String(current[f.key])]))
   const [open, setOpen] = useState(false)
   const [vals, setVals] = useState<Record<string, string>>(start)
@@ -84,27 +86,27 @@ export default function QuotationChangeRequests({ quotationId, current, requests
       const before = current[f.key] == null ? '' : String(current[f.key])
       if (vals[f.key] !== before) changes[f.key] = vals[f.key] === '' ? null : f.type === 'number' ? Number(vals[f.key]) : vals[f.key]
     }
-    if (!Object.keys(changes).length && !note.trim()) { notify('Change a field, or describe the change under “Other changes”.', false); return }
-    if (reason.trim().length < 3) { notify('Say why the change is needed.', false); return }
+    if (!Object.keys(changes).length && !note.trim()) { notify(t('Change a field, or describe the change under “Other changes”.'), false); return }
+    if (reason.trim().length < 3) { notify(t('Say why the change is needed.'), false); return }
     if (await post({ action: 'request', changes, note: note.trim(), reason: reason.trim() }, 'send')) {
-      notify('Sent to the CEO for approval. You will be notified of the decision.')
+      notify(t('Sent to the CEO for approval. You will be notified of the decision.'))
       setOpen(false); setNote(''); setReason(''); onDone()
     }
   }
 
   const decide = async (r: ChangeRequest, approve: boolean) => {
     const n = window.prompt(approve
-      ? `Approve this change${r.request_note ? ' (the field changes are applied now; do the "other changes" yourself)' : ''}? Note for ${r.requester?.full_name ?? 'them'} (optional):`
-      : `Reject the change? Tell ${r.requester?.full_name ?? 'them'} why:`, '')
+      ? t('Approve this change{v1}? Note for {v2} (optional):', { v1: String(r.request_note ? ' (the field changes are applied now; do the "other changes" yourself)' : ''), v2: String(r.requester?.full_name ?? 'them') })
+      : t('Reject the change? Tell {v1} why:', { v1: String(r.requester?.full_name ?? 'them') }), '')
     if (n === null) return
-    if (!approve && n.trim().length < 3) { notify('Please say why you are rejecting it.', false); return }
+    if (!approve && n.trim().length < 3) { notify(t('Please say why you are rejecting it.'), false); return }
     const d = await post({ action: 'decide', request_id: r.id, approve, note: n.trim() }, r.id)
-    if (d) { notify(approve ? `Approved${d.fields_applied ? ` · ${d.fields_applied} field${d.fields_applied === 1 ? '' : 's'} updated` : ''}` : 'Rejected'); onDone() }
+    if (d) { notify(approve ? t('Approved{v1}', { v1: String(d.fields_applied ? ` · ${d.fields_applied} field${d.fields_applied === 1 ? '' : 's'} updated` : '') }) : 'Rejected'); onDone() }
   }
 
   const withdraw = async (r: ChangeRequest) => {
-    if (!window.confirm('Take back this change request?')) return
-    if (await post({ action: 'withdraw', request_id: r.id }, r.id)) { notify('Request withdrawn'); onDone() }
+    if (!window.confirm(t('Take back this change request?'))) return
+    if (await post({ action: 'withdraw', request_id: r.id }, r.id)) { notify(t('Request withdrawn')); onDone() }
   }
 
   const pending = requests.filter(r => r.status === 'pending').length
@@ -113,26 +115,26 @@ export default function QuotationChangeRequests({ quotationId, current, requests
     <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
       <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2 flex-wrap">
         <GitPullRequest size={16} className="text-violet-600" />
-        <h3 className="font-semibold text-sm">Change requests</h3>
-        {pending > 0 && <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">{pending} waiting for the CEO</span>}
+        <h3 className="font-semibold text-sm">{t('Change requests')}</h3>
+        {pending > 0 && <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">{pending} {t('waiting for the CEO')}</span>}
         {canRequest && !open && (
           <button onClick={() => { setVals(start()); setOpen(true) }} className="ml-auto px-3 py-1.5 text-xs font-semibold rounded-lg bg-violet-600 text-white hover:bg-violet-700">
-            Request a change
+            {t('Request a change')}
           </button>
         )}
       </div>
 
       {canRequest && !open && requests.length === 0 && (
-        <p className="px-5 py-4 text-sm text-slate-500">You can see this quotation but not change it. Use “Request a change”: the CEO approves it before anything changes.</p>
+        <p className="px-5 py-4 text-sm text-slate-500">{t('You can see this quotation but not change it. Use “Request a change”: the CEO approves it before anything changes.')}</p>
       )}
 
       {open && (
         <div className="p-5 space-y-3 border-b border-slate-100 bg-violet-50/30">
-          <p className="text-xs text-slate-600">Change the details below. Nothing changes until the CEO approves.</p>
+          <p className="text-xs text-slate-600">{t('Change the details below. Nothing changes until the CEO approves.')}</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {FIELDS.map(f => (
               <label key={f.key} className={`block ${f.type === 'textarea' || f.key === 'address' ? 'sm:col-span-2' : ''}`}>
-                <span className="text-xs font-medium text-slate-600 mb-1 block">{f.label}</span>
+                <span className="text-xs font-medium text-slate-600 mb-1 block">{t(f.label)}</span>
                 {f.type === 'select' ? (
                   <select className={INPUT} value={vals[f.key]} onChange={e => setVals({ ...vals, [f.key]: e.target.value })}>
                     {f.options!.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -147,18 +149,18 @@ export default function QuotationChangeRequests({ quotationId, current, requests
             ))}
           </div>
           <label className="block">
-            <span className="text-xs font-medium text-slate-600 mb-1 block">Other changes (price, size, panels, stage, who handles it …)</span>
+            <span className="text-xs font-medium text-slate-600 mb-1 block">{t('Other changes (price, size, panels, stage, who handles it …)')}</span>
             <textarea className={INPUT} rows={2} maxLength={2000} value={note} onChange={e => setNote(e.target.value)}
-              placeholder="e.g. Customer wants 5 kW instead of 3 kW, and asks for ₹5,000 discount" />
+              placeholder={t('e.g. Customer wants 5 kW instead of 3 kW, and asks for ₹5,000 discount')} />
           </label>
           <label className="block">
-            <span className="text-xs font-medium text-slate-600 mb-1 block">Why is this needed? *</span>
-            <input className={INPUT} maxLength={500} value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Customer called on 27 Nov with the new address" />
+            <span className="text-xs font-medium text-slate-600 mb-1 block">{t('Why is this needed? *')}</span>
+            <input className={INPUT} maxLength={500} value={reason} onChange={e => setReason(e.target.value)} placeholder={t('e.g. Customer called on 27 Nov with the new address')} />
           </label>
           <div className="flex gap-2 justify-end">
-            <button className="px-3 py-1.5 text-xs text-slate-600" onClick={() => setOpen(false)}>Cancel</button>
+            <button className="px-3 py-1.5 text-xs text-slate-600" onClick={() => setOpen(false)}>{t('Cancel')}</button>
             <button className="px-4 py-2 text-sm bg-violet-600 text-white rounded-lg font-semibold disabled:opacity-50" disabled={!!busy} onClick={send}>
-              {busy === 'send' && <Loader2 size={14} className="animate-spin inline mr-1" />}Send to the CEO
+              {busy === 'send' && <Loader2 size={14} className="animate-spin inline mr-1" />}{t('Send to the CEO')}
             </button>
           </div>
         </div>
@@ -169,28 +171,28 @@ export default function QuotationChangeRequests({ quotationId, current, requests
           {requests.map(r => (
             <li key={r.id} className="px-5 py-3 text-sm space-y-1.5">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${STATUS[r.status]}`}>{r.status === 'pending' ? 'Waiting for the CEO' : r.status[0].toUpperCase() + r.status.slice(1)}</span>
-                <span className="text-xs text-slate-500">{r.requester?.full_name ?? 'Staff'} · {when(r.created_at)}</span>
+                <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${STATUS[r.status]}`}>{r.status === 'pending' ? t('Waiting for the CEO') : r.status[0].toUpperCase() + r.status.slice(1)}</span>
+                <span className="text-xs text-slate-500">{r.requester?.full_name ?? t('Staff')} · {when(r.created_at)}</span>
                 {r.status === 'pending' && isCeo && (
                   <span className="ml-auto flex gap-1.5">
-                    <button disabled={!!busy} onClick={() => decide(r, true)} className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-green-600 text-white disabled:opacity-50"><CheckCircle size={12} /> Approve</button>
-                    <button disabled={!!busy} onClick={() => decide(r, false)} className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-red-50 text-red-700 disabled:opacity-50"><XCircle size={12} /> Reject</button>
+                    <button disabled={!!busy} onClick={() => decide(r, true)} className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-green-600 text-white disabled:opacity-50"><CheckCircle size={12} /> {t('Approve')}</button>
+                    <button disabled={!!busy} onClick={() => decide(r, false)} className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-red-50 text-red-700 disabled:opacity-50"><XCircle size={12} /> {t('Reject')}</button>
                   </span>
                 )}
                 {r.status === 'pending' && !isCeo && r.requested_by === meId && (
-                  <button disabled={!!busy} onClick={() => withdraw(r)} className="ml-auto text-xs text-slate-500 hover:underline">Withdraw</button>
+                  <button disabled={!!busy} onClick={() => withdraw(r)} className="ml-auto text-xs text-slate-500 hover:underline">{t('Withdraw')}</button>
                 )}
               </div>
-              <p className="text-slate-700"><b>Why:</b> {r.reason}</p>
+              <p className="text-slate-700"><b>{t('Why:')}</b> {r.reason}</p>
               {Object.keys(r.changes).length > 0 && (
                 <ul className="text-xs text-slate-600 space-y-0.5">
                   {Object.entries(r.changes).map(([k, v]) => (
-                    <li key={k}>{LABEL[k] ?? k}: <span className="line-through text-slate-400">{show(r.old_values[k])}</span> → <b className="text-slate-800">{show(v)}</b></li>
+                    <li key={k}>{t(LABEL[k] ?? k)}: <span className="line-through text-slate-400">{show(r.old_values[k])}</span> → <b className="text-slate-800">{show(v)}</b></li>
                   ))}
                 </ul>
               )}
-              {r.request_note && <p className="text-xs text-slate-600"><b>Other changes:</b> {r.request_note}</p>}
-              {r.decision_note && <p className="text-xs text-slate-600"><b>CEO:</b> {r.decision_note}</p>}
+              {r.request_note && <p className="text-xs text-slate-600"><b>{t('Other changes:')}</b> {r.request_note}</p>}
+              {r.decision_note && <p className="text-xs text-slate-600"><b>{t('CEO:')}</b> {r.decision_note}</p>}
             </li>
           ))}
         </ul>

@@ -9,6 +9,7 @@ import { LOST_REASONS, lostLabel, SOURCE_LABELS } from '@/lib/growth'
 import OrderWins from '@/components/staff/OrderWins'
 import QualificationInsights from '@/components/staff/QualificationInsights'
 import { useAutoRefresh } from '@/lib/auto-refresh'
+import { useI18n } from '@/lib/i18n'
 
 // Sales insights: funnel, where the jobs come from, why deals are lost (Pareto), speed to lead, cycle time,
 // team hours. Numbers become meaningful after about 30 enquiries; until then the counts are the story.
@@ -21,13 +22,14 @@ const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0)
 
 // One series, one hue: bar length = magnitude; label and value in ink, never in the bar colour
 function Bars({ rows, max, unit = '' }: { rows: { label: string; value: number; note?: string }[]; max: number; unit?: string }) {
+  const { t } = useI18n()
   return (
     <ul className="space-y-2">
       {rows.map(r => (
         <li key={r.label} className="grid grid-cols-[minmax(0,11rem)_1fr_auto] items-center gap-3 text-sm" title={`${r.label}: ${r.value}${unit}${r.note ? ' · ' + r.note : ''}`}>
-          <span className="text-slate-700 truncate">{r.label}</span>
+          <span className="text-slate-700 truncate">{t(r.label)}</span>
           <span className="h-3 bg-slate-100 rounded-r"><span className="block h-3 bg-green-700 rounded-r" style={{ width: `${max ? Math.max(r.value ? 2 : 0, (r.value / max) * 100) : 0}%` }} /></span>
-          <span className="text-slate-900 font-semibold tabular-nums text-right w-24">{r.value}{unit}{r.note && <span className="block text-[11px] font-normal text-slate-500">{r.note}</span>}</span>
+          <span className="text-slate-900 font-semibold tabular-nums text-right w-24">{r.value}{unit}{r.note && <span className="block text-[11px] font-normal text-slate-500">{t(r.note)}</span>}</span>
         </li>
       ))}
     </ul>
@@ -35,6 +37,7 @@ function Bars({ rows, max, unit = '' }: { rows: { label: string; value: number; 
 }
 
 export default function Insights() {
+  const { t: tr } = useI18n()
   const supabase = createClient()
   const [role, setRole] = useState<string | null>(null)
   const [days, setDays] = useState<number | null>(90)
@@ -129,7 +132,7 @@ export default function Insights() {
   }, [quotes, hist, att, people, days])
 
   if (loading) return <div className="flex items-center justify-center h-screen"><Loader2 className="animate-spin text-green-600" /></div>
-  if (!role) return <div className="p-10 text-center text-slate-500">Sales insights are for the CEO, the admin manager and the Business Development Manager.</div>
+  if (!role) return <div className="p-10 text-center text-slate-500">{tr('Sales insights are for the CEO, the admin manager and the Business Development Manager.')}</div>
 
   const fmtMin = (x: number | null) => x == null ? '—' : x < 60 ? `${Math.round(x)} min` : x < 2880 ? `${(x / 60).toFixed(1)} h` : `${Math.round(x / 1440)} days`
   const tiles: [string, string, string][] = [
@@ -146,37 +149,37 @@ export default function Insights() {
       <Header title="Sales insights" subtitle="Where enquiries come from, where they drop out and why" />
       <div className="flex-1 p-4 sm:p-6 max-w-6xl mx-auto w-full space-y-5">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-slate-500">Enquiries received in the last</span>
+          <span className="text-xs text-slate-500">{tr('Enquiries received in the last')}</span>
           {PERIODS.map(([l, v]) => (
-            <button key={l} onClick={() => setDays(v)} className={`px-3 py-1 rounded-full text-xs font-semibold border ${days === v ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-200 text-slate-600'}`}>{l}</button>
+            <button key={l} onClick={() => setDays(v)} className={`px-3 py-1 rounded-full text-xs font-semibold border ${days === v ? 'bg-slate-900 text-white border-slate-900' : 'bg-white border-slate-200 text-slate-600'}`}>{tr(l)}</button>
           ))}
         </div>
-        {m.qs.length < 30 && <p className="text-xs bg-amber-50 text-amber-800 rounded-lg px-3 py-2">Only {m.qs.length} enquiries in this period. Percentages swing a lot below about 30, so read the counts, not the rates. The more leads go into the CRM, the more this page can tell you.</p>}
+        {m.qs.length < 30 && <p className="text-xs bg-amber-50 text-amber-800 rounded-lg px-3 py-2">{tr('Only')} {m.qs.length} {tr('enquiries in this period. Percentages swing a lot below about 30, so read the counts, not the rates. The more leads go into the CRM, the more this page can tell you.')}</p>}
 
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-          {tiles.map(([l, v, s]) => <div key={l} className={`${CARD} p-4`}><p className="text-xs text-slate-500">{l}</p><p className="text-2xl font-bold text-slate-900">{v}</p><p className="text-xs text-slate-500">{s}</p></div>)}
+          {tiles.map(([l, v, s]) => <div key={l} className={`${CARD} p-4`}><p className="text-xs text-slate-500">{tr(l)}</p><p className="text-2xl font-bold text-slate-900">{v}</p><p className="text-xs text-slate-500">{s}</p></div>)}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div className={`${CARD} p-5`}>
-            <h2 className="font-semibold text-sm text-slate-900">Sales funnel</h2>
-            <p className="text-xs text-slate-500 mb-4">How many enquiries reach each step. The biggest drop is where to work first.</p>
+            <h2 className="font-semibold text-sm text-slate-900">{tr('Sales funnel')}</h2>
+            <p className="text-xs text-slate-500 mb-4">{tr('How many enquiries reach each step. The biggest drop is where to work first.')}</p>
             <Bars rows={m.funnel} max={m.funnel[0].value} />
           </div>
           <div className={`${CARD} p-5`}>
-            <h2 className="font-semibold text-sm text-slate-900">Why deals are lost</h2>
-            <p className="text-xs text-slate-500 mb-4">{m.lostN} lost in this period, most common first. Fix the top one or two reasons first; together they are usually most of the losses.</p>
-            {m.pareto.length ? <Bars rows={m.pareto} max={m.pareto[0].value} /> : <p className="text-sm text-slate-400">No lost quotations in this period.</p>}
+            <h2 className="font-semibold text-sm text-slate-900">{tr('Why deals are lost')}</h2>
+            <p className="text-xs text-slate-500 mb-4">{m.lostN} {tr('lost in this period, most common first. Fix the top one or two reasons first; together they are usually most of the losses.')}</p>
+            {m.pareto.length ? <Bars rows={m.pareto} max={m.pareto[0].value} /> : <p className="text-sm text-slate-400">{tr('No lost quotations in this period.')}</p>}
           </div>
         </div>
 
         <div className={CARD}>
-          <div className="px-5 py-4 border-b border-slate-100"><h2 className="font-semibold text-sm text-slate-900">Where the jobs come from</h2>
-            <p className="text-xs text-slate-500">Spend time and money on the sources that turn into jobs, not just enquiries.</p></div>
+          <div className="px-5 py-4 border-b border-slate-100"><h2 className="font-semibold text-sm text-slate-900">{tr('Where the jobs come from')}</h2>
+            <p className="text-xs text-slate-500">{tr('Spend time and money on the sources that turn into jobs, not just enquiries.')}</p></div>
           <div className="overflow-x-auto"><table className="w-full text-sm">
-            <thead className="bg-slate-50 text-xs text-slate-500"><tr>{['Source', 'Enquiries', 'Jobs won', 'Win rate', 'Value won'].map(h => <th key={h} className="text-left px-4 py-2">{h}</th>)}</tr></thead>
+            <thead className="bg-slate-50 text-xs text-slate-500"><tr>{['Source', 'Enquiries', 'Jobs won', 'Win rate', 'Value won'].map(h => <th key={h} className="text-left px-4 py-2">{tr(h)}</th>)}</tr></thead>
             <tbody className="divide-y divide-slate-50">
-              {m.sources.length === 0 ? <tr><td colSpan={5} className="px-4 py-6 text-center text-slate-400">No enquiries in this period.</td></tr> : m.sources.map(s => (
+              {m.sources.length === 0 ? <tr><td colSpan={5} className="px-4 py-6 text-center text-slate-400">{tr('No enquiries in this period.')}</td></tr> : m.sources.map(s => (
                 <tr key={s.source}><td className="px-4 py-2 font-medium">{s.source}</td><td className="px-4 py-2 tabular-nums">{s.leads}</td><td className="px-4 py-2 tabular-nums">{s.won}</td>
                   <td className="px-4 py-2 tabular-nums">{s.rate}%</td><td className="px-4 py-2 tabular-nums">{inr(s.value)}</td></tr>))}
             </tbody>
@@ -185,19 +188,19 @@ export default function Insights() {
 
         {/* Who won the orders (order_credit_v1.sql) */}
         <OrderWins from={days ? new Date(Date.now() + 330 * 60000 - days * 86400000).toISOString().slice(0, 10) : '2000-01-01'}
-          to={new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)} title={(PERIODS.find(p => p[1] === days) ?? ['All'])[0] === 'All' ? 'all time' : 'last ' + (PERIODS.find(p => p[1] === days) ?? ['All'])[0]} />
+          to={new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)} title={(PERIODS.find(p => p[1] === days) ?? ['All'])[0] === 'All' ? tr('all time') : 'last ' + (PERIODS.find(p => p[1] === days) ?? ['All'])[0]} />
 
         {/* Does the BANT / MEDDIC grade predict the win? (qualification_v1.sql) */}
         <QualificationInsights from={days ? new Date(Date.now() + 330 * 60000 - days * 86400000).toISOString().slice(0, 10) : '2000-01-01'}
-          to={new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)} title={(PERIODS.find(p => p[1] === days) ?? ['All'])[0] === 'All' ? 'all time' : 'last ' + (PERIODS.find(p => p[1] === days) ?? ['All'])[0]} isCeo={role === 'admin'} />
+          to={new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)} title={(PERIODS.find(p => p[1] === days) ?? ['All'])[0] === 'All' ? tr('all time') : 'last ' + (PERIODS.find(p => p[1] === days) ?? ['All'])[0]} isCeo={role === 'admin'} />
 
         <div className={CARD}>
-          <div className="px-5 py-4 border-b border-slate-100"><h2 className="font-semibold text-sm text-slate-900">Team hours this month</h2>
-            <p className="text-xs text-slate-500">From attendance. Site = project work, Service = O&amp;M jobs (billable or AMC), Out = site visits, EB office, purchases and other outside work. Attendance shows presence, not output: compare with kW installed and jobs closed.</p></div>
+          <div className="px-5 py-4 border-b border-slate-100"><h2 className="font-semibold text-sm text-slate-900">{tr('Team hours this month')}</h2>
+            <p className="text-xs text-slate-500">{tr('From attendance. Site = project work, Service = O&M jobs (billable or AMC), Out = site visits, EB office, purchases and other outside work. Attendance shows presence, not output: compare with kW installed and jobs closed.')}</p></div>
           <div className="overflow-x-auto"><table className="w-full text-sm">
-            <thead className="bg-slate-50 text-xs text-slate-500"><tr>{['Name', 'Days', 'Hours', 'Site', 'Service', 'Out', 'Office / other'].map(h => <th key={h} className="text-left px-4 py-2">{h}</th>)}</tr></thead>
+            <thead className="bg-slate-50 text-xs text-slate-500"><tr>{['Name', 'Days', 'Hours', 'Site', 'Service', 'Out', 'Office / other'].map(h => <th key={h} className="text-left px-4 py-2">{tr(h)}</th>)}</tr></thead>
             <tbody className="divide-y divide-slate-50">
-              {m.team.length === 0 ? <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-400">No attendance this month yet.</td></tr> : m.team.map(t => (
+              {m.team.length === 0 ? <tr><td colSpan={7} className="px-4 py-6 text-center text-slate-400">{tr('No attendance this month yet.')}</td></tr> : m.team.map(t => (
                 <tr key={t.name}><td className="px-4 py-2 font-medium">{t.name}</td><td className="px-4 py-2 tabular-nums">{t.days}</td><td className="px-4 py-2 tabular-nums">{t.total.toFixed(1)}</td>
                   <td className="px-4 py-2 tabular-nums">{t.site.toFixed(1)}</td><td className="px-4 py-2 tabular-nums">{t.service.toFixed(1)}</td><td className="px-4 py-2 tabular-nums">{t.outside.toFixed(1)}</td><td className="px-4 py-2 tabular-nums">{t.office.toFixed(1)}</td></tr>))}
             </tbody>
@@ -205,14 +208,14 @@ export default function Insights() {
         </div>
 
         <div className={`${CARD} p-5 text-sm text-slate-700 space-y-2`}>
-          <h2 className="font-semibold text-slate-900">Monday 30-minute review (kaizen)</h2>
+          <h2 className="font-semibold text-slate-900">{tr('Monday 30-minute review (kaizen)')}</h2>
           <ol className="list-decimal pl-5 space-y-1">
-            <li>Funnel: which step lost the most enquiries since last week? Pick one action for it.</li>
-            <li>Lost reasons: read the notes behind the top reason. Is it price, speed or trust?</li>
-            <li>First call: any lead not called within the hour? Who was on it, and what stopped them?</li>
-            <li>Control room: clear everything red before Wednesday.</li>
+            <li>{tr('Funnel: which step lost the most enquiries since last week? Pick one action for it.')}</li>
+            <li>{tr('Lost reasons: read the notes behind the top reason. Is it price, speed or trust?')}</li>
+            <li>{tr('First call: any lead not called within the hour? Who was on it, and what stopped them?')}</li>
+            <li>{tr('Control room: clear everything red before Wednesday.')}</li>
           </ol>
-          <p className="text-xs text-slate-500">Auto-approved: {m.autoN} of {m.approvedN} approved quotations in this period (Business rules).</p>
+          <p className="text-xs text-slate-500">{tr('Auto-approved:')} {m.autoN} {tr('of')} {m.approvedN} {tr('approved quotations in this period (Business rules).')}</p>
         </div>
       </div>
     </div>

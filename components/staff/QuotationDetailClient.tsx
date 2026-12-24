@@ -28,6 +28,7 @@ import type { PriceMode } from '@/lib/workflow'
 import { LOST_REASONS, lostLabel, hoursAgo, groupLink } from '@/lib/growth'
 import { canAllocate, allocatable, personTitle, type AllocationLevel } from '@/lib/allocation'
 import { useAutoRefresh } from '@/lib/auto-refresh'
+import { useI18n } from '@/lib/i18n'
 
 // ─── TYPES ───────────────────────────────────────────────────────────────────
 
@@ -98,12 +99,14 @@ function toLocalInput(iso: string) {
 const fmtWhen = (s: string | null) => (s ? new Date(s).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—')
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <label className="block"><span className="text-xs font-medium text-slate-600 mb-1 block">{label}</span>{children}</label>
+  const { t } = useI18n()
+  return <label className="block"><span className="text-xs font-medium text-slate-600 mb-1 block">{t(label)}</span>{children}</label>
 }
 
 // ─── COMPONENT ───────────────────────────────────────────────────────────────
 
 export default function QuotationDetailClient({ id }: { id: string }) {
+  const { t } = useI18n()
   const router = useRouter()
   const [q, setQ] = useState<Q | null>(null)
   // job card confirm panel: who closed the order (order_credit_v2.sql)
@@ -163,7 +166,7 @@ export default function QuotationDetailClient({ id }: { id: string }) {
       setFu(f => ({ ...f, next: suggestNextFollowUp(data.sent_to_customer_at, data.follow_up_count ?? 0) }))
       if (s.ok) setStaff((await s.json()).profiles ?? [])
     } catch {
-      setLoadError('Could not load the quotation. Check your connection.')
+      setLoadError(t('Could not load the quotation. Check your connection.'))
     } finally { setLoading(false) }
   }, [id])
   useEffect(() => { load() }, [load])
@@ -254,13 +257,11 @@ export default function QuotationDetailClient({ id }: { id: string }) {
   // Site visit report, with the phone's GPS as proof of the visit
   async function recordVisit() {
     if (!visit.notes?.trim()) { show('Write what you saw and what the customer wants.', false); return }
-    setBusy('visit'); setGpsMsg('Getting your GPS location… stand still for a few seconds.')
+    setBusy('visit'); setGpsMsg(t('Getting your GPS location… stand still for a few seconds.'))
     let lat: number | null = null, lng: number | null = null
     try { const fix = await getBestFix(); lat = fix.latitude; lng = fix.longitude }
     catch (e) {
-      if (!window.confirm(`${e instanceof Error ? e.message : 'No location.'}
-
-Save the visit without GPS? The CEO will see that the location is missing.`)) { setBusy(null); setGpsMsg(''); return }
+      if (!window.confirm(t('{v1}\n\nSave the visit without GPS? The CEO will see that the location is missing.', { v1: String(e instanceof Error ? e.message : 'No location.') }))) { setBusy(null); setGpsMsg(''); return }
     }
     setGpsMsg(''); setBusy(null)
     await act('visit_done', { remarks: visit.notes.trim(), details: visit, lat, lng }, 'Site visit recorded — the quotation preparer has been notified')
@@ -268,11 +269,7 @@ Save the visit without GPS? The CEO will see that the location is missing.`)) { 
 
   async function removeQuotation() {
     if (!q) return
-    const reason = window.prompt(`Delete quotation ${q.quotation_number} for ${q.customer_name}?
-
-This cannot be undone. Its follow-ups, comments and uploaded files are deleted too.
-
-Reason (e.g. duplicate, test, wrong customer):`)
+    const reason = window.prompt(t('Delete quotation {quotation_number} for {customer_name}?\n\nThis cannot be undone. Its follow-ups, comments and uploaded files are deleted too.\n\nReason (e.g. duplicate, test, wrong customer):', { quotation_number: String(q.quotation_number), customer_name: String(q.customer_name) }))
     if (reason === null) return
     if (!reason.trim()) { show('Please give a short reason for deleting.', false); return }
     setBusy('remove')
@@ -288,7 +285,7 @@ Reason (e.g. duplicate, test, wrong customer):`)
   if (!q) return (
     <div className="flex items-center justify-center h-screen text-center p-6">
       <div><AlertTriangle size={36} className="mx-auto mb-3 text-slate-300" /><p className="text-slate-600">{loadError}</p>
-        <Link href="/staff/quotations" className="text-green-600 text-sm mt-3 inline-block hover:underline">Back to quotations</Link></div>
+        <Link href="/staff/quotations" className="text-green-600 text-sm mt-3 inline-block hover:underline">{t('Back to quotations')}</Link></div>
     </div>
   )
 
@@ -325,27 +322,27 @@ Reason (e.g. duplicate, test, wrong customer):`)
       {/* TOP BAR */}
       <div className="sticky top-0 z-20 bg-white border-b border-slate-200 px-4 sm:px-6 py-3 shadow-sm">
         <div className="max-w-7xl mx-auto flex items-center gap-3 flex-wrap">
-          <Link href="/staff/quotations" className="p-2 hover:bg-slate-100 rounded-lg" aria-label="Back to quotations"><ArrowLeft size={18} /></Link>
+          <Link href="/staff/quotations" className="p-2 hover:bg-slate-100 rounded-lg" aria-label={t('Back to quotations')}><ArrowLeft size={18} /></Link>
           <div className="min-w-0">
-            <p className="text-xs text-slate-400 font-mono">{q.quotation_number}{q.revision > 1 ? ` · rev ${q.revision}` : ''}</p>
+            <p className="text-xs text-slate-400 font-mono">{q.quotation_number}{q.revision > 1 ? t(' · rev {revision}', { revision: String(q.revision) }) : ''}</p>
             <h1 className="text-sm font-bold text-slate-900 truncate flex items-center gap-1.5">{q.customer_name}
-              {ceo && !can.edit && <button onClick={() => setRename({ name: q.customer_name, reason: '' })} title="Change the customer’s name" aria-label="Change the customer’s name"
+              {ceo && !can.edit && <button onClick={() => setRename({ name: q.customer_name, reason: '' })} title={t('Change the customer’s name')} aria-label={t('Change the customer’s name')}
                 className="p-1 rounded text-slate-400 hover:text-green-700 hover:bg-green-50"><Pencil size={13} /></button>}</h1>
           </div>
-          <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${STATUS_COLORS[q.status] ?? 'bg-slate-100'}`}>{STATUS_LABELS[q.status] ?? q.status}</span>
+          <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${STATUS_COLORS[q.status] ?? 'bg-slate-100'}`}>{t(STATUS_LABELS[q.status] ?? q.status)}</span>
           {q.lead_temperature && (
             <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${q.lead_temperature === 'hot' ? 'bg-orange-100 text-orange-700' : 'bg-sky-100 text-sky-700'}`}>
-              {q.lead_temperature === 'hot' ? '🔥 HOT' : '❄ COLD'}
+              {t(q.lead_temperature === 'hot' ? '🔥 HOT' : '❄ COLD')}
             </span>
           )}
           {q.qual_grade && (
-            <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${GRADE[q.qual_grade].chip}`} title={`${(q.qual_framework ?? '').toUpperCase()} score ${q.qual_score ?? '–'}/100 — ${GRADE[q.qual_grade].tip}`}>
-              Grade {q.qual_grade}
+            <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${GRADE[q.qual_grade].chip}`} title={t('{v1} score {v2}/100 — {tip}', { v1: String((q.qual_framework ?? '').toUpperCase()), v2: String(q.qual_score ?? '–'), tip: String(GRADE[q.qual_grade].tip) })}>
+              {t('Grade')} {q.qual_grade}
             </span>
           )}
           {q.job_number && q.project_id && (
             <Link href={`/staff/projects/${q.project_id}`} className={`${BTN} ml-auto bg-emerald-600 text-white hover:bg-emerald-700`}>
-              <Zap size={13} /> Job card {q.job_number}
+              <Zap size={13} /> {t('Job card')} {q.job_number}
             </Link>
           )}
         </div>
@@ -360,74 +357,74 @@ Reason (e.g. duplicate, test, wrong customer):`)
       <div className="flex-1 p-4 sm:p-6 max-w-7xl mx-auto w-full space-y-5">
         {/* FLOW + ACTIONS */}
         <div className={`${CARD} p-5 space-y-4`}>
-          <ol className="flex flex-wrap gap-1.5 text-[11px] font-medium" aria-label="Workflow">
+          <ol className="flex flex-wrap gap-1.5 text-[11px] font-medium" aria-label={t('Workflow')}>
             {FLOW.map((f, i) => (
               <li key={f.key} className={`px-2.5 py-1 rounded-full ${i === step ? 'bg-green-700 text-white' : i < step ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-500'}`}>
-                {i + 1}. {f.label}
+                {i + 1}. {t(f.label)}
               </li>
             ))}
           </ol>
 
-          {q.status === 'drafted' && q.admin_remarks && <p className="text-sm bg-amber-50 text-amber-800 rounded-lg px-3 py-2"><b>CEO note:</b> {q.admin_remarks}</p>}
-          {q.status === 'rejected' && <p className="text-sm bg-red-50 text-red-700 rounded-lg px-3 py-2"><b>Rejected:</b> {q.rejection_reason}</p>}
-          {q.status === 'more_info_requested' && <p className="text-sm bg-orange-50 text-orange-700 rounded-lg px-3 py-2"><b>More information needed:</b> {q.more_info_request}</p>}
-          {q.status === 'cancelled' && (q.lost_reason || q.lost_reason_code) && <p className="text-sm bg-red-50 text-red-700 rounded-lg px-3 py-2"><b>Lost{q.lost_reason_code ? ` — ${lostLabel(q.lost_reason_code)}` : ''}:</b> {q.lost_reason}</p>}
+          {q.status === 'drafted' && q.admin_remarks && <p className="text-sm bg-amber-50 text-amber-800 rounded-lg px-3 py-2"><b>{t('CEO note:')}</b> {q.admin_remarks}</p>}
+          {q.status === 'rejected' && <p className="text-sm bg-red-50 text-red-700 rounded-lg px-3 py-2"><b>{t('Rejected:')}</b> {q.rejection_reason}</p>}
+          {q.status === 'more_info_requested' && <p className="text-sm bg-orange-50 text-orange-700 rounded-lg px-3 py-2"><b>{t('More information needed:')}</b> {q.more_info_request}</p>}
+          {q.status === 'cancelled' && (q.lost_reason || q.lost_reason_code) && <p className="text-sm bg-red-50 text-red-700 rounded-lg px-3 py-2"><b>{t('Lost')}{q.lost_reason_code ? ` — ${lostLabel(q.lost_reason_code)}` : ''}:</b> {q.lost_reason}</p>}
           {!q.first_contact_at && 'first_contact_at' in q && PRE_VISIT.includes(q.status) && (
             <div className="text-sm bg-red-50 border border-red-200 text-red-800 rounded-lg px-3 py-2 flex flex-wrap items-center gap-2">
-              <span><b>Not contacted yet</b> — the enquiry came {hoursAgo(q.created_at)} ago. Leads called within the hour are far more likely to buy.</span>
-              <a href={`tel:${q.mobile}`} className="ml-auto px-3 py-1 bg-red-600 text-white rounded-lg text-xs font-semibold">Call {q.mobile}</a>
-              <span className="w-full text-xs text-red-700">After the call, log it under Follow-ups (or plan the site visit). That clears this alert.</span>
+              <span><b>{t('Not contacted yet')}</b> {t('— the enquiry came')} {hoursAgo(q.created_at)} {t('ago. Leads called within the hour are far more likely to buy.')}</span>
+              <a href={`tel:${q.mobile}`} className="ml-auto px-3 py-1 bg-red-600 text-white rounded-lg text-xs font-semibold">{t('Call')} {q.mobile}</a>
+              <span className="w-full text-xs text-red-700">{t('After the call, log it under Follow-ups (or plan the site visit). That clears this alert.')}</span>
             </div>
           )}
           {(q.referrer || q.group) && (
             <div className="flex flex-wrap gap-2 text-xs">
-              {q.referrer && <span className="px-2.5 py-1 rounded-full bg-violet-100 text-violet-800 font-semibold">🤝 Referred by {q.referrer.customer_name ?? 'a customer'}{q.referrer.job_number ? ` (${q.referrer.job_number})` : ''}: reward due if this becomes a job</span>}
-              {q.group && <span className="px-2.5 py-1 rounded-full bg-teal-100 text-teal-800 font-semibold">🏘 {q.group.name}: {q.group.members} home{q.group.members === 1 ? '' : 's'}
-                {q.group.discount_pct ? ` · group discount ${q.group.discount_pct}% reached` : ''}{q.group.next ? ` · ${q.group.next.homes - q.group.members} more for ${q.group.next.discount_pct}%` : ''}</span>}
+              {q.referrer && <span className="px-2.5 py-1 rounded-full bg-violet-100 text-violet-800 font-semibold">{t('🤝 Referred by')} {q.referrer.customer_name ?? t('a customer')}{q.referrer.job_number ? ` (${q.referrer.job_number})` : ''}{t(': reward due if this becomes a job')}</span>}
+              {q.group && <span className="px-2.5 py-1 rounded-full bg-teal-100 text-teal-800 font-semibold">🏘 {q.group.name}: {q.group.members} {t('home')}{q.group.members === 1 ? '' : 's'}
+                {q.group.discount_pct ? t(' · group discount {discount_pct}% reached', { discount_pct: String(q.group.discount_pct) }) : ''}{q.group.next ? t(' · {v1} more for {discount_pct}%', { v1: String(q.group.next.homes - q.group.members), discount_pct: String(q.group.next.discount_pct) }) : ''}</span>}
               {q.group && <a className="text-teal-700 hover:underline self-center" target="_blank" rel="noopener noreferrer"
-                href={whatsappLink(q.mobile, `Invite your neighbours to join "${q.group.name}". The more homes join, the bigger the discount for everyone: ${groupLink(q.group.code)}`)}>WhatsApp the group link to the customer</a>}
+                href={whatsappLink(q.mobile, `Invite your neighbours to join "${q.group.name}". The more homes join, the bigger the discount for everyone: ${groupLink(q.group.code)}`)}>{t('WhatsApp the group link to the customer')}</a>}
             </div>
           )}
           {lost.open && (
             <div className="border border-red-200 bg-red-50/50 rounded-lg p-3 space-y-2">
-              <p className="text-sm font-semibold text-red-800">Why did the customer not go ahead?</p>
+              <p className="text-sm font-semibold text-red-800">{t('Why did the customer not go ahead?')}</p>
               <div className="flex flex-wrap gap-1.5">
                 {LOST_REASONS.map(r => (
                   <button key={r.code} type="button" onClick={() => setLost({ ...lost, code: r.code })}
-                    className={`px-2.5 py-1 rounded-full text-xs border ${lost.code === r.code ? 'bg-red-600 text-white border-red-600' : 'bg-white border-slate-200 text-slate-700'}`}>{r.label}</button>
+                    className={`px-2.5 py-1 rounded-full text-xs border ${lost.code === r.code ? 'bg-red-600 text-white border-red-600' : 'bg-white border-slate-200 text-slate-700'}`}>{t(r.label)}</button>
                 ))}
               </div>
               <textarea className={INPUT} rows={2} maxLength={1000} value={lost.note} onChange={e => setLost({ ...lost, note: e.target.value })}
-                placeholder="e.g. Chose XYZ Solar at ₹52,000/kW; may revisit after Pongal" />
+                placeholder={t('e.g. Chose XYZ Solar at ₹52,000/kW; may revisit after Pongal')} />
               <div className="flex gap-2 justify-end">
-                <button className="px-3 py-1.5 text-xs text-slate-600" onClick={() => setLost({ open: false, code: '', note: '' })}>Cancel</button>
-                <button className="px-3 py-1.5 text-xs bg-red-600 text-white rounded-lg font-semibold disabled:opacity-50" disabled={!!busy} onClick={markLost}>Mark lost</button>
+                <button className="px-3 py-1.5 text-xs text-slate-600" onClick={() => setLost({ open: false, code: '', note: '' })}>{t('Cancel')}</button>
+                <button className="px-3 py-1.5 text-xs bg-red-600 text-white rounded-lg font-semibold disabled:opacity-50" disabled={!!busy} onClick={markLost}>{t('Mark lost')}</button>
               </div>
-              <p className="text-[11px] text-slate-500">These reasons feed the lost-deals chart in Sales insights, so the weekly review can fix the top reason.</p>
+              <p className="text-[11px] text-slate-500">{t('These reasons feed the lost-deals chart in Sales insights, so the weekly review can fix the top reason.')}</p>
             </div>
           )}
           {can.submit && q.auto_rule?.enabled && (
             <p className={`text-xs rounded-lg px-3 py-2 ${q.auto_rule.eligible ? 'bg-green-50 text-green-800' : 'bg-slate-50 text-slate-600'}`}>
-              {q.auto_rule.eligible ? '✓ Inside the CEO’s auto-approval rules: it is approved as soon as it is submitted.'
+              {q.auto_rule.eligible ? t('✓ Inside the CEO’s auto-approval rules: it is approved as soon as it is submitted.')
                 : 'Needs the CEO’s approval: ' + q.auto_rule.reasons.join('; ') + '.'}
-              {q.auto_rule.margin_pct != null && <span className="text-slate-500"> (margin {q.auto_rule.margin_pct}%, discount {q.auto_rule.discount_pct}%)</span>}
+              {q.auto_rule.margin_pct != null && <span className="text-slate-500"> {t('(margin')} {q.auto_rule.margin_pct}{t('%, discount')} {q.auto_rule.discount_pct}%)</span>}
             </p>
           )}
-          {q.auto_approved && q.approved_at && <p className="text-xs bg-green-50 text-green-800 rounded-lg px-3 py-2">Approved automatically inside the CEO’s rules on {fmtDate(q.approved_at)}.</p>}
+          {q.auto_approved && q.approved_at && <p className="text-xs bg-green-50 text-green-800 rounded-lg px-3 py-2">{t('Approved automatically inside the CEO’s rules on')} {fmtDate(q.approved_at)}.</p>}
           {q.accepted_by_name || q.accepted_note ? (
             <p className="text-sm bg-emerald-50 text-emerald-800 rounded-lg px-3 py-2">
-              <b>Customer accepted {q.accepted_via === 'portal' ? 'online' : '(recorded by staff)'}:</b> {q.accepted_by_name ?? ''} {q.accepted_note ? `— “${q.accepted_note}”` : ''} · {fmtDate(q.customer_response_at)}
+              <b>{t('Customer accepted')} {t(q.accepted_via === 'portal' ? 'online' : '(recorded by staff)')}:</b> {q.accepted_by_name ?? ''} {q.accepted_note ? `— “${q.accepted_note}”` : ''} · {fmtDate(q.customer_response_at)}
             </p>
           ) : null}
           {fuState && (
             <p className={`text-sm rounded-lg px-3 py-2 ${fuState === 'overdue' ? 'bg-red-50 text-red-700' : fuState === 'today' ? 'bg-amber-50 text-amber-800' : 'bg-slate-50 text-slate-600'}`}>
-              Next follow-up: <b>{fmtDay(q.next_follow_up_date)}</b>{fuState === 'overdue' ? ' — overdue' : fuState === 'today' ? ' — today' : ''} · {q.follow_up_count} follow-up{q.follow_up_count === 1 ? '' : 's'} so far
+              {t('Next follow-up:')} <b>{fmtDay(q.next_follow_up_date)}</b>{t(fuState === 'overdue' ? ' — overdue' : fuState === 'today' ? ' — today' : '')} · {q.follow_up_count} {t('follow-up')}{q.follow_up_count === 1 ? '' : 's'} {t('so far')}
             </p>
           )}
 
           {/* Hot / cold: any stage, so follow-ups can be prioritised from the first enquiry */}
           <div className="flex items-start gap-3 flex-wrap">
-            <span className="text-xs font-semibold text-slate-600 pt-1">Lead:</span>
+            <span className="text-xs font-semibold text-slate-600 pt-1">{t('Lead:')}</span>
             <HotColdPicker id={q.id} value={q.lead_temperature} note={q.lead_temperature_note} since={q.lead_temperature_at}
               canSet={can.temperature} onDone={() => { show('Hot / cold saved'); load() }} />
           </div>
@@ -435,23 +432,23 @@ Reason (e.g. duplicate, test, wrong customer):`)
           <div className="flex flex-wrap gap-2">
             {can.submit && <button className={`${BTN} bg-purple-600 text-white hover:bg-purple-700`} disabled={!!busy}
               onClick={() => (dirty ? saveEdits(true) : submitForApproval())}>
-              {busy === 'submit' ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />} Submit for CEO approval</button>}
+              {busy === 'submit' ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />} {t('Submit for CEO approval')}</button>}
             {can.approve && <button className={`${BTN} bg-green-600 text-white hover:bg-green-700`} disabled={!!busy}
-              onClick={() => { const r = window.prompt('Approval note (optional):', ''); if (r !== null) act('approve', { remarks: r }, 'Approved') }}>
-              <CheckCircle size={12} /> Approve</button>}
+              onClick={() => { const r = window.prompt(t('Approval note (optional):'), ''); if (r !== null) act('approve', { remarks: r }, 'Approved') }}>
+              <CheckCircle size={12} /> {t('Approve')}</button>}
             {can.sendBack && <button className={`${BTN} bg-amber-500 text-white hover:bg-amber-600`} disabled={!!busy}
-              onClick={() => askAct('send_back', 'What should be changed?', 'Sent back for changes')}><RotateCcw size={12} /> Send back</button>}
+              onClick={() => askAct('send_back', 'What should be changed?', 'Sent back for changes')}><RotateCcw size={12} /> {t('Send back')}</button>}
             {can.reject && <button className={`${BTN} bg-red-600 text-white hover:bg-red-700`} disabled={!!busy}
-              onClick={() => askAct('reject', 'Reason for rejecting:', 'Rejected')}><XCircle size={12} /> Reject</button>}
+              onClick={() => askAct('reject', 'Reason for rejecting:', 'Rejected')}><XCircle size={12} /> {t('Reject')}</button>}
             {can.share && <button className={`${BTN} bg-orange-500 text-white hover:bg-orange-600`} disabled={!!busy || (!q.follow_up_manager_id && q.status === 'approved')}
-              title={!q.follow_up_manager_id ? 'Choose who follows up with the customer first (Work allocation)' : ''}
+              title={t(!q.follow_up_manager_id ? 'Choose who follows up with the customer first (Work allocation)' : '')}
               onClick={() => act('share', {}, 'Shared — send the link using the buttons below')}>
-              <Send size={12} /> {q.status === 'sent_to_customer' ? 'Re-share link' : 'Share with customer'}</button>}
+              <Send size={12} /> {t(q.status === 'sent_to_customer' ? 'Re-share link' : 'Share with customer')}</button>}
             {can.share && !q.follow_up_manager_id && q.status === 'approved' &&
-              <span className="text-xs text-amber-700 self-center">To share, first choose who <b>follows up with the customer</b> in Work allocation (right side) and save.</span>}
+              <span className="text-xs text-amber-700 self-center">{t('To share, first choose who')} <b>{t('follows up with the customer')}</b> {t('in Work allocation (right side) and save.')}</span>}
             {can.accept && <button className={`${BTN} bg-emerald-600 text-white hover:bg-emerald-700`} disabled={!!busy}
-              onClick={() => { const r = window.prompt('How did the customer accept? (signed copy, WhatsApp message…)'); if (r && r.trim()) act('accept', { remarks: r.trim(), mark_hot: window.confirm('Also mark this quotation HOT? (needed for the job card)') }, 'Acceptance recorded') }}>
-              <ClipboardCheck size={12} /> Customer accepted</button>}
+              onClick={() => { const r = window.prompt(t('How did the customer accept? (signed copy, WhatsApp message…)')); if (r && r.trim()) act('accept', { remarks: r.trim(), mark_hot: window.confirm(t('Also mark this quotation HOT? (needed for the job card)')) }, 'Acceptance recorded') }}>
+              <ClipboardCheck size={12} /> {t('Customer accepted')}</button>}
             {can.convert && <button className={`${BTN} bg-emerald-700 text-white hover:bg-emerald-800`} disabled={!!busy || !!why} title={why}
               onClick={async () => {
                 // Ask who closed the order (order_credit_v2.sql); the automatic choice is pre-selected
@@ -459,41 +456,41 @@ Reason (e.g. duplicate, test, wrong customer):`)
                 const s = sg as { won_by: string | null; name: string | null; reason: string | null } | null
                 setJc({ won: s?.won_by ?? '', suggested: s?.won_by ?? null, name: s?.name ?? null, reason: s?.reason ?? null, picker: !sgErr })
               }}>
-              {busy === 'convert' ? <Loader2 size={12} className="animate-spin" /> : <Zap size={12} />} Create numbered job card</button>}
+              {busy === 'convert' ? <Loader2 size={12} className="animate-spin" /> : <Zap size={12} />} {t('Create numbered job card')}</button>}
             {can.convert && why && <span className="text-xs text-slate-500 self-center">{why}</span>}
             {can.convert && jc && (
               <div className="basis-full rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 text-sm space-y-2">
-                <p className="font-semibold text-slate-900">Create the numbered job card for {q.customer_name}? The quotation is then locked.</p>
+                <p className="font-semibold text-slate-900">{t('Create the numbered job card for')} {q.customer_name}{t('? The quotation is then locked.')}</p>
                 {jc.picker && (
-                  <label className="block text-xs text-slate-600">🏆 Who closed (won) this order?
+                  <label className="block text-xs text-slate-600">{t('🏆 Who closed (won) this order?')}
                     <select value={jc.won} onChange={e => setJc({ ...jc, won: e.target.value })}
                       className="block mt-1 border border-slate-200 rounded-lg px-2 py-1.5 text-sm min-w-[16rem] bg-white">
-                      <option value="">Automatic{jc.name ? ` (${jc.name})` : ''}</option>
-                      {staff.map(p => <option key={p.id} value={p.id}>{p.full_name}{p.id === jc.suggested ? ' (automatic choice)' : ''}</option>)}
+                      <option value="">{t('Automatic')}{jc.name ? ` (${jc.name})` : ''}</option>
+                      {staff.map(p => <option key={p.id} value={p.id}>{p.full_name}{t(p.id === jc.suggested ? ' (automatic choice)' : '')}</option>)}
                     </select>
-                    {jc.name && <span className="block mt-1 text-[11px] text-slate-500">Automatic choice: <b>{jc.name}</b> ({jc.reason}). Change it if someone else closed the deal; only that person is credited and told.</span>}
+                    {jc.name && <span className="block mt-1 text-[11px] text-slate-500">{t('Automatic choice:')} <b>{jc.name}</b> ({jc.reason}{t('). Change it if someone else closed the deal; only that person is credited and told.')}</span>}
                   </label>)}
                 <div className="flex gap-2">
                   <button className={`${BTN} bg-emerald-700 text-white hover:bg-emerald-800`} disabled={!!busy}
                     onClick={async () => {
                       const r = await call(`/api/quotations/${id}/convert`, 'POST', jc.picker ? { won_by: jc.won || null } : {}, 'convert', 'Job card created')
                       if (r?.project_id) { setJc(null); router.push(`/staff/projects/${r.project_id}`) } }}>
-                    {busy === 'convert' ? <Loader2 size={12} className="animate-spin" /> : <Zap size={12} />} Create job card</button>
-                  <button className={`${BTN} bg-white text-slate-700 border border-slate-200`} onClick={() => setJc(null)}>Cancel</button>
+                    {busy === 'convert' ? <Loader2 size={12} className="animate-spin" /> : <Zap size={12} />} {t('Create job card')}</button>
+                  <button className={`${BTN} bg-white text-slate-700 border border-slate-200`} onClick={() => setJc(null)}>{t('Cancel')}</button>
                 </div>
               </div>)}
             {can.revise && <button className={`${BTN} bg-slate-100 text-slate-700 hover:bg-slate-200`} disabled={!!busy}
-              onClick={() => { if (window.confirm('Revise this quotation? It returns to draft, the customer link stops working and the CEO must approve it again.')) act('revise', {}, 'Revision started') }}>
-              <RotateCcw size={12} /> Revise</button>}
+              onClick={() => { if (window.confirm(t('Revise this quotation? It returns to draft, the customer link stops working and the CEO must approve it again.'))) act('revise', {}, 'Revision started') }}>
+              <RotateCcw size={12} /> {t('Revise')}</button>}
             {can.lose && <button className={`${BTN} bg-red-50 text-red-700 hover:bg-red-100`} disabled={!!busy}
-              onClick={() => setLost({ open: true, code: '', note: '' })}>Mark lost</button>}
-            {can.reopen && <button className={`${BTN} bg-slate-100 text-slate-700`} disabled={!!busy} onClick={() => act('reopen', {}, 'Reopened')}>Reopen</button>}
+              onClick={() => setLost({ open: true, code: '', note: '' })}>{t('Mark lost')}</button>}
+            {can.reopen && <button className={`${BTN} bg-slate-100 text-slate-700`} disabled={!!busy} onClick={() => act('reopen', {}, 'Reopened')}>{t('Reopen')}</button>}
             {can.remove && <Link href={`/staff/quotations/duplicates?merge=${id}`} className={`${BTN} ml-auto bg-white text-slate-700 border border-slate-200 hover:bg-slate-50`}
-              title="Same customer entered twice? Move this one's history into the other and remove this one">
-              <GitMerge size={12} /> Merge into another…</Link>}
+              title={t('Same customer entered twice? Move this one\'s history into the other and remove this one')}>
+              <GitMerge size={12} /> {t('Merge into another…')}</Link>}
             {can.remove && <button className={`${BTN} bg-white text-red-600 border border-red-200 hover:bg-red-50`} disabled={!!busy} onClick={removeQuotation}
-              title="Delete a wrong, test or duplicate quotation">
-              {busy === 'remove' ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />} Delete quotation</button>}
+              title={t('Delete a wrong, test or duplicate quotation')}>
+              {busy === 'remove' ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />} {t('Delete quotation')}</button>}
           </div>
         </div>
 
@@ -518,12 +515,12 @@ Reason (e.g. duplicate, test, wrong customer):`)
           <div className="flex-1 min-w-0 space-y-5">
             {/* Site visit */}
             <div className={CARD}>
-              <div className={CARD_HDR}><MapPin size={16} className="text-indigo-600" /><h3 className="font-semibold text-sm">Site visit &amp; customer meeting</h3>
-                <span className="ml-auto text-xs text-slate-500">{q.assigned_engineer ? q.assigned_engineer.full_name : 'Not given to anyone yet'}</span></div>
+              <div className={CARD_HDR}><MapPin size={16} className="text-indigo-600" /><h3 className="font-semibold text-sm">{t('Site visit & customer meeting')}</h3>
+                <span className="ml-auto text-xs text-slate-500">{q.assigned_engineer ? q.assigned_engineer.full_name : t('Not given to anyone yet')}</span></div>
               <div className="p-5 space-y-3 text-sm">
                 {q.site_visit_done_at ? (
                   <div className="bg-indigo-50 rounded-lg p-3 space-y-1">
-                    <p className="font-semibold text-indigo-900">Visit done · {fmtWhen(q.site_visit_done_at)}</p>
+                    <p className="font-semibold text-indigo-900">{t('Visit done ·')} {fmtWhen(q.site_visit_done_at)}</p>
                     {q.site_visit_notes && <p className="text-slate-700 whitespace-pre-line">{q.site_visit_notes}</p>}
                     <p className="text-xs text-slate-500">
                       {[q.roof_type && `Roof: ${q.roof_type.toUpperCase().replace('_', ' ')}`, q.available_roof_area_sqft && `${q.available_roof_area_sqft} sq ft`,
@@ -531,36 +528,36 @@ Reason (e.g. duplicate, test, wrong customer):`)
                         q.avg_monthly_units && `${q.avg_monthly_units} units/month`].filter(Boolean).join(' · ')}
                     </p>
                     {q.site_visit_lat != null && q.site_visit_lng != null
-                      ? <a className="text-xs text-green-700 hover:underline" target="_blank" rel="noopener noreferrer" href={mapLink(q.site_visit_lat, q.site_visit_lng)}>📍 Where the visit was recorded</a>
-                      : <p className="text-xs text-amber-700">⚠ Recorded without GPS</p>}
+                      ? <a className="text-xs text-green-700 hover:underline" target="_blank" rel="noopener noreferrer" href={mapLink(q.site_visit_lat, q.site_visit_lng)}>{t('📍 Where the visit was recorded')}</a>
+                      : <p className="text-xs text-amber-700">{t('⚠ Recorded without GPS')}</p>}
                   </div>
                 ) : (
                   <p className="text-slate-600">
-                    {q.site_visit_at ? <>Planned for <b>{fmtWhen(q.site_visit_at)}</b>.</> : 'No visit date yet.'}{' '}
-                    {q.address ? <>Address: {q.address}{q.city ? `, ${q.city}` : ''}. </> : null}
-                    <a className="text-green-700 hover:underline" href={`tel:${q.mobile}`}>Call {q.mobile}</a>
+                    {q.site_visit_at ? <>{t('Planned for')} <b>{fmtWhen(q.site_visit_at)}</b>.</> : t('No visit date yet.')}{' '}
+                    {q.address ? <>{t('Address:')} {q.address}{q.city ? `, ${q.city}` : ''}. </> : null}
+                    <a className="text-green-700 hover:underline" href={`tel:${q.mobile}`}>{t('Call')} {q.mobile}</a>
                   </p>
                 )}
                 {can.visit && (
                   <div className="border-t border-slate-100 pt-3 space-y-3">
-                    <p className="text-xs font-semibold text-slate-600">Record the visit (do this at the site — your GPS location is saved)</p>
+                    <p className="text-xs font-semibold text-slate-600">{t('Record the visit (do this at the site — your GPS location is saved)')}</p>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      <Field label="Roof"><select className={INPUT} value={visit.roof_type} onChange={e => setVisit({ ...visit, roof_type: e.target.value })}>
-                        <option value="">—</option><option value="rcc">RCC / concrete</option><option value="sheet">Metal sheet</option><option value="ground_mount">Ground</option><option value="other">Other</option></select></Field>
-                      <Field label="Shadow-free area (sq ft)"><input className={INPUT} type="number" min="0" value={visit.available_roof_area_sqft} onChange={e => setVisit({ ...visit, available_roof_area_sqft: e.target.value })} /></Field>
-                      <Field label="Supply"><select className={INPUT} value={visit.current_phase} onChange={e => setVisit({ ...visit, current_phase: e.target.value })}>
-                        <option value="">—</option><option value="single">Single phase</option><option value="three">Three phase</option></select></Field>
-                      <Field label="Sanctioned load (kW)"><input className={INPUT} type="number" min="0" step="0.1" value={visit.sanctioned_load_kw} onChange={e => setVisit({ ...visit, sanctioned_load_kw: e.target.value })} /></Field>
-                      <Field label="Units per month"><input className={INPUT} type="number" min="0" value={visit.avg_monthly_units} onChange={e => setVisit({ ...visit, avg_monthly_units: e.target.value })} /></Field>
-                      <Field label="Bill per month (₹)"><input className={INPUT} type="number" min="0" value={visit.avg_monthly_bill} onChange={e => setVisit({ ...visit, avg_monthly_bill: e.target.value })} /></Field>
-                      <div className="col-span-2 sm:col-span-3"><Field label="EB consumer no."><input className={INPUT} value={visit.eb_consumer_number} onChange={e => setVisit({ ...visit, eb_consumer_number: e.target.value })} /></Field></div>
+                      <Field label={t('Roof')}><select className={INPUT} value={visit.roof_type} onChange={e => setVisit({ ...visit, roof_type: e.target.value })}>
+                        <option value="">—</option><option value="rcc">{t('RCC / concrete')}</option><option value="sheet">{t('Metal sheet')}</option><option value="ground_mount">{t('Ground')}</option><option value="other">{t('Other')}</option></select></Field>
+                      <Field label={t('Shadow-free area (sq ft)')}><input className={INPUT} type="number" min="0" value={visit.available_roof_area_sqft} onChange={e => setVisit({ ...visit, available_roof_area_sqft: e.target.value })} /></Field>
+                      <Field label={t('Supply')}><select className={INPUT} value={visit.current_phase} onChange={e => setVisit({ ...visit, current_phase: e.target.value })}>
+                        <option value="">—</option><option value="single">{t('Single phase')}</option><option value="three">{t('Three phase')}</option></select></Field>
+                      <Field label={t('Sanctioned load (kW)')}><input className={INPUT} type="number" min="0" step="0.1" value={visit.sanctioned_load_kw} onChange={e => setVisit({ ...visit, sanctioned_load_kw: e.target.value })} /></Field>
+                      <Field label={t('Units per month')}><input className={INPUT} type="number" min="0" value={visit.avg_monthly_units} onChange={e => setVisit({ ...visit, avg_monthly_units: e.target.value })} /></Field>
+                      <Field label={t('Bill per month (₹)')}><input className={INPUT} type="number" min="0" value={visit.avg_monthly_bill} onChange={e => setVisit({ ...visit, avg_monthly_bill: e.target.value })} /></Field>
+                      <div className="col-span-2 sm:col-span-3"><Field label={t('EB consumer no.')}><input className={INPUT} value={visit.eb_consumer_number} onChange={e => setVisit({ ...visit, eb_consumer_number: e.target.value })} /></Field></div>
                     </div>
-                    <Field label="What you saw & what the customer wants *"><textarea className={INPUT} rows={3} maxLength={1000} value={visit.notes}
-                      placeholder="e.g. 2-storey house, RCC roof facing south, water tank on the east side. Wants 3 kW with subsidy, budget ₹2 lakh, decision with son next week."
+                    <Field label={t('What you saw & what the customer wants *')}><textarea className={INPUT} rows={3} maxLength={1000} value={visit.notes}
+                      placeholder={t('e.g. 2-storey house, RCC roof facing south, water tank on the east side. Wants 3 kW with subsidy, budget ₹2 lakh, decision with son next week.')}
                       onChange={e => setVisit({ ...visit, notes: e.target.value })} /></Field>
                     {gpsMsg && <p className="text-xs text-blue-700">{gpsMsg}</p>}
                     <button className="px-4 py-2 bg-indigo-600 text-white text-sm font-semibold rounded-lg hover:bg-indigo-700 disabled:opacity-50" disabled={!!busy} onClick={recordVisit}>
-                      {busy === 'visit' || busy === 'visit_done' ? <Loader2 size={14} className="animate-spin inline mr-1" /> : <CalendarClock size={14} className="inline mr-1" />}Site visit done</button>
+                      {busy === 'visit' || busy === 'visit_done' ? <Loader2 size={14} className="animate-spin inline mr-1" /> : <CalendarClock size={14} className="inline mr-1" />}{t('Site visit done')}</button>
                   </div>
                 )}
               </div>
@@ -568,108 +565,108 @@ Reason (e.g. duplicate, test, wrong customer):`)
 
             {/* Customer & system (editable while a draft) */}
             <div className={CARD}>
-              <div className={CARD_HDR}><User size={16} className="text-green-600" /><h3 className="font-semibold text-sm">Customer &amp; system</h3>
-                {!can.edit && <span className="ml-auto text-xs text-slate-400">{me.quotation_view && !isManager(me.role) && !me.quotation_access ? 'View only · use “Request a change” above' : isEditable(q.status) ? 'Read only for you' : 'Locked after CEO approval — use Revise to change'}</span>}</div>
+              <div className={CARD_HDR}><User size={16} className="text-green-600" /><h3 className="font-semibold text-sm">{t('Customer & system')}</h3>
+                {!can.edit && <span className="ml-auto text-xs text-slate-400">{t(me.quotation_view && !isManager(me.role) && !me.quotation_access ? 'View only · use “Request a change” above' : isEditable(q.status) ? 'Read only for you' : 'Locked after CEO approval — use Revise to change')}</span>}</div>
               <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <Field label="Customer name">
+                <Field label={t('Customer name')}>
                   <div className="flex gap-2">
                     <input className={INPUT} disabled={!can.edit} value={form.customer_name} onChange={e => set('customer_name', e.target.value)} />
                     {ceo && !can.edit && !rename && (
                       <button type="button" onClick={() => setRename({ name: q.customer_name, reason: '' })}
-                        className="shrink-0 px-3 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-1"><Pencil size={13} /> Change name</button>)}
+                        className="shrink-0 px-3 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-1"><Pencil size={13} /> {t('Change name')}</button>)}
                   </div>
                 </Field>
                 {rename && (
                   <div className="sm:col-span-2 rounded-xl border border-green-200 bg-green-50/60 p-3 space-y-2">
-                    <p className="text-xs text-slate-600"><b>Change the customer’s name</b> (CEO). Only the name changes; prices and the stage stay as they are.
-                      {q.status === 'project_created' ? ' The job card and project get the new name too.' : ''} The old name and your reason are kept in the comments.</p>
+                    <p className="text-xs text-slate-600"><b>{t('Change the customer’s name')}</b> {t('(CEO). Only the name changes; prices and the stage stay as they are.')}
+                      {t(q.status === 'project_created' ? ' The job card and project get the new name too.' : '')} {t('The old name and your reason are kept in the comments.')}</p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <input className={INPUT} autoFocus value={rename.name} onChange={e => setRename({ ...rename, name: e.target.value })} aria-label="New customer name" placeholder="Correct name" />
-                      <input className={INPUT} value={rename.reason} onChange={e => setRename({ ...rename, reason: e.target.value })} aria-label="Reason" placeholder="Why? e.g. spelling as on the EB bill" />
+                      <input className={INPUT} autoFocus value={rename.name} onChange={e => setRename({ ...rename, name: e.target.value })} aria-label={t('New customer name')} placeholder={t('Correct name')} />
+                      <input className={INPUT} value={rename.reason} onChange={e => setRename({ ...rename, reason: e.target.value })} aria-label={t('Reason')} placeholder={t('Why? e.g. spelling as on the EB bill')} />
                     </div>
                     <div className="flex gap-2 justify-end">
-                      <button type="button" onClick={() => setRename(null)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg">Cancel</button>
+                      <button type="button" onClick={() => setRename(null)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-lg">{t('Cancel')}</button>
                       <button type="button" onClick={saveRename} disabled={busy === 'rename' || rename.name.trim().length < 2 || rename.reason.trim().length < 3 || rename.name.trim() === q.customer_name}
-                        className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-50">{busy === 'rename' ? 'Saving…' : 'Save new name'}</button>
+                        className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-50">{t(busy === 'rename' ? 'Saving…' : 'Save new name')}</button>
                     </div>
                   </div>
                 )}
-                <Field label="Mobile"><input className={INPUT} disabled={!can.edit} value={form.mobile} onChange={e => set('mobile', e.target.value)} inputMode="tel" /></Field>
-                <Field label="Email"><input className={INPUT} disabled={!can.edit} value={form.email} onChange={e => set('email', e.target.value)} type="email" /></Field>
-                <Field label="Town / city"><input className={INPUT} disabled={!can.edit} value={form.city} onChange={e => set('city', e.target.value)} /></Field>
-                <div className="sm:col-span-2"><Field label="Site address"><input className={INPUT} disabled={!can.edit} value={form.address} onChange={e => set('address', e.target.value)} /></Field></div>
-                <Field label="Electricity connection in"><select className={INPUT} disabled={!can.edit} value={form.region} onChange={e => set('region', e.target.value)}>
+                <Field label={t('Mobile')}><input className={INPUT} disabled={!can.edit} value={form.mobile} onChange={e => set('mobile', e.target.value)} inputMode="tel" /></Field>
+                <Field label={t('Email')}><input className={INPUT} disabled={!can.edit} value={form.email} onChange={e => set('email', e.target.value)} type="email" /></Field>
+                <Field label={t('Town / city')}><input className={INPUT} disabled={!can.edit} value={form.city} onChange={e => set('city', e.target.value)} /></Field>
+                <div className="sm:col-span-2"><Field label={t('Site address')}><input className={INPUT} disabled={!can.edit} value={form.address} onChange={e => set('address', e.target.value)} /></Field></div>
+                <Field label={t('Electricity connection in')}><select className={INPUT} disabled={!can.edit} value={form.region} onChange={e => set('region', e.target.value)}>
                   {Object.entries(REGION_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
-                <Field label="EB consumer no."><input className={INPUT} disabled={!can.edit} value={form.eb_consumer_number} onChange={e => set('eb_consumer_number', e.target.value)} /></Field>
-                <Field label="Consumer type"><select className={INPUT} disabled={!can.edit} value={form.consumer_type} onChange={e => set('consumer_type', e.target.value)}>
+                <Field label={t('EB consumer no.')}><input className={INPUT} disabled={!can.edit} value={form.eb_consumer_number} onChange={e => set('eb_consumer_number', e.target.value)} /></Field>
+                <Field label={t('Consumer type')}><select className={INPUT} disabled={!can.edit} value={form.consumer_type} onChange={e => set('consumer_type', e.target.value)}>
                   {['domestic', 'commercial', 'industrial', 'institution', 'agricultural'].map(x => <option key={x} value={x}>{x[0].toUpperCase() + x.slice(1)}</option>)}</select></Field>
-                <Field label="System type"><select className={INPUT} disabled={!can.edit} value={form.solar_type} onChange={e => set('solar_type', e.target.value)}>
+                <Field label={t('System type')}><select className={INPUT} disabled={!can.edit} value={form.solar_type} onChange={e => set('solar_type', e.target.value)}>
                   {[['ongrid', 'On-grid'], ['hybrid', 'Hybrid'], ['offgrid', 'Off-grid'], ['solar_pump', 'Solar pump']].map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
                 {!(can.edit && opts?.available) && (
-                  <Field label="Panels"><select className={INPUT} disabled={!can.edit} value={form.panel_type} onChange={e => set('panel_type', e.target.value)}>
-                    <option value="DCR">DCR (subsidy eligible)</option><option value="NonDCR">Non-DCR</option>
-                    {(form.consumer_type === 'domestic' || form.panel_type === 'Mixed') && <option value="Mixed">Mixed: DCR + Non-DCR</option>}</select></Field>
+                  <Field label={t('Panels')}><select className={INPUT} disabled={!can.edit} value={form.panel_type} onChange={e => set('panel_type', e.target.value)}>
+                    <option value="DCR">{t('DCR (subsidy eligible)')}</option><option value="NonDCR">{t('Non-DCR')}</option>
+                    {(form.consumer_type === 'domestic' || form.panel_type === 'Mixed') && <option value="Mixed">{t('Mixed: DCR + Non-DCR')}</option>}</select></Field>
                 )}
-                <Field label={Number(form.dcr_panel_qty) > 0 || Number(form.nondcr_panel_qty) > 0 ? 'Size (kW) — set by the number of panels' : 'Size (kW)'}>
+                <Field label={t(Number(form.dcr_panel_qty) > 0 || Number(form.nondcr_panel_qty) > 0 ? 'Size (kW) — set by the number of panels' : 'Size (kW)')}>
                   <input className={INPUT} disabled={!can.edit || Number(form.dcr_panel_qty) > 0 || Number(form.nondcr_panel_qty) > 0} type="number" min="0.5" step="0.01"
                     value={form.admin_capacity_kw} onChange={e => set('admin_capacity_kw', e.target.value)} /></Field>
                 <div className="sm:col-span-2">
-                  <PriceInput label="Price" kw={Number(form.admin_capacity_kw) || 0} disabled={!can.edit}
+                  <PriceInput label={t('Price')} kw={Number(form.admin_capacity_kw) || 0} disabled={!can.edit}
                     value={{ ppk: Number(form.price_per_kw) || 0, mode: (form.price_mode || 'per_kw') as PriceMode, entry: Number(form.price_entry) || null }}
                     extras={items.reduce((n, x) => n + (Number(x.quantity) || 1) * (Number(x.unit_price) || 0), 0)} discount={Number(form.discount) || 0}
                     price={{ region: form.region, consumerType: form.consumer_type, solarType: form.solar_type, panelType: form.panel_type, dcrKw: Number(form.dcr_kw) || null }}
                     onChange={v => { setForm(x => ({ ...x, price_per_kw: v.ppk ? String(v.ppk) : '', price_mode: v.mode, price_entry: v.entry ? String(v.entry) : '' })); setDirty(true) }} />
-                  {!('price_mode' in q) && form.price_mode !== 'per_kw' && <p className="text-[11px] text-amber-700 mt-1">Until the CEO runs the latest database update, a price typed incl. GST is saved as ₹/kW and the total can differ by a rupee.</p>}
+                  {!('price_mode' in q) && form.price_mode !== 'per_kw' && <p className="text-[11px] text-amber-700 mt-1">{t('Until the CEO runs the latest database update, a price typed incl. GST is saved as ₹/kW and the total can differ by a rupee.')}</p>}
                 </div>
-                <Field label="Discount (₹, before GST)"><input className={INPUT} disabled={!can.edit} type="number" min="0" value={form.discount} onChange={e => set('discount', e.target.value)} /></Field>
-                <Field label="Valid until"><input className={INPUT} disabled={!can.edit} type="date" value={form.valid_until} onChange={e => set('valid_until', e.target.value)} /></Field>
+                <Field label={t('Discount (₹, before GST)')}><input className={INPUT} disabled={!can.edit} type="number" min="0" value={form.discount} onChange={e => set('discount', e.target.value)} /></Field>
+                <Field label={t('Valid until')}><input className={INPUT} disabled={!can.edit} type="date" value={form.valid_until} onChange={e => set('valid_until', e.target.value)} /></Field>
               </div>
 
               <div className="px-5 pb-4">
                 <div className="bg-slate-50 rounded-lg p-3 text-sm space-y-1">
-                  {q.panel_mix?.length ? q.panel_mix.map((m, i) => <p key={i}><b>{m.count} × {m.brand} {m.wp} Wp</b> {m.type === 'DCR' ? 'DCR' : 'Non-DCR'} panels ({m.kwp} kW)</p>)
-                    : q.panel_count ? <p><b>{q.panel_count} × {q.panel_brand} {q.panel_wp} Wp</b> {q.panel_type === 'NonDCR' ? 'Non-DCR' : 'DCR'} panels</p> : <p className="text-slate-500">Components not chosen from the price list yet.</p>}
-                  {q.panel_type === 'Mixed' && q.dcr_kw ? <p className="text-xs text-green-700">Subsidy worked out on the {q.dcr_kw} kW of DCR panels.</p> : null}
-                  {q.inverter_label && <p>Inverter: <b>{q.inverter_label}</b>{q.system_phase ? ` (${q.system_phase}-phase)` : ''}</p>}
-                  {q.battery_label && <p>Battery: <b>{q.battery_qty} × {q.battery_label}</b></p>}
-                  {q.priced_from_list && <p className="text-xs text-slate-500">Priced from the {q.price_list_month ?? ''} supplier price list{q.price_per_kw ? ` · ${inr(q.price_per_kw)}/kW before GST` : ''}</p>}
+                  {q.panel_mix?.length ? q.panel_mix.map((m, i) => <p key={i}><b>{m.count} × {m.brand} {m.wp} {t('Wp')}</b> {t(m.type === 'DCR' ? 'DCR' : 'Non-DCR')} {t('panels (')}{m.kwp} {t('kW)')}</p>)
+                    : q.panel_count ? <p><b>{q.panel_count} × {q.panel_brand} {q.panel_wp} {t('Wp')}</b> {t(q.panel_type === 'NonDCR' ? 'Non-DCR' : 'DCR')} {t('panels')}</p> : <p className="text-slate-500">{t('Components not chosen from the price list yet.')}</p>}
+                  {q.panel_type === 'Mixed' && q.dcr_kw ? <p className="text-xs text-green-700">{t('Subsidy worked out on the')} {q.dcr_kw} {t('kW of DCR panels.')}</p> : null}
+                  {q.inverter_label && <p>{t('Inverter:')} <b>{q.inverter_label}</b>{q.system_phase ? t(' ({system_phase}-phase)', { system_phase: String(q.system_phase) }) : ''}</p>}
+                  {q.battery_label && <p>{t('Battery:')} <b>{q.battery_qty} × {q.battery_label}</b></p>}
+                  {q.priced_from_list && <p className="text-xs text-slate-500">{t('Priced from the')} {q.price_list_month ?? ''} {t('supplier price list')}{q.price_per_kw ? t(' · {v1}/kW before GST', { v1: String(inr(q.price_per_kw)) }) : ''}</p>}
                 </div>
                 {can.edit && opts?.available && (
                   <div className="mt-4 border border-slate-100 rounded-lg p-3 space-y-3">
-                    <p className="text-xs font-semibold text-slate-600">Panels &amp; inverter <span className="font-normal text-slate-400">— choose, then press “Re-price” to update the parts and the list price</span></p>
-                    {!('price_mode' in q) && <p className="text-xs text-amber-700">Choosing panel numbers, mixed panels and the inverter model needs the latest database update (quotation_panels_v1.sql). Ask the CEO to run it.</p>}
+                    <p className="text-xs font-semibold text-slate-600">{t('Panels & inverter')} <span className="font-normal text-slate-400">{t('— choose, then press “Re-price” to update the parts and the list price')}</span></p>
+                    {!('price_mode' in q) && <p className="text-xs text-amber-700">{t('Choosing panel numbers, mixed panels and the inverter model needs the latest database update (quotation_panels_v1.sql). Ask the CEO to run it.')}</p>}
                     <PanelInverterPicker opts={opts} v={form as unknown as PickerValue} set={(k, val) => set(k, val)} />
                     <div className="flex flex-wrap items-center gap-2">
                       <button className="px-3 py-2 bg-slate-800 text-white text-xs font-semibold rounded-lg disabled:opacity-50" disabled={!!busy} onClick={() => saveEdits(false, true)}>
-                        {busy === 'reprice' && <Loader2 size={12} className="animate-spin inline mr-1" />}Re-price from price list</button>
-                      <span className="text-[11px] text-slate-500">Uses the list price. To quote your own figure, type it in “Price” afterwards and save.</span>
+                        {busy === 'reprice' && <Loader2 size={12} className="animate-spin inline mr-1" />}{t('Re-price from price list')}</button>
+                      <span className="text-[11px] text-slate-500">{t('Uses the list price. To quote your own figure, type it in “Price” afterwards and save.')}</span>
                     </div>
                   </div>
                 )}
               </div>
 
               <div className="px-5 pb-5">
-                <p className="text-xs font-semibold text-slate-600 mb-2">Extra items <span className="font-normal text-slate-400">(elevated structure, extra cable, civil work — before GST)</span></p>
+                <p className="text-xs font-semibold text-slate-600 mb-2">{t('Extra items')} <span className="font-normal text-slate-400">{t('(elevated structure, extra cable, civil work — before GST)')}</span></p>
                 {items.map((x, i) => (
                   <div key={i} className="flex gap-2 mb-2">
-                    <input className={`${INPUT} flex-[3]`} disabled={!can.edit} value={x.description} placeholder="Item"
+                    <input className={`${INPUT} flex-[3]`} disabled={!can.edit} value={x.description} placeholder={t('Item')}
                       onChange={e => { const n = [...items]; n[i] = { ...x, description: e.target.value }; setItems(n); setDirty(true) }} />
-                    <input className={`${INPUT} flex-1`} disabled={!can.edit} type="number" value={x.quantity} aria-label="Quantity"
+                    <input className={`${INPUT} flex-1`} disabled={!can.edit} type="number" value={x.quantity} aria-label={t('Quantity')}
                       onChange={e => { const n = [...items]; n[i] = { ...x, quantity: Number(e.target.value) }; setItems(n); setDirty(true) }} />
-                    <input className={`${INPUT} flex-[1.5]`} disabled={!can.edit} type="number" value={x.unit_price} aria-label="Unit price"
+                    <input className={`${INPUT} flex-[1.5]`} disabled={!can.edit} type="number" value={x.unit_price} aria-label={t('Unit price')}
                       onChange={e => { const n = [...items]; n[i] = { ...x, unit_price: Number(e.target.value) }; setItems(n); setDirty(true) }} />
-                    {can.edit && <button className="px-2 text-slate-400 hover:text-red-600" aria-label="Remove item" onClick={() => { setItems(items.filter((_, j) => j !== i)); setDirty(true) }}>✕</button>}
+                    {can.edit && <button className="px-2 text-slate-400 hover:text-red-600" aria-label={t('Remove item')} onClick={() => { setItems(items.filter((_, j) => j !== i)); setDirty(true) }}>✕</button>}
                   </div>
                 ))}
-                {can.edit && <button className="text-xs font-semibold text-green-700 hover:underline" onClick={() => { setItems([...items, { description: '', quantity: 1, unit_price: 0 }]); setDirty(true) }}>+ Add item</button>}
+                {can.edit && <button className="text-xs font-semibold text-green-700 hover:underline" onClick={() => { setItems([...items, { description: '', quantity: 1, unit_price: 0 }]); setDirty(true) }}>{t('+ Add item')}</button>}
                 {can.edit && (
                   <div className="flex justify-end gap-2 mt-4">
                     <button className="px-4 py-2 bg-green-600 text-white text-sm font-semibold rounded-lg hover:bg-green-700 disabled:opacity-50" disabled={!dirty || !!busy} onClick={() => saveEdits(false)}>
-                      {busy === 'save' && <Loader2 size={14} className="animate-spin inline mr-1" />}Save changes</button>
+                      {busy === 'save' && <Loader2 size={14} className="animate-spin inline mr-1" />}{t('Save changes')}</button>
                     {can.saveApprove && <button className="px-4 py-2 bg-emerald-700 text-white text-sm font-semibold rounded-lg hover:bg-emerald-800 disabled:opacity-50" disabled={!!busy}
-                      title="Save your changes and approve the quotation in one step"
-                      onClick={() => { if (window.confirm('Save the changes and approve this quotation now?')) saveEdits(false, false, true) }}>
-                      Save &amp; approve</button>}
+                      title={t('Save your changes and approve the quotation in one step')}
+                      onClick={() => { if (window.confirm(t('Save the changes and approve this quotation now?'))) saveEdits(false, false, true) }}>
+                      {t('Save & approve')}</button>}
                   </div>
                 )}
               </div>
@@ -678,50 +675,50 @@ Reason (e.g. duplicate, test, wrong customer):`)
             {/* Share */}
             {shared && (
               <div className={CARD}>
-                <div className={CARD_HDR}><Send size={16} className="text-orange-500" /><h3 className="font-semibold text-sm">Customer link &amp; sharing</h3></div>
+                <div className={CARD_HDR}><Send size={16} className="text-orange-500" /><h3 className="font-semibold text-sm">{t('Customer link & sharing')}</h3></div>
                 <div className="p-5 space-y-3">
                   <div className="flex gap-2">
-                    <input className={INPUT} readOnly value={portalUrl} aria-label="Customer link" />
+                    <input className={INPUT} readOnly value={portalUrl} aria-label={t('Customer link')} />
                     <button className="px-3 bg-slate-100 rounded-lg text-xs font-semibold" onClick={() => { navigator.clipboard?.writeText(portalUrl); show('Link copied') }}><Copy size={14} /></button>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <a className={`${BTN} bg-green-600 text-white`} target="_blank" rel="noopener noreferrer" href={whatsappLink(q.mobile, custMsg)}><MessageSquare size={12} /> WhatsApp customer</a>
-                    {q.email && <a className={`${BTN} bg-slate-100 text-slate-700`} href={`mailto:${q.email}?subject=${encodeURIComponent('Your Greenergy solar quotation ' + q.quotation_number)}&body=${encodeURIComponent(custMsg)}`}>Email customer</a>}
+                    <a className={`${BTN} bg-green-600 text-white`} target="_blank" rel="noopener noreferrer" href={whatsappLink(q.mobile, custMsg)}><MessageSquare size={12} /> {t('WhatsApp customer')}</a>
+                    {q.email && <a className={`${BTN} bg-slate-100 text-slate-700`} href={`mailto:${q.email}?subject=${encodeURIComponent('Your Greenergy solar quotation ' + q.quotation_number)}&body=${encodeURIComponent(custMsg)}`}>{t('Email customer')}</a>}
                     <a className={`${BTN} bg-green-600 text-white`} target="_blank" rel="noopener noreferrer" href={whatsappLink(q.follow_up_manager?.phone, mgrMsg)}>
-                      <MessageSquare size={12} /> WhatsApp follow-up person{q.follow_up_manager ? ` (${q.follow_up_manager.full_name})` : ''}</a>
-                    <a className={`${BTN} bg-slate-100 text-slate-700`} target="_blank" rel="noopener noreferrer" href={portalUrl}><ExternalLink size={12} /> Customer view</a>
+                      <MessageSquare size={12} /> {t('WhatsApp follow-up person')}{q.follow_up_manager ? ` (${q.follow_up_manager.full_name})` : ''}</a>
+                    <a className={`${BTN} bg-slate-100 text-slate-700`} target="_blank" rel="noopener noreferrer" href={portalUrl}><ExternalLink size={12} /> {t('Customer view')}</a>
                   </div>
-                  <p className="text-xs text-slate-400">The follow-up person also gets an in-app notification. The customer can view, print and accept on the link.</p>
+                  <p className="text-xs text-slate-400">{t('The follow-up person also gets an in-app notification. The customer can view, print and accept on the link.')}</p>
                 </div>
               </div>
             )}
 
             {/* Follow-ups */}
             <div className={CARD}>
-              <div className={CARD_HDR}><Phone size={16} className="text-blue-600" /><h3 className="font-semibold text-sm">Follow-ups</h3>
-                <span className="ml-auto text-xs text-slate-400">Suggested rhythm: day 1, 3, 7, 14, 30 after sharing</span></div>
+              <div className={CARD_HDR}><Phone size={16} className="text-blue-600" /><h3 className="font-semibold text-sm">{t('Follow-ups')}</h3>
+                <span className="ml-auto text-xs text-slate-400">{t('Suggested rhythm: day 1, 3, 7, 14, 30 after sharing')}</span></div>
               {can.followUp && (
                 <div className="p-5 border-b border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <Field label="Contact"><select className={INPUT} value={fu.contact_type} onChange={e => setFu({ ...fu, contact_type: e.target.value })}>
-                    <option value="call">Phone call</option><option value="whatsapp">WhatsApp</option><option value="visit">Site visit</option><option value="email">Email</option><option value="note">Note</option></select></Field>
-                  <Field label="Customer is now"><select className={INPUT} value={fu.temperature} onChange={e => setFu({ ...fu, temperature: e.target.value })} disabled={!can.temperature}>
-                    <option value="">— no change —</option><option value="hot">🔥 Hot</option><option value="cold">❄ Cold</option></select></Field>
-                  <Field label="Next follow-up"><input className={INPUT} type="date" value={fu.next} onChange={e => setFu({ ...fu, next: e.target.value })} /></Field>
-                  <div className="sm:col-span-3"><Field label="What happened?"><textarea className={INPUT} rows={2} value={fu.notes} maxLength={2000}
-                    placeholder="e.g. Comparing with another quote; wants a site visit on Saturday" onChange={e => setFu({ ...fu, notes: e.target.value })} /></Field></div>
+                  <Field label={t('Contact')}><select className={INPUT} value={fu.contact_type} onChange={e => setFu({ ...fu, contact_type: e.target.value })}>
+                    <option value="call">{t('Phone call')}</option><option value="whatsapp">{t('WhatsApp')}</option><option value="visit">{t('Site visit')}</option><option value="email">{t('Email')}</option><option value="note">{t('Note')}</option></select></Field>
+                  <Field label={t('Customer is now')}><select className={INPUT} value={fu.temperature} onChange={e => setFu({ ...fu, temperature: e.target.value })} disabled={!can.temperature}>
+                    <option value="">{t('— no change —')}</option><option value="hot">{t('🔥 Hot')}</option><option value="cold">{t('❄ Cold')}</option></select></Field>
+                  <Field label={t('Next follow-up')}><input className={INPUT} type="date" value={fu.next} onChange={e => setFu({ ...fu, next: e.target.value })} /></Field>
+                  <div className="sm:col-span-3"><Field label={t('What happened?')}><textarea className={INPUT} rows={2} value={fu.notes} maxLength={2000}
+                    placeholder={t('e.g. Comparing with another quote; wants a site visit on Saturday')} onChange={e => setFu({ ...fu, notes: e.target.value })} /></Field></div>
                   <div className="sm:col-span-3 flex justify-end">
                     <button className="px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg disabled:opacity-50" disabled={!fu.notes.trim() || !!busy}
                       onClick={async () => { const r = await call(`/api/quotations/${id}/follow-up`, 'POST',
                         { contact_type: fu.contact_type, notes: fu.notes, temperature: fu.temperature || null, next_follow_up_date: fu.next || null }, 'fu', 'Follow-up logged')
-                        if (r) setFu(f => ({ ...f, notes: '', temperature: '' })) }}>Log follow-up</button>
+                        if (r) setFu(f => ({ ...f, notes: '', temperature: '' })) }}>{t('Log follow-up')}</button>
                   </div>
                 </div>
               )}
               <ul className="divide-y divide-slate-50">
-                {q.follow_ups.length === 0 ? <li className="text-center py-6 text-slate-400 text-sm">No follow-ups yet</li> : q.follow_ups.map(f => (
+                {q.follow_ups.length === 0 ? <li className="text-center py-6 text-slate-400 text-sm">{t('No follow-ups yet')}</li> : q.follow_ups.map(f => (
                   <li key={f.id} className="px-5 py-3 text-sm">
                     <p className="text-slate-700">{CONTACT_ICON[f.contact_type] ?? '•'} {f.notes}{f.temperature ? <b className={f.temperature === 'hot' ? ' text-orange-600' : ' text-sky-600'}> · {f.temperature.toUpperCase()}</b> : null}</p>
-                    <p className="text-xs text-slate-400 mt-0.5">{f.created_by_name} · {fmtDate(f.created_at)}{f.next_follow_up_date ? ` · next ${fmtDay(f.next_follow_up_date)}` : ''}</p>
+                    <p className="text-xs text-slate-400 mt-0.5">{f.created_by_name} · {fmtDate(f.created_at)}{f.next_follow_up_date ? t(' · next {v1}', { v1: String(fmtDay(f.next_follow_up_date)) }) : ''}</p>
                   </li>
                 ))}
               </ul>
@@ -729,19 +726,19 @@ Reason (e.g. duplicate, test, wrong customer):`)
 
             {/* Comments */}
             <div className={CARD}>
-              <div className={CARD_HDR}><MessageSquare size={16} className="text-slate-500" /><h3 className="font-semibold text-sm">Comments</h3></div>
+              <div className={CARD_HDR}><MessageSquare size={16} className="text-slate-500" /><h3 className="font-semibold text-sm">{t('Comments')}</h3></div>
               <div className="p-5 border-b border-slate-100 space-y-2">
-                <textarea className={INPUT} rows={2} value={comment.text} onChange={e => setComment({ ...comment, text: e.target.value })} placeholder="Add a comment…" />
+                <textarea className={INPUT} rows={2} value={comment.text} onChange={e => setComment({ ...comment, text: e.target.value })} placeholder={t('Add a comment…')} />
                 <div className="flex items-center justify-between">
-                  {me.role !== 'employee' ? <label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={comment.internal} onChange={e => setComment({ ...comment, internal: e.target.checked })} /> Managers only</label> : <span />}
+                  {me.role !== 'employee' ? <label className="flex items-center gap-2 text-xs text-slate-600"><input type="checkbox" checked={comment.internal} onChange={e => setComment({ ...comment, internal: e.target.checked })} /> {t('Managers only')}</label> : <span />}
                   <button className="px-4 py-2 bg-slate-800 text-white text-sm font-semibold rounded-lg disabled:opacity-50" disabled={!comment.text.trim() || !!busy}
-                    onClick={async () => { const r = await call(`/api/quotations/${id}/comment`, 'POST', { content: comment.text, is_internal: comment.internal }, 'comment', 'Comment added'); if (r) setComment({ text: '', internal: false }) }}>Post</button>
+                    onClick={async () => { const r = await call(`/api/quotations/${id}/comment`, 'POST', { content: comment.text, is_internal: comment.internal }, 'comment', 'Comment added'); if (r) setComment({ text: '', internal: false }) }}>{t('Post')}</button>
                 </div>
               </div>
               <ul className="divide-y divide-slate-50">
                 {q.comments.map(c => (
                   <li key={c.id} className={`px-5 py-3 ${c.is_internal ? 'bg-amber-50' : ''}`}>
-                    <p className="text-xs font-semibold text-slate-700">{c.author_name}{c.is_internal && <span className="ml-2 text-[9px] bg-amber-100 text-amber-700 px-1.5 rounded-full">MANAGERS</span>}<span className="font-normal text-slate-400 ml-2">{fmtDate(c.created_at)}</span></p>
+                    <p className="text-xs font-semibold text-slate-700">{c.author_name}{c.is_internal && <span className="ml-2 text-[9px] bg-amber-100 text-amber-700 px-1.5 rounded-full">{t('MANAGERS')}</span>}<span className="font-normal text-slate-400 ml-2">{fmtDate(c.created_at)}</span></p>
                     <p className="text-sm text-slate-700 whitespace-pre-line">{c.content}</p>
                   </li>
                 ))}
@@ -752,8 +749,8 @@ Reason (e.g. duplicate, test, wrong customer):`)
           {/* RIGHT */}
           <div className="lg:w-80 xl:w-96 space-y-5 shrink-0">
             <div className={CARD}>
-              <div className={CARD_HDR}><FileText size={16} className="text-purple-600" /><h3 className="font-semibold text-sm">Price</h3>
-                {dirty && <span className="ml-auto text-[10px] font-semibold text-amber-600">UNSAVED PREVIEW</span>}</div>
+              <div className={CARD_HDR}><FileText size={16} className="text-purple-600" /><h3 className="font-semibold text-sm">{t('Price')}</h3>
+                {dirty && <span className="ml-auto text-[10px] font-semibold text-amber-600">{t('UNSAVED PREVIEW')}</span>}</div>
               <dl className="p-5 text-sm space-y-1.5">
                 {(() => {
                   const p = dirty && preview ? preview : {
@@ -762,60 +759,60 @@ Reason (e.g. duplicate, test, wrong customer):`)
                     net: q.admin_net_cost ?? q.net_cost_after_subsidy,
                   }
                   return <>
-                    <div className="flex justify-between"><dt className="text-slate-500">System (before GST)</dt><dd>{inr(p.system)}</dd></div>
-                    <div className="flex justify-between"><dt className="text-slate-500" title={GST_NOTE}>GST 8.9%</dt><dd>{inr(p.gst)}</dd></div>
-                    <div className="flex justify-between font-bold border-t pt-1.5"><dt>Total payable</dt><dd>{inr(p.total)}</dd></div>
-                    {!!p.central && <div className="flex justify-between text-green-700"><dt>Central subsidy (later)</dt><dd>{inr(p.central)}</dd></div>}
-                    {!!p.state && <div className="flex justify-between text-green-700"><dt>{p.stateName || 'State subsidy'} (later)</dt><dd>{inr(p.state)}</dd></div>}
-                    {!!(p.central || p.state) && <div className="flex justify-between font-semibold"><dt>Effective cost</dt><dd>{inr(p.net)}</dd></div>}
+                    <div className="flex justify-between"><dt className="text-slate-500">{t('System (before GST)')}</dt><dd>{inr(p.system)}</dd></div>
+                    <div className="flex justify-between"><dt className="text-slate-500" title={GST_NOTE}>{t('GST 8.9%')}</dt><dd>{inr(p.gst)}</dd></div>
+                    <div className="flex justify-between font-bold border-t pt-1.5"><dt>{t('Total payable')}</dt><dd>{inr(p.total)}</dd></div>
+                    {!!p.central && <div className="flex justify-between text-green-700"><dt>{t('Central subsidy (later)')}</dt><dd>{inr(p.central)}</dd></div>}
+                    {!!p.state && <div className="flex justify-between text-green-700"><dt>{p.stateName || t('State subsidy')} {t('(later)')}</dt><dd>{inr(p.state)}</dd></div>}
+                    {!!(p.central || p.state) && <div className="flex justify-between font-semibold"><dt>{t('Effective cost')}</dt><dd>{inr(p.net)}</dd></div>}
                   </>
                 })()}
               </dl>
-              {q.approved_by_name && <p className="px-5 pb-4 text-xs text-slate-500">Approved by {q.approved_by_name} on {fmtDate(q.approved_at)}</p>}
+              {q.approved_by_name && <p className="px-5 pb-4 text-xs text-slate-500">{t('Approved by')} {q.approved_by_name} {t('on')} {fmtDate(q.approved_at)}</p>}
               {q.costing && <div className="px-5 pb-5"><CostingTable costing={q.costing.data} preGstSold={q.admin_system_cost} total={q.admin_total_cost} /></div>}
             </div>
 
             <div className={CARD}>
-              <div className={CARD_HDR}><User size={16} className="text-green-600" /><h3 className="font-semibold text-sm">Work allocation</h3></div>
+              <div className={CARD_HDR}><User size={16} className="text-green-600" /><h3 className="font-semibold text-sm">{t('Work allocation')}</h3></div>
               <div className="p-5 space-y-3">
                 {JOBS.map(j => {
                   const p = personOf[j.key]
                   return (
                     <div key={j.key}>
-                      <Field label={j.label}>
+                      <Field label={t(j.label)}>
                         <select className={INPUT} disabled={!canReassign} value={form[j.key]} onChange={e => set(j.key, e.target.value)}>
-                          <option value="">— not given to anyone —</option>
+                          <option value="">{t('— not given to anyone —')}</option>
                           {people.filter(s => !canReassign || givable.has(s.id) || s.id === form[j.key]).map(s => (
                             <option key={s.id} value={s.id} disabled={canReassign && !givable.has(s.id)}>
-                              {s.full_name} · {personTitle(s, ROLE_LABELS)}{canReassign && !givable.has(s.id) ? ' (only the Sr Admin Manager or CEO can change this)' : ''}</option>))}
+                              {s.full_name} · {personTitle(s, ROLE_LABELS)}{t(canReassign && !givable.has(s.id) ? ' (only the Sr Admin Manager or CEO can change this)' : '')}</option>))}
                         </select>
                       </Field>
                       {p && p.id !== me.id && (
                         <a className="text-[11px] text-green-700 hover:underline" target="_blank" rel="noopener noreferrer"
-                          href={whatsappLink(p.phone ?? staff.find(x => x.id === p.id)?.phone, workMsg(j.label))}>WhatsApp {p.full_name.split(' ')[0]} about this</a>
+                          href={whatsappLink(p.phone ?? staff.find(x => x.id === p.id)?.phone, workMsg(j.label))}>{t('WhatsApp')} {p.full_name.split(' ')[0]} {t('about this')}</a>
                       )}
                     </div>
                   )
                 })}
                 {PRE_VISIT.includes(q.status) && (
-                  <Field label="Site visit date & time">
+                  <Field label={t('Site visit date & time')}>
                     <input className={INPUT} type="datetime-local" disabled={!canReassign} value={form.site_visit_at} onChange={e => set('site_visit_at', e.target.value)} />
                   </Field>
                 )}
                 {canReassign && <button className="w-full py-2 bg-slate-800 text-white text-sm font-semibold rounded-lg disabled:opacity-50" disabled={!!busy}
-                  onClick={savePeople}>{busy === 'assign' || busy === 'schedule_visit' ? <Loader2 size={14} className="animate-spin inline mr-1" /> : null}Save &amp; notify</button>}
-                <p className="text-[11px] text-slate-400">Any staff member can do any job, and one person can do several. Each person gets a notification and sees it under Quotations → My work. Only the CEO approves.</p>
+                  onClick={savePeople}>{busy === 'assign' || busy === 'schedule_visit' ? <Loader2 size={14} className="animate-spin inline mr-1" /> : null}{t('Save & notify')}</button>}
+                <p className="text-[11px] text-slate-400">{t('Any staff member can do any job, and one person can do several. Each person gets a notification and sees it under Quotations → My work. Only the CEO approves.')}</p>
               </div>
             </div>
 
             <div className={CARD}>
-              <div className={CARD_HDR}><History size={16} className="text-slate-500" /><h3 className="font-semibold text-sm">History</h3></div>
+              <div className={CARD_HDR}><History size={16} className="text-slate-500" /><h3 className="font-semibold text-sm">{t('History')}</h3></div>
               <ol className="p-5 space-y-3">
                 {q.status_history.map(h => (
                   <li key={h.id} className="text-xs">
-                    <span className={`px-1.5 py-0.5 rounded font-semibold ${STATUS_COLORS[h.to_status] ?? 'bg-slate-100'}`}>{STATUS_LABELS[h.to_status] ?? h.to_status}</span>
+                    <span className={`px-1.5 py-0.5 rounded font-semibold ${STATUS_COLORS[h.to_status] ?? 'bg-slate-100'}`}>{t(STATUS_LABELS[h.to_status] ?? h.to_status)}</span>
                     <p className="text-slate-600 mt-1">{h.remarks}</p>
-                    <p className="text-slate-400">{h.changed_by_name ?? 'System'} · {fmtDate(h.created_at)}</p>
+                    <p className="text-slate-400">{h.changed_by_name ?? t('System')} · {fmtDate(h.created_at)}</p>
                   </li>
                 ))}
               </ol>
@@ -823,17 +820,17 @@ Reason (e.g. duplicate, test, wrong customer):`)
 
             {(q.eb_bill_url || q.roof_photo_url) && (
               <div className={CARD}>
-                <div className={CARD_HDR}><Download size={16} className="text-slate-500" /><h3 className="font-semibold text-sm">Customer documents</h3></div>
+                <div className={CARD_HDR}><Download size={16} className="text-slate-500" /><h3 className="font-semibold text-sm">{t('Customer documents')}</h3></div>
                 <div className="p-5 space-y-2 text-sm">
-                  {q.eb_bill_url && <a className="block text-green-700 hover:underline" href={q.eb_bill_url} target="_blank" rel="noopener noreferrer">Electricity bill</a>}
-                  {q.roof_photo_url && <a className="block text-green-700 hover:underline" href={q.roof_photo_url} target="_blank" rel="noopener noreferrer">Roof photo</a>}
+                  {q.eb_bill_url && <a className="block text-green-700 hover:underline" href={q.eb_bill_url} target="_blank" rel="noopener noreferrer">{t('Electricity bill')}</a>}
+                  {q.roof_photo_url && <a className="block text-green-700 hover:underline" href={q.roof_photo_url} target="_blank" rel="noopener noreferrer">{t('Roof photo')}</a>}
                 </div>
               </div>
             )}
-            {(q.monthly_bill_range || q.pincode) && <div className={`${CARD} p-5 text-sm`}><p className="font-semibold mb-1">From the enquiry form</p>
-              {q.monthly_bill_range && <p className="text-slate-600">Monthly bill: <b>{q.monthly_bill_range}</b></p>}
-              {q.pincode && <p className="text-slate-600">PIN code: <b>{q.pincode}</b></p>}</div>}
-            {q.notes && <div className={`${CARD} p-5 text-sm`}><p className="font-semibold mb-1">Customer notes</p><p className="text-slate-600 whitespace-pre-line">{q.notes}</p></div>}
+            {(q.monthly_bill_range || q.pincode) && <div className={`${CARD} p-5 text-sm`}><p className="font-semibold mb-1">{t('From the enquiry form')}</p>
+              {q.monthly_bill_range && <p className="text-slate-600">{t('Monthly bill:')} <b>{q.monthly_bill_range}</b></p>}
+              {q.pincode && <p className="text-slate-600">{t('PIN code:')} <b>{q.pincode}</b></p>}</div>}
+            {q.notes && <div className={`${CARD} p-5 text-sm`}><p className="font-semibold mb-1">{t('Customer notes')}</p><p className="text-slate-600 whitespace-pre-line">{q.notes}</p></div>}
           </div>
         </div>
       </div>

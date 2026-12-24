@@ -25,7 +25,8 @@ export default async function StaffLayout({ children }: { children: React.ReactN
 
   return (
     <LangProvider initial={initial} userId={userId} saved={saved}>
-      <div className="staff-shell flex min-h-screen">
+      {/* translate="no": the portal translates itself; stop Chrome / Google Translate re-translating it */}
+      <div className="staff-shell notranslate flex min-h-screen" translate="no">
         <Sidebar />
         <main className="flex-1 overflow-x-hidden min-w-0">
           <TargetBanner />

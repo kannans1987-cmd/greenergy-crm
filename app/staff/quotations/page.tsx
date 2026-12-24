@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { Plus, Phone, LayoutGrid, GitMerge } from 'lucide-react'
 import HotColdPicker from '@/components/staff/HotColdPicker'
 import { STATUS_LABELS, STATUS_COLORS, WITH_CUSTOMER, followUpState, inr, todayIso, EDITABLE, PRE_VISIT, isOpen } from '@/lib/workflow'
+import { getI18n } from '@/lib/i18n/server'
 
 interface Row {
   id: string; quotation_number: string; customer_name: string; mobile: string; city: string | null
@@ -49,6 +50,7 @@ const TABS = [
 ]
 
 export default async function QuotationsPage({ searchParams }: { searchParams: { view?: string; q?: string } }) {
+  const { t: tr, dfLocale, loc } = getI18n()
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   const { data: me } = await supabase.from('profiles').select('*').eq('id', user?.id ?? '').single()
@@ -112,41 +114,41 @@ export default async function QuotationsPage({ searchParams }: { searchParams: {
         <div className="flex flex-wrap items-center gap-2">
           <form className="flex-1 min-w-[200px]" action="/staff/quotations">
             <input type="hidden" name="view" value={view} />
-            <input name="q" defaultValue={searchParams.q ?? ''} placeholder="Search name, mobile, number, town…" aria-label="Search quotations"
+            <input name="q" defaultValue={searchParams.q ?? ''} placeholder={tr('Search name, mobile, number, town…')} aria-label={tr('Search quotations')}
               className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white" />
           </form>
           <Link href="/staff/quotations/board" className="flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 text-slate-700 text-sm font-semibold rounded-lg hover:bg-slate-50">
-            <LayoutGrid size={15} /> Pipeline board
+            <LayoutGrid size={15} /> {tr('Pipeline board')}
           </Link>
           {(isMgr || delegate || viewer || allocator) && (
             <Link href="/staff/quotations/enquiry" className="flex items-center gap-1.5 px-4 py-2 bg-white border border-green-600 text-green-700 text-sm font-semibold rounded-lg hover:bg-green-50">
-              <Phone size={15} /> Log phone enquiry
+              <Phone size={15} /> {tr('Log phone enquiry')}
             </Link>
           )}
           {canMerge && (
             <Link href="/staff/quotations/duplicates" className={`flex items-center gap-1.5 px-4 py-2 border text-sm font-semibold rounded-lg ${dupCount ? 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
-              <GitMerge size={15} /> Duplicates{dupCount ? ` (${dupCount})` : ''}
+              <GitMerge size={15} /> {tr('Duplicates')}{dupCount ? ` (${dupCount})` : ''}
             </Link>
           )}
           <Link href="/staff/quotations/new" className="flex items-center gap-1.5 px-4 py-2 bg-green-600 text-white text-sm font-semibold rounded-lg hover:bg-green-700">
-            <Plus size={15} /> New quotation
+            <Plus size={15} /> {tr('New quotation')}
           </Link>
         </div>
 
-        <nav className="flex gap-1 overflow-x-auto bg-white border border-slate-100 rounded-xl p-1" aria-label="Quotation views">
+        <nav className="flex gap-1 overflow-x-auto bg-white border border-slate-100 rounded-xl p-1" aria-label={tr('Quotation views')}>
           {TABS.filter(x => x.key === 'unassigned' ? allocator : x.key !== 'approvals' || isMgr).map(tab => (
             <Link key={tab.key} href={`/staff/quotations?view=${tab.key}`}
               className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap ${view === tab.key ? 'bg-green-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
-              {tab.label} <span className={`ml-1 ${view === tab.key ? 'text-green-100' : 'text-slate-400'}`}>{lists[tab.key].length}</span>
+              {tr(tab.label)} <span className={`ml-1 ${view === tab.key ? 'text-green-100' : 'text-slate-400'}`}>{lists[tab.key].length}</span>
             </Link>
           ))}
         </nav>
 
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-x-auto">
-          {rows.length === 0 ? <p className="text-center py-16 text-slate-400 text-sm">Nothing here.</p> : (
+          {rows.length === 0 ? <p className="text-center py-16 text-slate-400 text-sm">{tr('Nothing here.')}</p> : (
             <table className="w-full text-sm">
               <thead className="bg-slate-50 border-b border-slate-100 text-xs text-slate-500 uppercase tracking-wide">
-                <tr>{['Quotation', 'Customer', 'kW', 'Total', 'Stage', ...(view === 'mine' ? ['Your job'] : []), 'Hot / cold', 'Visit · Quote · Follow-up', 'Next follow-up'].map(h => <th key={h} className="text-left px-4 py-3 whitespace-nowrap">{h}</th>)}</tr>
+                <tr>{['Quotation', 'Customer', 'kW', 'Total', 'Stage', ...(view === 'mine' ? ['Your job'] : []), 'Hot / cold', 'Visit · Quote · Follow-up', 'Next follow-up'].map(h => <th key={h} className="text-left px-4 py-3 whitespace-nowrap">{tr(h)}</th>)}</tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
                 {rows.map(r => {
@@ -157,15 +159,15 @@ export default async function QuotationsPage({ searchParams }: { searchParams: {
                       <td className="px-4 py-3"><p className="font-medium text-slate-800">{r.customer_name}</p><p className="text-xs text-slate-400">{r.mobile}{r.city ? ` · ${r.city}` : ''}{r.source && SOURCE_TAG[r.source] ? <span className="ml-1.5 text-slate-500">{SOURCE_TAG[r.source]}</span> : null}</p></td>
                       <td className="px-4 py-3">{r.admin_capacity_kw ?? r.recommended_capacity_kw ?? '—'}</td>
                       <td className="px-4 py-3 whitespace-nowrap">{inr(r.admin_total_cost ?? r.total_cost_before_subsidy)}</td>
-                      <td className="px-4 py-3"><span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${STATUS_COLORS[r.status] ?? 'bg-slate-100'}`}>{STATUS_LABELS[r.status] ?? r.status}</span></td>
+                      <td className="px-4 py-3"><span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${STATUS_COLORS[r.status] ?? 'bg-slate-100'}`}>{tr(STATUS_LABELS[r.status] ?? r.status)}</span></td>
                       {view === 'mine' && <td className="px-4 py-3 text-xs font-semibold text-indigo-700 whitespace-nowrap">{myTask(r, uid)}</td>}
                       <td className="px-4 py-3 whitespace-nowrap">
                         <HotColdPicker id={r.id} value={r.lead_temperature} note={r.lead_temperature_note} since={r.lead_temperature_at} canSet={canHeat(r)} compact />
-                        {r.qual_grade && <span title={`Qualification score ${r.qual_score ?? '–'}/100`} className={`ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold ${GRADE_CHIP[r.qual_grade] ?? ''}`}>{r.qual_grade}</span>}
+                        {r.qual_grade && <span title={tr('Qualification score {v1}/100', { v1: String(r.qual_score ?? '–') })} className={`ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold ${GRADE_CHIP[r.qual_grade] ?? ''}`}>{r.qual_grade}</span>}
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-600 whitespace-nowrap">{first(r.assigned_engineer)}{r.site_visit_done_at ? ' ✓' : ''} · {first(r.assigned_sales)} · {first(r.follow_up_manager)}</td>
                       <td className="px-4 py-3 whitespace-nowrap text-xs">{f ? <span className={f === 'overdue' ? 'text-red-600 font-semibold' : f === 'today' ? 'text-amber-600 font-semibold' : 'text-slate-500'}>
-                        {new Date(r.next_follow_up_date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}{f === 'overdue' ? ' · overdue' : f === 'today' ? ' · today' : ''}</span> : '—'}</td>
+                        {new Date(r.next_follow_up_date + 'T00:00:00').toLocaleDateString(loc, { day: 'numeric', month: 'short' })}{tr(f === 'overdue' ? ' · overdue' : f === 'today' ? ' · today' : '')}</span> : '—'}</td>
                     </tr>
                   )
                 })}

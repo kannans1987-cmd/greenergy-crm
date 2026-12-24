@@ -12,6 +12,7 @@ import {
   Package, Users, Receipt, FlaskConical, ClipboardCheck,
   FileText, AlertTriangle, TrendingUp, IndianRupee
 } from 'lucide-react'
+import { useI18n } from '@/lib/i18n'
 
 // ─── TYPES ───────────────────────────────────────────────────
 
@@ -57,12 +58,13 @@ const TEST_TYPES = ['String Test (Voc/Isc)','Inverter Power-On','Earthing/Ground
 function currency(n: number) { return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` }
 
 function SectionHeader({ icon: Icon, title, count, color = 'text-green-600' }: { icon: React.ElementType; title: string; count?: number; color?: string }) {
+  const { t } = useI18n()
   return (
     <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
       <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2">
-        <Icon size={16} className={color} /> {title}
+        <Icon size={16} className={color} /> {t(title)}
       </h3>
-      {count !== undefined && <span className="text-xs text-slate-400">{count} {count === 1 ? 'entry' : 'entries'}</span>}
+      {count !== undefined && <span className="text-xs text-slate-400">{count} {t(count === 1 ? 'entry' : 'entries')}</span>}
     </div>
   )
 }
@@ -80,6 +82,7 @@ function EmptyState({ icon, message, sub }: { icon: string; message: string; sub
 // ─── MAIN PAGE ───────────────────────────────────────────────
 
 export default function JobCardDetailPage() {
+  const { t: tr, dfLocale, loc } = useI18n()
   const params   = useParams()
   const supabase = createClient()
   const id       = params.id as string
@@ -148,7 +151,7 @@ export default function JobCardDetailPage() {
     await supabase.from('job_cards').update(updates).eq('id', id)
     setCard(prev => prev ? { ...prev, current_stage: nextStage, status: nextStage === 9 ? 'completed' : prev.status } : prev)
     setActiveTab(nextStage)
-    showToast(`Advanced to: ${STAGES[nextStage - 1].short}`)
+    showToast(tr('Advanced to: {short}', { short: String(STAGES[nextStage - 1].short) }))
     setAdvancing(false)
   }
 
@@ -157,7 +160,7 @@ export default function JobCardDetailPage() {
       <div className="w-8 h-8 border-2 border-green-500 border-t-transparent rounded-full animate-spin" />
     </div>
   )
-  if (!card) return <div className="flex items-center justify-center h-screen"><p className="text-slate-400">Job card not found.</p></div>
+  if (!card) return <div className="flex items-center justify-center h-screen"><p className="text-slate-400">{tr('Job card not found.')}</p></div>
 
   const totalMaterialCost = materials.reduce((s, m) => s + (m.total_cost || 0), 0)
   const totalExpenses      = expenses.reduce((s, e) => s + e.amount, 0)
@@ -175,18 +178,18 @@ export default function JobCardDetailPage() {
             </Link>
             <div className="min-w-0">
               <p className="text-xs text-slate-400 font-mono truncate">{card.job_card_number}</p>
-              <h1 className="text-sm font-bold text-slate-900 truncate">{card.projects?.name ?? 'Job Card'}</h1>
+              <h1 className="text-sm font-bold text-slate-900 truncate">{card.projects?.name ?? tr('Job Card')}</h1>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${card.status === 'completed' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'}`}>
-              {card.status.toUpperCase()}
+              {tr(card.status).toUpperCase()}
             </span>
             {isManager && isActive && card.current_stage < 9 && (
               <button onClick={handleAdvanceStage} disabled={advancing}
                 className="px-3 py-1.5 bg-green-600 text-white text-xs font-semibold rounded-lg hover:bg-green-700 disabled:opacity-50 transition flex items-center gap-1.5">
                 {advancing ? <div className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : null}
-                Next Stage →
+                {tr('Next Stage →')}
               </button>
             )}
           </div>
@@ -222,7 +225,7 @@ export default function JobCardDetailPage() {
                     <span className={`text-[10px] font-semibold text-center leading-tight whitespace-nowrap ${
                       done ? 'text-green-600' : current ? 'text-green-700' : 'text-slate-400'
                     }`}>
-                      {stage.short}
+                      {tr(stage.short)}
                     </span>
                   </button>
                   {idx < STAGES.length - 1 && (
@@ -247,7 +250,7 @@ export default function JobCardDetailPage() {
                 <s.icon size={16} />
               </div>
               <div>
-                <p className="text-xs text-slate-500">{s.label}</p>
+                <p className="text-xs text-slate-500">{tr(s.label)}</p>
                 <p className="text-sm font-bold text-slate-800">{s.value}</p>
               </div>
             </div>
@@ -259,7 +262,7 @@ export default function JobCardDetailPage() {
         {/* STAGE 1 & 2 — Info */}
         {(activeTab === 1 || activeTab === 2) && (
           <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
-            <SectionHeader icon={FileText} title={activeTab === 1 ? 'Project Approval Details' : 'Job Card Details'} />
+            <SectionHeader icon={FileText} title={tr(activeTab === 1 ? 'Project Approval Details' : 'Job Card Details')} />
             <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
               {[
                 { label: 'Job Card No.',   value: card.job_card_number },
@@ -269,12 +272,12 @@ export default function JobCardDetailPage() {
                 { label: 'Site Address',   value: card.projects?.site_address ?? '—' },
                 { label: 'Assigned To',    value: card.employee?.full_name ?? '—' },
                 { label: 'Role',           value: card.role_in_project ?? '—' },
-                { label: 'Start Date',     value: card.start_date ? format(new Date(card.start_date), 'dd MMM yyyy') : '—' },
-                { label: 'Status',         value: card.status.toUpperCase() },
-                { label: 'Current Stage',  value: STAGES[(card.current_stage ?? 2) - 1]?.label.replace('\n', ' ') ?? '—' },
+                { label: 'Start Date',     value: card.start_date ? format(new Date(card.start_date), 'dd MMM yyyy', { locale: dfLocale }) : '—' },
+                { label: 'Status',         value: tr(card.status).toUpperCase() },
+                { label: 'Current Stage',  value: STAGES[(card.current_stage ?? 2) - 1] ? tr(STAGES[(card.current_stage ?? 2) - 1].label).replace('\n', ' ') : '—' },
               ].map(item => (
                 <div key={item.label} className="bg-slate-50 rounded-xl p-3">
-                  <p className="text-[10px] text-slate-400 uppercase tracking-wide mb-0.5">{item.label}</p>
+                  <p className="text-[10px] text-slate-400 uppercase tracking-wide mb-0.5">{tr(item.label)}</p>
                   <p className="text-sm font-semibold text-slate-800">{item.value}</p>
                 </div>
               ))}
@@ -284,10 +287,10 @@ export default function JobCardDetailPage() {
 
         {/* STAGE 3 — Materials */}
         {activeTab === 3 && (
-          <StageSection title="Material Issuance" icon={Package} count={materials.length}
+          <StageSection title={tr('Material Issuance')} icon={Package} count={materials.length}
             isEmpty={materials.length === 0} emptyIcon="📦" emptyMsg="No materials issued yet" emptySub="Add materials issued for this job"
             canAdd={isActive} addLabel="Add Material"
-            form={(onClose) => <MaterialForm jobCardId={id} userId={profile?.id ?? ''} onSuccess={() => { showToast('Material added!'); loadAll(); onClose() }} />}
+            form={(onClose) => <MaterialForm jobCardId={id} userId={profile?.id ?? ''} onSuccess={() => { showToast(tr('Material added!')); loadAll(); onClose() }} />}
           >
             <div className="divide-y divide-slate-50">
               {materials.map(m => (
@@ -300,7 +303,7 @@ export default function JobCardDetailPage() {
                         {m.unit_cost > 0 && <span className="font-semibold text-slate-700">{currency(m.total_cost)}</span>}
                       </p>
                     </div>
-                    <span className="text-xs text-slate-400 shrink-0">{format(new Date(m.issue_date), 'dd MMM')}</span>
+                    <span className="text-xs text-slate-400 shrink-0">{format(new Date(m.issue_date), 'dd MMM', { locale: dfLocale })}</span>
                   </div>
                   <div className="flex flex-wrap gap-3 mt-2 text-xs text-slate-400">
                     {m.supplier && <span>🏪 {m.supplier}</span>}
@@ -313,7 +316,7 @@ export default function JobCardDetailPage() {
             </div>
             {materials.length > 0 && (
               <div className="px-5 py-3 bg-amber-50 border-t border-amber-100 flex items-center justify-between">
-                <span className="text-xs font-semibold text-amber-700">Total Material Cost</span>
+                <span className="text-xs font-semibold text-amber-700">{tr('Total Material Cost')}</span>
                 <span className="text-sm font-bold text-amber-700">{currency(totalMaterialCost)}</span>
               </div>
             )}
@@ -322,10 +325,10 @@ export default function JobCardDetailPage() {
 
         {/* STAGE 4 — Installation Work Logs */}
         {activeTab === 4 && (
-          <StageSection title="Installation Work Log" icon={TrendingUp} count={logs.length}
+          <StageSection title={tr('Installation Work Log')} icon={TrendingUp} count={logs.length}
             isEmpty={logs.length === 0} emptyIcon="🔧" emptyMsg="No work logs yet" emptySub="Log daily installation progress"
             canAdd={isActive} addLabel="Add Daily Log"
-            form={(onClose) => <WorkLogForm jobCardId={id} userId={profile?.id ?? ''} totalHours={card.total_manhours} onSuccess={(hrs) => { showToast('Work logged!'); setCard(p => p ? { ...p, total_manhours: p.total_manhours + hrs } : p); loadAll(); onClose() }} />}
+            form={(onClose) => <WorkLogForm jobCardId={id} userId={profile?.id ?? ''} totalHours={card.total_manhours} onSuccess={(hrs) => { showToast(tr('Work logged!')); setCard(p => p ? { ...p, total_manhours: p.total_manhours + hrs } : p); loadAll(); onClose() }} />}
           >
             <div className="divide-y divide-slate-50">
               {logs.map(log => (
@@ -337,10 +340,10 @@ export default function JobCardDetailPage() {
 
         {/* STAGE 5 — Manpower */}
         {activeTab === 5 && (
-          <StageSection title="Manpower Recording" icon={Users} count={manpower.length}
+          <StageSection title={tr('Manpower Recording')} icon={Users} count={manpower.length}
             isEmpty={manpower.length === 0} emptyIcon="👷" emptyMsg="No manpower entries yet" emptySub="Record daily manpower on site"
             canAdd={isActive} addLabel="Add Entry"
-            form={(onClose) => <ManpowerForm jobCardId={id} userId={profile?.id ?? ''} onSuccess={() => { showToast('Manpower recorded!'); loadAll(); onClose() }} />}
+            form={(onClose) => <ManpowerForm jobCardId={id} userId={profile?.id ?? ''} onSuccess={() => { showToast(tr('Manpower recorded!')); loadAll(); onClose() }} />}
           >
             <div className="divide-y divide-slate-50">
               {manpower.map(m => (
@@ -348,9 +351,9 @@ export default function JobCardDetailPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="text-sm font-semibold text-slate-800">{m.employee_name ?? '—'}</p>
-                      <p className="text-xs text-slate-500">{m.role ?? 'Worker'} · <span className="font-semibold text-blue-600">{m.hours_worked}h</span></p>
+                      <p className="text-xs text-slate-500">{m.role ?? tr('Worker')} · <span className="font-semibold text-blue-600">{m.hours_worked}h</span></p>
                     </div>
-                    <span className="text-xs text-slate-400 shrink-0">{format(new Date(m.work_date), 'dd MMM')}</span>
+                    <span className="text-xs text-slate-400 shrink-0">{format(new Date(m.work_date), 'dd MMM', { locale: dfLocale })}</span>
                   </div>
                   {m.work_summary && <p className="text-xs text-slate-500 mt-1 italic">{m.work_summary}</p>}
                   {(m.check_in || m.check_out) && (
@@ -361,7 +364,7 @@ export default function JobCardDetailPage() {
             </div>
             {manpower.length > 0 && (
               <div className="px-5 py-3 bg-blue-50 border-t border-blue-100 flex items-center justify-between">
-                <span className="text-xs font-semibold text-blue-700">Total Manpower Hours</span>
+                <span className="text-xs font-semibold text-blue-700">{tr('Total Manpower Hours')}</span>
                 <span className="text-sm font-bold text-blue-700">{totalManHours.toFixed(1)}h</span>
               </div>
             )}
@@ -370,10 +373,10 @@ export default function JobCardDetailPage() {
 
         {/* STAGE 6 — Expenses */}
         {activeTab === 6 && (
-          <StageSection title="Expense Recording" icon={Receipt} count={expenses.length}
+          <StageSection title={tr('Expense Recording')} icon={Receipt} count={expenses.length}
             isEmpty={expenses.length === 0} emptyIcon="💰" emptyMsg="No expenses recorded yet" emptySub="Track all project expenses here"
             canAdd={isActive} addLabel="Add Expense"
-            form={(onClose) => <ExpenseForm jobCardId={id} userId={profile?.id ?? ''} supabase={supabase} onSuccess={() => { showToast('Expense recorded!'); loadAll(); onClose() }} />}
+            form={(onClose) => <ExpenseForm jobCardId={id} userId={profile?.id ?? ''} supabase={supabase} onSuccess={() => { showToast(tr('Expense recorded!')); loadAll(); onClose() }} />}
           >
             <div className="divide-y divide-slate-50">
               {expenses.map(exp => (
@@ -382,25 +385,25 @@ export default function JobCardDetailPage() {
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[10px] font-semibold rounded-full">{exp.category}</span>
-                        {exp.approved && <span className="px-2 py-0.5 bg-green-100 text-green-700 text-[10px] font-semibold rounded-full">Approved</span>}
+                        {exp.approved && <span className="px-2 py-0.5 bg-green-100 text-green-700 text-[10px] font-semibold rounded-full">{tr('Approved')}</span>}
                       </div>
                       <p className="text-sm font-semibold text-slate-800 mt-1">{exp.description}</p>
                       {exp.vendor && <p className="text-xs text-slate-400">🏪 {exp.vendor}</p>}
                     </div>
                     <div className="text-right shrink-0">
                       <p className="text-sm font-bold text-red-600">{currency(exp.amount)}</p>
-                      <p className="text-xs text-slate-400">{format(new Date(exp.expense_date), 'dd MMM')}</p>
+                      <p className="text-xs text-slate-400">{format(new Date(exp.expense_date), 'dd MMM', { locale: dfLocale })}</p>
                     </div>
                   </div>
                   {exp.receipt_url && (
-                    <a href={exp.receipt_url} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-500 hover:underline mt-1 block">📎 View Receipt</a>
+                    <a href={exp.receipt_url} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-500 hover:underline mt-1 block">{tr('📎 View Receipt')}</a>
                   )}
                   {realManager && !exp.approved && (
                     <button onClick={async () => {
                       await supabase.from('job_card_expenses').update({ approved: true }).eq('id', exp.id)
-                      showToast('Expense approved!'); loadAll()
+                      showToast(tr('Expense approved!')); loadAll()
                     }} className="mt-2 px-3 py-1 bg-green-100 text-green-700 text-xs font-semibold rounded-lg hover:bg-green-200 transition">
-                      ✓ Approve
+                      {tr('✓ Approve')}
                     </button>
                   )}
                 </div>
@@ -408,7 +411,7 @@ export default function JobCardDetailPage() {
             </div>
             {expenses.length > 0 && (
               <div className="px-5 py-3 bg-red-50 border-t border-red-100 flex items-center justify-between">
-                <span className="text-xs font-semibold text-red-700">Total Expenses</span>
+                <span className="text-xs font-semibold text-red-700">{tr('Total Expenses')}</span>
                 <span className="text-sm font-bold text-red-700">{currency(totalExpenses)}</span>
               </div>
             )}
@@ -417,10 +420,10 @@ export default function JobCardDetailPage() {
 
         {/* STAGE 7 — System Testing */}
         {activeTab === 7 && (
-          <StageSection title="System Testing" icon={FlaskConical} count={tests.length}
+          <StageSection title={tr('System Testing')} icon={FlaskConical} count={tests.length}
             isEmpty={tests.length === 0} emptyIcon="🔬" emptyMsg="No tests recorded yet" emptySub="Record commissioning and test results"
             canAdd={isActive} addLabel="Add Test Result"
-            form={(onClose) => <TestForm jobCardId={id} userId={profile?.id ?? ''} supabase={supabase} onSuccess={() => { showToast('Test recorded!'); loadAll(); onClose() }} />}
+            form={(onClose) => <TestForm jobCardId={id} userId={profile?.id ?? ''} supabase={supabase} onSuccess={() => { showToast(tr('Test recorded!')); loadAll(); onClose() }} />}
           >
             <div className="divide-y divide-slate-50">
               {tests.map(t => (
@@ -434,11 +437,11 @@ export default function JobCardDetailPage() {
                           t.result === 'fail' ? 'bg-red-100 text-red-700' :
                           'bg-amber-100 text-amber-700'
                         }`}>{t.result.toUpperCase()}</span>
-                        {t.measured_value && <span className="text-xs text-slate-500">Measured: <strong>{t.measured_value}</strong></span>}
-                        {t.expected_value && <span className="text-xs text-slate-500">Expected: <strong>{t.expected_value}</strong></span>}
+                        {t.measured_value && <span className="text-xs text-slate-500">{tr('Measured:')} <strong>{t.measured_value}</strong></span>}
+                        {t.expected_value && <span className="text-xs text-slate-500">{tr('Expected:')} <strong>{t.expected_value}</strong></span>}
                       </div>
                     </div>
-                    <span className="text-xs text-slate-400 shrink-0">{format(new Date(t.test_date), 'dd MMM')}</span>
+                    <span className="text-xs text-slate-400 shrink-0">{format(new Date(t.test_date), 'dd MMM', { locale: dfLocale })}</span>
                   </div>
                   {t.notes && <p className="text-xs text-slate-500 mt-1 italic">{t.notes}</p>}
                   {t.photos && t.photos.length > 0 && (
@@ -459,32 +462,32 @@ export default function JobCardDetailPage() {
         {/* STAGE 8 — Project Completion */}
         {activeTab === 8 && (
           <CompletionStage card={card} isManager={isManager} supabase={supabase}
-            onSuccess={() => { showToast('Completion details saved!'); loadAll() }} />
+            onSuccess={() => { showToast(tr('Completion details saved!')); loadAll() }} />
         )}
 
         {/* STAGE 9 — Job Card Closed */}
         {activeTab === 9 && (
           <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
-            <SectionHeader icon={CheckCircle} title="Job Card Sign-Off" color="text-blue-600" />
+            <SectionHeader icon={CheckCircle} title={tr('Job Card Sign-Off')} color="text-blue-600" />
             <div className="p-6 space-y-4">
               {card.status === 'completed' && card.signoff_at ? (
                 <div className="bg-green-50 border border-green-200 rounded-2xl p-5 text-center">
                   <CheckCircle size={40} className="text-green-500 mx-auto mb-3" />
-                  <p className="font-bold text-green-800 text-lg">Job Card Closed</p>
-                  <p className="text-green-600 text-sm mt-1">Signed off on {format(new Date(card.signoff_at), 'dd MMM yyyy, hh:mm a')}</p>
+                  <p className="font-bold text-green-800 text-lg">{tr('Job Card Closed')}</p>
+                  <p className="text-green-600 text-sm mt-1">{tr('Signed off on')} {format(new Date(card.signoff_at), 'dd MMM yyyy, hh:mm a', { locale: dfLocale })}</p>
                 </div>
               ) : (
                 <div className="space-y-4">
                   <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-                    <p className="text-sm text-amber-800 font-semibold">⚠️ Job card not yet closed</p>
-                    <p className="text-xs text-amber-600 mt-1">Complete all previous stages before closing this job card.</p>
+                    <p className="text-sm text-amber-800 font-semibold">{tr('⚠️ Job card not yet closed')}</p>
+                    <p className="text-xs text-amber-600 mt-1">{tr('Complete all previous stages before closing this job card.')}</p>
                   </div>
                   {isManager && (
                     <button onClick={async () => {
                       await supabase.from('job_cards').update({ status: 'completed', current_stage: 9, signoff_at: new Date().toISOString(), end_date: today }).eq('id', id)
-                      showToast('Job card closed successfully!'); loadAll()
+                      showToast(tr('Job card closed successfully!')); loadAll()
                     }} className="w-full py-3 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 transition flex items-center justify-center gap-2">
-                      <CheckCircle size={18} /> Close & Sign Off Job Card
+                      <CheckCircle size={18} /> {tr('Close & Sign Off Job Card')}
                     </button>
                   )}
                 </div>
@@ -506,18 +509,19 @@ function StageSection({ title, icon: Icon, count, isEmpty, emptyIcon, emptyMsg, 
   form: (onClose: () => void) => React.ReactNode
   children?: React.ReactNode
 }) {
+  const { t } = useI18n()
   const [showForm, setShowForm] = useState(false)
   return (
     <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
       <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
         <h3 className="font-semibold text-slate-900 text-sm flex items-center gap-2">
-          <Icon size={16} className="text-green-600" /> {title}
+          <Icon size={16} className="text-green-600" /> {t(title)}
           <span className="text-xs text-slate-400 font-normal">({count})</span>
         </h3>
         {canAdd && (
           <button onClick={() => setShowForm(!showForm)}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${showForm ? 'bg-slate-200 text-slate-700' : 'bg-green-600 text-white hover:bg-green-700'}`}>
-            <Plus size={13} /> {showForm ? 'Cancel' : addLabel}
+            <Plus size={13} /> {showForm ? t('Cancel') : addLabel}
           </button>
         )}
       </div>
@@ -534,6 +538,7 @@ function StageSection({ title, icon: Icon, count, isEmpty, emptyIcon, emptyMsg, 
 // ─── MATERIAL FORM ────────────────────────────────────────────
 
 function MaterialForm({ jobCardId, userId, onSuccess }: { jobCardId: string; userId: string; onSuccess: () => void }) {
+  const { t } = useI18n()
   const supabase = createClient()
   const [selected,    setSelected]    = useState('')
   const [customName,  setCustomName]  = useState('')
@@ -600,17 +605,17 @@ function MaterialForm({ jobCardId, userId, onSuccess }: { jobCardId: string; use
     <form onSubmit={handle} className="space-y-3">
       {/* Item selection */}
       <div>
-        <label className={LBL}>Item Name *</label>
+        <label className={LBL}>{t('Item Name *')}</label>
         <select required value={selected} onChange={e => setSelected(e.target.value)} className={INPUT}>
-          <option value="">— Select material —</option>
+          <option value="">{t('— Select material —')}</option>
           {MATERIAL_PRESETS.map(m => <option key={m} value={m}>{m}</option>)}
         </select>
       </div>
 
       {isCustom && (
         <div>
-          <label className={LBL}>Custom Item Name *</label>
-          <input required value={customName} onChange={e => setCustomName(e.target.value)} placeholder="Enter material name…" className={INPUT} />
+          <label className={LBL}>{t('Custom Item Name *')}</label>
+          <input required value={customName} onChange={e => setCustomName(e.target.value)} placeholder={t('Enter material name…')} className={INPUT} />
         </div>
       )}
 
@@ -618,36 +623,36 @@ function MaterialForm({ jobCardId, userId, onSuccess }: { jobCardId: string; use
       {isPanel && (
         <>
           <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-3">
-            <p className="text-xs font-semibold text-yellow-800 mb-0.5">☀️ Solar Panel — Watt-Peak Pricing</p>
-            <p className="text-[11px] text-yellow-700">Enter number of panels, wattage per panel, and price per Wp.</p>
+            <p className="text-xs font-semibold text-yellow-800 mb-0.5">{t('☀️ Solar Panel — Watt-Peak Pricing')}</p>
+            <p className="text-[11px] text-yellow-700">{t('Enter number of panels, wattage per panel, and price per Wp.')}</p>
           </div>
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className={LBL}>No. of Panels *</label>
+              <label className={LBL}>{t('No. of Panels *')}</label>
               <input required type="number" min="1" step="1" value={panelCount} onChange={e => setPanelCount(e.target.value)} placeholder="e.g. 10" className={INPUT} />
             </div>
             <div>
-              <label className={LBL}>Watts per Panel (Wp) *</label>
+              <label className={LBL}>{t('Watts per Panel (Wp) *')}</label>
               <input required type="number" min="1" step="1" value={panelWatts} onChange={e => setPanelWatts(e.target.value)} placeholder="e.g. 400" className={INPUT} />
             </div>
             <div>
-              <label className={LBL}>Price per Wp (₹) *</label>
+              <label className={LBL}>{t('Price per Wp (₹) *')}</label>
               <input required type="number" min="0" step="0.01" value={pricePerWp} onChange={e => setPricePerWp(e.target.value)} placeholder="e.g. 25" className={INPUT} />
             </div>
           </div>
           {totalWp > 0 && (
             <div className="bg-amber-50 border border-amber-100 rounded-xl px-4 py-3 grid grid-cols-3 gap-2 text-center text-sm">
               <div>
-                <p className="text-[10px] text-amber-600 uppercase tracking-wide">Total Capacity</p>
-                <p className="font-bold text-amber-800">{totalWp.toLocaleString()} Wp</p>
-                <p className="text-[10px] text-amber-500">({(totalWp/1000).toFixed(2)} kWp)</p>
+                <p className="text-[10px] text-amber-600 uppercase tracking-wide">{t('Total Capacity')}</p>
+                <p className="font-bold text-amber-800">{totalWp.toLocaleString()} {t('Wp')}</p>
+                <p className="text-[10px] text-amber-500">({(totalWp/1000).toFixed(2)} {t('kWp)')}</p>
               </div>
               <div>
-                <p className="text-[10px] text-amber-600 uppercase tracking-wide">Rate</p>
-                <p className="font-bold text-amber-800">₹{pricePerWp || 0}/Wp</p>
+                <p className="text-[10px] text-amber-600 uppercase tracking-wide">{t('Rate')}</p>
+                <p className="font-bold text-amber-800">₹{pricePerWp || 0}{t('/Wp')}</p>
               </div>
               <div>
-                <p className="text-[10px] text-amber-600 uppercase tracking-wide">Total Cost</p>
+                <p className="text-[10px] text-amber-600 uppercase tracking-wide">{t('Total Cost')}</p>
                 <p className="font-bold text-amber-800">{currency(panelTotalCost)}</p>
               </div>
             </div>
@@ -659,7 +664,7 @@ function MaterialForm({ jobCardId, userId, onSuccess }: { jobCardId: string; use
       {!isPanel && selected && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className={LBL}>Quantity *</label>
+            <label className={LBL}>{t('Quantity *')}</label>
             <div className="flex gap-2">
               <input required type="number" step="0.01" min="0" value={form.quantity} onChange={e=>setForm(p=>({...p,quantity:e.target.value}))} placeholder="e.g. 10" className={`${INPUT} flex-1`} />
               <select value={form.unit} onChange={e=>setForm(p=>({...p,unit:e.target.value}))} className={`${INPUT} w-24`}>
@@ -668,12 +673,12 @@ function MaterialForm({ jobCardId, userId, onSuccess }: { jobCardId: string; use
             </div>
           </div>
           <div>
-            <label className={LBL}>Unit Cost (₹)</label>
+            <label className={LBL}>{t('Unit Cost (₹)')}</label>
             <input type="number" step="0.01" min="0" value={form.unit_cost} onChange={e=>setForm(p=>({...p,unit_cost:e.target.value}))} placeholder="0.00" className={INPUT} />
           </div>
           {form.quantity && form.unit_cost && (
             <div className="sm:col-span-2 bg-amber-50 border border-amber-100 rounded-lg px-4 py-2 flex items-center justify-between text-sm">
-              <span className="text-amber-700">Total Cost</span>
+              <span className="text-amber-700">{t('Total Cost')}</span>
               <span className="font-bold text-amber-800">{currency(parseFloat(form.quantity) * parseFloat(form.unit_cost))}</span>
             </div>
           )}
@@ -684,26 +689,26 @@ function MaterialForm({ jobCardId, userId, onSuccess }: { jobCardId: string; use
       {selected && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className={LBL}>Supplier</label>
-            <input value={form.supplier} onChange={e=>setForm(p=>({...p,supplier:e.target.value}))} placeholder="Supplier name" className={INPUT} />
+            <label className={LBL}>{t('Supplier')}</label>
+            <input value={form.supplier} onChange={e=>setForm(p=>({...p,supplier:e.target.value}))} placeholder={t('Supplier name')} className={INPUT} />
           </div>
           <div>
-            <label className={LBL}>Serial / Batch No.</label>
-            <input value={form.serial_number} onChange={e=>setForm(p=>({...p,serial_number:e.target.value}))} placeholder="Optional" className={INPUT} />
+            <label className={LBL}>{t('Serial / Batch No.')}</label>
+            <input value={form.serial_number} onChange={e=>setForm(p=>({...p,serial_number:e.target.value}))} placeholder={t('Optional')} className={INPUT} />
           </div>
           <div>
-            <label className={LBL}>Issue Date</label>
+            <label className={LBL}>{t('Issue Date')}</label>
             <input type="date" value={form.issue_date} onChange={e=>setForm(p=>({...p,issue_date:e.target.value}))} className={INPUT} />
           </div>
           <div>
-            <label className={LBL}>Notes</label>
-            <input value={form.notes} onChange={e=>setForm(p=>({...p,notes:e.target.value}))} placeholder="Optional notes" className={INPUT} />
+            <label className={LBL}>{t('Notes')}</label>
+            <input value={form.notes} onChange={e=>setForm(p=>({...p,notes:e.target.value}))} placeholder={t('Optional notes')} className={INPUT} />
           </div>
         </div>
       )}
 
       <div className="flex justify-end">
-        <button type="submit" disabled={saving || !selected} className={BTN}>{saving ? 'Saving…' : 'Add Material'}</button>
+        <button type="submit" disabled={saving || !selected} className={BTN}>{t(saving ? 'Saving…' : 'Add Material')}</button>
       </div>
     </form>
   )
@@ -712,6 +717,7 @@ function MaterialForm({ jobCardId, userId, onSuccess }: { jobCardId: string; use
 // ─── WORK LOG FORM ────────────────────────────────────────────
 
 function WorkLogForm({ jobCardId, userId, totalHours, onSuccess }: { jobCardId:string; userId:string; totalHours:number; onSuccess:(hrs:number)=>void }) {
+  const { t } = useI18n()
   const supabase = createClient()
   const [form, setForm] = useState({ log_date:format(new Date(),'yyyy-MM-dd'), log_time:format(new Date(),'HH:mm'), manhours:'', work_description:'', materials_used:'', observations:'', photos:[] as File[] })
   const [saving,    setSaving]    = useState(false)
@@ -737,19 +743,19 @@ function WorkLogForm({ jobCardId, userId, totalHours, onSuccess }: { jobCardId:s
   return (
     <form onSubmit={handle} className="space-y-3">
       <div className="grid grid-cols-3 gap-3">
-        <div><label className={LBL}>Date</label><input type="date" value={form.log_date} onChange={e=>setForm(p=>({...p,log_date:e.target.value}))} className={INPUT} /></div>
-        <div><label className={LBL}>Time</label><input type="time" value={form.log_time} onChange={e=>setForm(p=>({...p,log_time:e.target.value}))} className={INPUT} /></div>
-        <div><label className={LBL}>Hours</label><input type="number" step="0.5" min="0" max="24" value={form.manhours} onChange={e=>setForm(p=>({...p,manhours:e.target.value}))} placeholder="4.5" className={INPUT} /></div>
+        <div><label className={LBL}>{t('Date')}</label><input type="date" value={form.log_date} onChange={e=>setForm(p=>({...p,log_date:e.target.value}))} className={INPUT} /></div>
+        <div><label className={LBL}>{t('Time')}</label><input type="time" value={form.log_time} onChange={e=>setForm(p=>({...p,log_time:e.target.value}))} className={INPUT} /></div>
+        <div><label className={LBL}>{t('Hours')}</label><input type="number" step="0.5" min="0" max="24" value={form.manhours} onChange={e=>setForm(p=>({...p,manhours:e.target.value}))} placeholder="4.5" className={INPUT} /></div>
       </div>
-      <div><label className={LBL}>Work Done Today *</label><textarea required rows={3} value={form.work_description} onChange={e=>setForm(p=>({...p,work_description:e.target.value}))} placeholder="Describe work completed…" className={`${INPUT} resize-none`} /></div>
+      <div><label className={LBL}>{t('Work Done Today *')}</label><textarea required rows={3} value={form.work_description} onChange={e=>setForm(p=>({...p,work_description:e.target.value}))} placeholder={t('Describe work completed…')} className={`${INPUT} resize-none`} /></div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div><label className={LBL}>Materials Used</label><textarea rows={2} value={form.materials_used} onChange={e=>setForm(p=>({...p,materials_used:e.target.value}))} placeholder="Materials & quantities…" className={`${INPUT} resize-none`} /></div>
-        <div><label className={LBL}>Observations / Issues</label><textarea rows={2} value={form.observations} onChange={e=>setForm(p=>({...p,observations:e.target.value}))} placeholder="Issues, delays, notes…" className={`${INPUT} resize-none`} /></div>
+        <div><label className={LBL}>{t('Materials Used')}</label><textarea rows={2} value={form.materials_used} onChange={e=>setForm(p=>({...p,materials_used:e.target.value}))} placeholder={t('Materials & quantities…')} className={`${INPUT} resize-none`} /></div>
+        <div><label className={LBL}>{t('Observations / Issues')}</label><textarea rows={2} value={form.observations} onChange={e=>setForm(p=>({...p,observations:e.target.value}))} placeholder={t('Issues, delays, notes…')} className={`${INPUT} resize-none`} /></div>
       </div>
       <div>
-        <label className={LBL}>Site Photos</label>
+        <label className={LBL}>{t('Site Photos')}</label>
         <label className="flex items-center gap-3 px-4 py-3 border-2 border-dashed border-slate-200 rounded-xl cursor-pointer hover:border-green-400 hover:bg-green-50 transition">
-          <Camera size={18} className="text-slate-400" /><span className="text-sm text-slate-500">Click to select photos</span>
+          <Camera size={18} className="text-slate-400" /><span className="text-sm text-slate-500">{t('Click to select photos')}</span>
           <input type="file" multiple accept="image/*" onChange={e=>e.target.files&&setForm(p=>({...p,photos:[...p.photos,...Array.from(e.target.files!)]}))} className="hidden" />
         </label>
         {form.photos.length>0&&<div className="flex flex-wrap gap-2 mt-2">{form.photos.map((f,i)=>(
@@ -759,7 +765,7 @@ function WorkLogForm({ jobCardId, userId, totalHours, onSuccess }: { jobCardId:s
           </div>
         ))}</div>}
       </div>
-      <div className="flex justify-end"><button type="submit" disabled={saving||uploading} className={BTN}>{uploading?'Uploading…':saving?'Saving…':'Save Log'}</button></div>
+      <div className="flex justify-end"><button type="submit" disabled={saving||uploading} className={BTN}>{t(uploading?'Uploading…':saving?'Saving…':'Save Log')}</button></div>
     </form>
   )
 }
@@ -767,6 +773,7 @@ function WorkLogForm({ jobCardId, userId, totalHours, onSuccess }: { jobCardId:s
 // ─── MANPOWER FORM ────────────────────────────────────────────
 
 function ManpowerForm({ jobCardId, userId, onSuccess }: { jobCardId:string; userId:string; onSuccess:()=>void }) {
+  const { t } = useI18n()
   const supabase = createClient()
   const [profiles, setProfiles] = useState<{id:string;full_name:string}[]>([])
   const [form, setForm] = useState({ employee_id: userId, work_date:format(new Date(),'yyyy-MM-dd'), check_in:'', check_out:'', hours_worked:'', role:'', work_summary:'' })
@@ -781,19 +788,19 @@ function ManpowerForm({ jobCardId, userId, onSuccess }: { jobCardId:string; user
   return (
     <form onSubmit={handle} className="space-y-3">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div><label className={LBL}>Worker</label>
+        <div><label className={LBL}>{t('Worker')}</label>
           <select value={form.employee_id} onChange={e=>setForm(p=>({...p,employee_id:e.target.value}))} className={INPUT}>
             {profiles.map(p=><option key={p.id} value={p.id}>{p.full_name}</option>)}
           </select>
         </div>
-        <div><label className={LBL}>Date</label><input type="date" value={form.work_date} onChange={e=>setForm(p=>({...p,work_date:e.target.value}))} className={INPUT} /></div>
-        <div><label className={LBL}>Check In</label><input type="time" value={form.check_in} onChange={e=>setForm(p=>({...p,check_in:e.target.value}))} className={INPUT} /></div>
-        <div><label className={LBL}>Check Out</label><input type="time" value={form.check_out} onChange={e=>setForm(p=>({...p,check_out:e.target.value}))} className={INPUT} /></div>
-        <div><label className={LBL}>Hours Worked *</label><input required type="number" step="0.5" min="0" value={form.hours_worked} onChange={e=>setForm(p=>({...p,hours_worked:e.target.value}))} placeholder="8" className={INPUT} /></div>
-        <div><label className={LBL}>Role</label><input value={form.role} onChange={e=>setForm(p=>({...p,role:e.target.value}))} placeholder="e.g. Electrician" className={INPUT} /></div>
-        <div className="sm:col-span-2"><label className={LBL}>Work Summary</label><textarea rows={2} value={form.work_summary} onChange={e=>setForm(p=>({...p,work_summary:e.target.value}))} placeholder="Summary of work done…" className={`${INPUT} resize-none`} /></div>
+        <div><label className={LBL}>{t('Date')}</label><input type="date" value={form.work_date} onChange={e=>setForm(p=>({...p,work_date:e.target.value}))} className={INPUT} /></div>
+        <div><label className={LBL}>{t('Check In')}</label><input type="time" value={form.check_in} onChange={e=>setForm(p=>({...p,check_in:e.target.value}))} className={INPUT} /></div>
+        <div><label className={LBL}>{t('Check Out')}</label><input type="time" value={form.check_out} onChange={e=>setForm(p=>({...p,check_out:e.target.value}))} className={INPUT} /></div>
+        <div><label className={LBL}>{t('Hours Worked *')}</label><input required type="number" step="0.5" min="0" value={form.hours_worked} onChange={e=>setForm(p=>({...p,hours_worked:e.target.value}))} placeholder="8" className={INPUT} /></div>
+        <div><label className={LBL}>{t('Role')}</label><input value={form.role} onChange={e=>setForm(p=>({...p,role:e.target.value}))} placeholder={t('e.g. Electrician')} className={INPUT} /></div>
+        <div className="sm:col-span-2"><label className={LBL}>{t('Work Summary')}</label><textarea rows={2} value={form.work_summary} onChange={e=>setForm(p=>({...p,work_summary:e.target.value}))} placeholder={t('Summary of work done…')} className={`${INPUT} resize-none`} /></div>
       </div>
-      <div className="flex justify-end"><button type="submit" disabled={saving} className={BTN}>{saving?'Saving…':'Record Manpower'}</button></div>
+      <div className="flex justify-end"><button type="submit" disabled={saving} className={BTN}>{t(saving?'Saving…':'Record Manpower')}</button></div>
     </form>
   )
 }
@@ -801,6 +808,7 @@ function ManpowerForm({ jobCardId, userId, onSuccess }: { jobCardId:string; user
 // ─── EXPENSE FORM ─────────────────────────────────────────────
 
 function ExpenseForm({ jobCardId, userId, supabase, onSuccess }: { jobCardId:string; userId:string; supabase:ReturnType<typeof createClient>; onSuccess:()=>void }) {
+  const { t } = useI18n()
   const [form, setForm] = useState({ category:EXPENSE_CATEGORIES[0], description:'', amount:'', expense_date:format(new Date(),'yyyy-MM-dd'), vendor:'', receipt:null as File|null })
   const [saving, setSaving] = useState(false)
   const handle = async (e: React.FormEvent) => {
@@ -818,25 +826,25 @@ function ExpenseForm({ jobCardId, userId, supabase, onSuccess }: { jobCardId:str
   return (
     <form onSubmit={handle} className="space-y-3">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div><label className={LBL}>Category</label>
+        <div><label className={LBL}>{t('Category')}</label>
           <select value={form.category} onChange={e=>setForm(p=>({...p,category:e.target.value}))} className={INPUT}>
             {EXPENSE_CATEGORIES.map(c=><option key={c}>{c}</option>)}
           </select>
         </div>
-        <div><label className={LBL}>Amount (₹) *</label><input required type="number" step="0.01" min="0" value={form.amount} onChange={e=>setForm(p=>({...p,amount:e.target.value}))} placeholder="0.00" className={INPUT} /></div>
-        <div className="sm:col-span-2"><label className={LBL}>Description *</label><input required value={form.description} onChange={e=>setForm(p=>({...p,description:e.target.value}))} placeholder="Describe the expense…" className={INPUT} /></div>
-        <div><label className={LBL}>Date</label><input type="date" value={form.expense_date} onChange={e=>setForm(p=>({...p,expense_date:e.target.value}))} className={INPUT} /></div>
-        <div><label className={LBL}>Vendor</label><input value={form.vendor} onChange={e=>setForm(p=>({...p,vendor:e.target.value}))} placeholder="Vendor name" className={INPUT} /></div>
+        <div><label className={LBL}>{t('Amount (₹) *')}</label><input required type="number" step="0.01" min="0" value={form.amount} onChange={e=>setForm(p=>({...p,amount:e.target.value}))} placeholder="0.00" className={INPUT} /></div>
+        <div className="sm:col-span-2"><label className={LBL}>{t('Description *')}</label><input required value={form.description} onChange={e=>setForm(p=>({...p,description:e.target.value}))} placeholder={t('Describe the expense…')} className={INPUT} /></div>
+        <div><label className={LBL}>{t('Date')}</label><input type="date" value={form.expense_date} onChange={e=>setForm(p=>({...p,expense_date:e.target.value}))} className={INPUT} /></div>
+        <div><label className={LBL}>{t('Vendor')}</label><input value={form.vendor} onChange={e=>setForm(p=>({...p,vendor:e.target.value}))} placeholder={t('Vendor name')} className={INPUT} /></div>
         <div className="sm:col-span-2">
-          <label className={LBL}>Receipt Photo</label>
+          <label className={LBL}>{t('Receipt Photo')}</label>
           <label className="flex items-center gap-3 px-4 py-2.5 border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50 transition">
             <Camera size={16} className="text-slate-400" />
-            <span className="text-sm text-slate-500">{form.receipt ? form.receipt.name : 'Upload receipt (optional)'}</span>
+            <span className="text-sm text-slate-500">{form.receipt ? form.receipt.name : t('Upload receipt (optional)')}</span>
             <input type="file" accept="image/*,application/pdf" onChange={e=>setForm(p=>({...p,receipt:e.target.files?.[0]||null}))} className="hidden" />
           </label>
         </div>
       </div>
-      <div className="flex justify-end"><button type="submit" disabled={saving} className={BTN}>{saving?'Saving…':'Record Expense'}</button></div>
+      <div className="flex justify-end"><button type="submit" disabled={saving} className={BTN}>{t(saving?'Saving…':'Record Expense')}</button></div>
     </form>
   )
 }
@@ -844,6 +852,7 @@ function ExpenseForm({ jobCardId, userId, supabase, onSuccess }: { jobCardId:str
 // ─── TEST FORM ────────────────────────────────────────────────
 
 function TestForm({ jobCardId, userId, supabase, onSuccess }: { jobCardId:string; userId:string; supabase:ReturnType<typeof createClient>; onSuccess:()=>void }) {
+  const { t: tr } = useI18n()
   const [form, setForm] = useState({ test_type:TEST_TYPES[0], result:'pass', measured_value:'', expected_value:'', notes:'', test_date:format(new Date(),'yyyy-MM-dd'), photos:[] as File[] })
   const [saving, setSaving] = useState(false)
   const handle = async (e: React.FormEvent) => {
@@ -861,26 +870,26 @@ function TestForm({ jobCardId, userId, supabase, onSuccess }: { jobCardId:string
   return (
     <form onSubmit={handle} className="space-y-3">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div><label className={LBL}>Test Type *</label>
+        <div><label className={LBL}>{tr('Test Type *')}</label>
           <select value={form.test_type} onChange={e=>setForm(p=>({...p,test_type:e.target.value}))} className={INPUT}>
             {TEST_TYPES.map(t=><option key={t}>{t}</option>)}
           </select>
         </div>
-        <div><label className={LBL}>Result *</label>
+        <div><label className={LBL}>{tr('Result *')}</label>
           <select value={form.result} onChange={e=>setForm(p=>({...p,result:e.target.value}))} className={INPUT}>
-            <option value="pass">✅ Pass</option>
-            <option value="fail">❌ Fail</option>
-            <option value="conditional">⚠️ Conditional</option>
+            <option value="pass">{tr('✅ Pass')}</option>
+            <option value="fail">{tr('❌ Fail')}</option>
+            <option value="conditional">{tr('⚠️ Conditional')}</option>
           </select>
         </div>
-        <div><label className={LBL}>Measured Value</label><input value={form.measured_value} onChange={e=>setForm(p=>({...p,measured_value:e.target.value}))} placeholder="e.g. 48.5V, 10.2A" className={INPUT} /></div>
-        <div><label className={LBL}>Expected Value</label><input value={form.expected_value} onChange={e=>setForm(p=>({...p,expected_value:e.target.value}))} placeholder="e.g. 48V ±5%" className={INPUT} /></div>
-        <div><label className={LBL}>Test Date</label><input type="date" value={form.test_date} onChange={e=>setForm(p=>({...p,test_date:e.target.value}))} className={INPUT} /></div>
-        <div><label className={LBL}>Notes</label><input value={form.notes} onChange={e=>setForm(p=>({...p,notes:e.target.value}))} placeholder="Observations…" className={INPUT} /></div>
+        <div><label className={LBL}>{tr('Measured Value')}</label><input value={form.measured_value} onChange={e=>setForm(p=>({...p,measured_value:e.target.value}))} placeholder="e.g. 48.5V, 10.2A" className={INPUT} /></div>
+        <div><label className={LBL}>{tr('Expected Value')}</label><input value={form.expected_value} onChange={e=>setForm(p=>({...p,expected_value:e.target.value}))} placeholder="e.g. 48V ±5%" className={INPUT} /></div>
+        <div><label className={LBL}>{tr('Test Date')}</label><input type="date" value={form.test_date} onChange={e=>setForm(p=>({...p,test_date:e.target.value}))} className={INPUT} /></div>
+        <div><label className={LBL}>{tr('Notes')}</label><input value={form.notes} onChange={e=>setForm(p=>({...p,notes:e.target.value}))} placeholder={tr('Observations…')} className={INPUT} /></div>
         <div className="sm:col-span-2">
-          <label className={LBL}>Test Photos</label>
+          <label className={LBL}>{tr('Test Photos')}</label>
           <label className="flex items-center gap-3 px-4 py-2.5 border border-dashed border-slate-200 rounded-xl cursor-pointer hover:border-green-400 hover:bg-green-50 transition">
-            <Camera size={16} className="text-slate-400" /><span className="text-sm text-slate-500">Upload test photos</span>
+            <Camera size={16} className="text-slate-400" /><span className="text-sm text-slate-500">{tr('Upload test photos')}</span>
             <input type="file" multiple accept="image/*" onChange={e=>e.target.files&&setForm(p=>({...p,photos:[...p.photos,...Array.from(e.target.files!)]}))} className="hidden" />
           </label>
           {form.photos.length>0&&<div className="flex flex-wrap gap-2 mt-2">{form.photos.map((f,i)=>(
@@ -891,7 +900,7 @@ function TestForm({ jobCardId, userId, supabase, onSuccess }: { jobCardId:string
           ))}</div>}
         </div>
       </div>
-      <div className="flex justify-end"><button type="submit" disabled={saving} className={BTN}>{saving?'Saving…':'Record Test'}</button></div>
+      <div className="flex justify-end"><button type="submit" disabled={saving} className={BTN}>{tr(saving?'Saving…':'Record Test')}</button></div>
     </form>
   )
 }
@@ -899,6 +908,7 @@ function TestForm({ jobCardId, userId, supabase, onSuccess }: { jobCardId:string
 // ─── COMPLETION STAGE ─────────────────────────────────────────
 
 function CompletionStage({ card, isManager, supabase, onSuccess }: { card:JobCard; isManager:boolean; supabase:ReturnType<typeof createClient>; onSuccess:()=>void }) {
+  const { t } = useI18n()
   const [notes, setNotes]   = useState(card.completion_notes ?? '')
   const [saving, setSaving] = useState(false)
   const CHECKLIST = ['All materials accounted for','Installation completed per specifications','All safety inspections passed','All test results documented & passed','Site cleaned up','Customer walkthrough completed','System operating normally','Emergency shutdown explained to customer','Warranty documents provided','Monitoring app access provided to customer']
@@ -911,10 +921,10 @@ function CompletionStage({ card, isManager, supabase, onSuccess }: { card:JobCar
   }
   return (
     <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
-      <SectionHeader icon={ClipboardCheck} title="Project Completion" color="text-green-600" />
+      <SectionHeader icon={ClipboardCheck} title={t('Project Completion')} color="text-green-600" />
       <div className="p-5 space-y-5">
         <div>
-          <p className="text-xs font-semibold text-slate-600 mb-3 uppercase tracking-wide">Completion Checklist</p>
+          <p className="text-xs font-semibold text-slate-600 mb-3 uppercase tracking-wide">{t('Completion Checklist')}</p>
           <div className="space-y-2">
             {CHECKLIST.map(item => (
               <label key={item} className={`flex items-center gap-3 p-3 rounded-xl cursor-pointer transition ${checked.includes(item) ? 'bg-green-50 border border-green-200' : 'bg-slate-50 border border-slate-100 hover:border-slate-200'}`}>
@@ -925,18 +935,18 @@ function CompletionStage({ card, isManager, supabase, onSuccess }: { card:JobCar
             ))}
           </div>
           <div className="mt-3 bg-slate-50 rounded-xl p-3 flex items-center justify-between">
-            <span className="text-xs text-slate-500">Completion Progress</span>
-            <span className="text-xs font-bold text-green-700">{checked.length}/{CHECKLIST.length} items</span>
+            <span className="text-xs text-slate-500">{t('Completion Progress')}</span>
+            <span className="text-xs font-bold text-green-700">{checked.length}/{CHECKLIST.length} {t('items')}</span>
           </div>
           <div className="mt-2 h-2 bg-slate-100 rounded-full overflow-hidden">
             <div className="h-full bg-green-500 rounded-full transition-all" style={{ width: `${(checked.length/CHECKLIST.length)*100}%` }} />
           </div>
         </div>
         <div>
-          <label className="text-xs font-semibold text-slate-600 mb-2 block uppercase tracking-wide">Completion Notes & Remarks</label>
-          <textarea rows={4} value={notes} onChange={e=>setNotes(e.target.value)} placeholder="Add final notes, remarks, or any pending items for handover…" className={`${INPUT} resize-none w-full`} />
+          <label className="text-xs font-semibold text-slate-600 mb-2 block uppercase tracking-wide">{t('Completion Notes & Remarks')}</label>
+          <textarea rows={4} value={notes} onChange={e=>setNotes(e.target.value)} placeholder={t('Add final notes, remarks, or any pending items for handover…')} className={`${INPUT} resize-none w-full`} />
           <div className="flex justify-end mt-2">
-            <button onClick={saveNotes} disabled={saving} className={BTN}>{saving?'Saving…':'Save Notes'}</button>
+            <button onClick={saveNotes} disabled={saving} className={BTN}>{t(saving?'Saving…':'Save Notes')}</button>
           </div>
         </div>
       </div>
@@ -947,6 +957,7 @@ function CompletionStage({ card, isManager, supabase, onSuccess }: { card:JobCar
 // ─── LOG ENTRY ────────────────────────────────────────────────
 
 function LogEntry({ log }: { log: Log }) {
+  const { t, dfLocale, loc } = useI18n()
   const [open, setOpen] = useState(false)
   return (
     <div className="px-5 py-4">
@@ -957,7 +968,7 @@ function LogEntry({ log }: { log: Log }) {
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <p className="text-sm font-semibold text-slate-800">{format(new Date(log.log_date),'dd MMM yyyy')}</p>
+              <p className="text-sm font-semibold text-slate-800">{format(new Date(log.log_date),'dd MMM yyyy', { locale: dfLocale })}</p>
               <span className="text-xs text-slate-400">{log.log_time?.slice(0,5)}</span>
               {log.manhours>0&&<span className="px-2 py-0.5 bg-green-100 text-green-700 text-[10px] font-bold rounded-full">{log.manhours}h</span>}
               {log.photos&&log.photos.length>0&&<span className="text-xs text-blue-500">📷 {log.photos.length}</span>}
@@ -969,11 +980,11 @@ function LogEntry({ log }: { log: Log }) {
       </div>
       {open&&(
         <div className="mt-3 ml-11 space-y-2">
-          <div className="bg-slate-50 rounded-xl p-3"><p className="text-xs font-semibold text-slate-500 mb-1">Work Done</p><p className="text-sm text-slate-700 whitespace-pre-line">{log.work_description}</p></div>
-          {log.materials_used&&<div className="bg-amber-50 rounded-xl p-3"><p className="text-xs font-semibold text-amber-600 mb-1">Materials Used</p><p className="text-sm text-slate-700">{log.materials_used}</p></div>}
-          {log.observations&&<div className="bg-blue-50 rounded-xl p-3"><p className="text-xs font-semibold text-blue-600 mb-1">Observations</p><p className="text-sm text-slate-700">{log.observations}</p></div>}
+          <div className="bg-slate-50 rounded-xl p-3"><p className="text-xs font-semibold text-slate-500 mb-1">{t('Work Done')}</p><p className="text-sm text-slate-700 whitespace-pre-line">{log.work_description}</p></div>
+          {log.materials_used&&<div className="bg-amber-50 rounded-xl p-3"><p className="text-xs font-semibold text-amber-600 mb-1">{t('Materials Used')}</p><p className="text-sm text-slate-700">{log.materials_used}</p></div>}
+          {log.observations&&<div className="bg-blue-50 rounded-xl p-3"><p className="text-xs font-semibold text-blue-600 mb-1">{t('Observations')}</p><p className="text-sm text-slate-700">{log.observations}</p></div>}
           {log.photos&&log.photos.length>0&&(
-            <div><p className="text-xs font-semibold text-slate-500 mb-2">Photos</p>
+            <div><p className="text-xs font-semibold text-slate-500 mb-2">{t('Photos')}</p>
               <div className="grid grid-cols-4 gap-2">
                 {log.photos.map((url,i)=>(
                   <a key={i} href={url} target="_blank" rel="noopener noreferrer">

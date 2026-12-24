@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import Header from '@/components/staff/Header'
 import Link from 'next/link'
 import { Users, Briefcase, Clock, AlertCircle, UserPlus, CheckCircle } from 'lucide-react'
+import { getI18n } from '@/lib/i18n/server'
 
 async function getStats() {
   const supabase   = await createClient()
@@ -44,6 +45,7 @@ async function getStats() {
 }
 
 export default async function AdminDashboard() {
+  const { t: tr } = getI18n()
   const stats = await getStats()
 
   const kpis = [
@@ -69,9 +71,9 @@ export default async function AdminDashboard() {
               </div>
               <div>
                 <p className="text-sm font-semibold text-red-800">
-                  {stats.pendingRegs} employee registration{stats.pendingRegs > 1 ? 's' : ''} awaiting approval
+                  {stats.pendingRegs} {tr('employee registration')}{stats.pendingRegs > 1 ? 's' : ''} {tr('awaiting approval')}
                 </p>
-                <p className="text-xs text-red-600">Click to review and approve →</p>
+                <p className="text-xs text-red-600">{tr('Click to review and approve →')}</p>
               </div>
             </div>
           </Link>
@@ -87,10 +89,10 @@ export default async function AdminDashboard() {
                   <div className={`w-10 h-10 ${kpi.color} rounded-lg flex items-center justify-center`}>
                     <Icon size={18} className="text-white" />
                   </div>
-                  {kpi.href && <span className="text-xs text-slate-400 group-hover:text-green-600">View →</span>}
+                  {kpi.href && <span className="text-xs text-slate-400 group-hover:text-green-600">{tr('View →')}</span>}
                 </div>
                 <p className="text-2xl font-bold text-slate-900">{kpi.value}</p>
-                <p className="text-xs text-slate-500 mt-0.5">{kpi.label}</p>
+                <p className="text-xs text-slate-500 mt-0.5">{tr(kpi.label)}</p>
               </div>
             )
             return kpi.href
@@ -101,7 +103,7 @@ export default async function AdminDashboard() {
 
         {/* Quick actions */}
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-5">
-          <h3 className="font-semibold text-slate-900 text-sm mb-4">Quick Actions</h3>
+          <h3 className="font-semibold text-slate-900 text-sm mb-4">{tr('Quick Actions')}</h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
               { label: 'Review Users',    href: '/staff/admin/users',    emoji: '👥' },
@@ -112,7 +114,7 @@ export default async function AdminDashboard() {
               <Link key={a.href} href={a.href}
                 className="flex flex-col items-center gap-2 p-4 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-100 transition text-center">
                 <span className="text-2xl">{a.emoji}</span>
-                <span className="text-xs font-semibold text-slate-700">{a.label}</span>
+                <span className="text-xs font-semibold text-slate-700">{tr(a.label)}</span>
               </Link>
             ))}
           </div>
@@ -121,15 +123,15 @@ export default async function AdminDashboard() {
         {/* Recent task activity */}
         <div className="bg-white rounded-xl border border-slate-100 shadow-sm">
           <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-            <h3 className="font-semibold text-slate-900 text-sm">Recent Task Activity</h3>
-            <Link href="/staff/tasks" className="text-xs text-green-600 hover:text-green-700">View all →</Link>
+            <h3 className="font-semibold text-slate-900 text-sm">{tr('Recent Task Activity')}</h3>
+            <Link href="/staff/tasks" className="text-xs text-green-600 hover:text-green-700">{tr('View all →')}</Link>
           </div>
           <div className="divide-y divide-slate-50">
             {(stats.recentTasks as unknown as { id: string; title: string; status: string; assignee: { full_name: string } | null }[]).map(t => (
               <div key={t.id} className="px-5 py-3 flex items-center justify-between gap-3">
                 <div>
-                  <p className="text-sm font-medium text-slate-800">{t.title}</p>
-                  <p className="text-xs text-slate-400 mt-0.5">{t.assignee?.full_name ?? 'Unassigned'}</p>
+                  <p className="text-sm font-medium text-slate-800">{tr(t.title)}</p>
+                  <p className="text-xs text-slate-400 mt-0.5">{t.assignee?.full_name ?? tr('Unassigned')}</p>
                 </div>
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap ${
                   t.status === 'completed'   ? 'bg-green-100 text-green-700'  :
@@ -141,7 +143,7 @@ export default async function AdminDashboard() {
               </div>
             ))}
             {stats.recentTasks.length === 0 && (
-              <p className="text-center py-8 text-slate-400 text-sm">No tasks yet</p>
+              <p className="text-center py-8 text-slate-400 text-sm">{tr('No tasks yet')}</p>
             )}
           </div>
         </div>

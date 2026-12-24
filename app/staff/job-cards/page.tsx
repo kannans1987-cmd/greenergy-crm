@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { FileText, Clock, CheckCircle, ChevronDown, ArrowRight, Briefcase, AlertTriangle } from 'lucide-react'
 import { format } from 'date-fns'
 import { useAutoRefresh } from '@/lib/auto-refresh'
+import { useI18n } from '@/lib/i18n'
 
 interface NumberedJob {
   id: string; job_number: string; name: string; customer_name: string | null
@@ -28,6 +29,7 @@ const STATUS_COLORS: Record<string, string> = {
 }
 
 export default function JobCardsPage() {
+  const { t, dfLocale, loc } = useI18n()
   const supabase  = createClient()
   const [cards,   setCards]   = useState<JobCard[]>([])
   const [jobs,    setJobs]    = useState<NumberedJob[]>([])
@@ -100,14 +102,14 @@ export default function JobCardsPage() {
 
   return (
     <div className="flex flex-col min-h-screen bg-slate-50">
-      <Header title="Job Cards" subtitle={isManager ? 'All employee project work records' : 'Your project work records'} />
+      <Header title="Job Cards" subtitle={t(isManager ? 'All employee project work records' : 'Your project work records')} />
       <div className="flex-1 p-4 sm:p-6 max-w-4xl mx-auto w-full space-y-4">
 
         {jobs.length > 0 && (
           <div className="bg-white rounded-xl border border-slate-100 shadow-sm">
             <div className="px-5 py-3 border-b border-slate-100 flex items-center gap-2">
               <Briefcase size={16} className="text-emerald-600" />
-              <h3 className="font-semibold text-sm text-slate-900">Numbered job cards</h3>
+              <h3 className="font-semibold text-sm text-slate-900">{t('Numbered job cards')}</h3>
               <span className="text-xs text-slate-400">({jobs.length})</span>
             </div>
             <ul className="divide-y divide-slate-100">
@@ -117,18 +119,18 @@ export default function JobCardsPage() {
                   <li key={j.id} className="px-5 py-3 flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-xs font-mono text-slate-500">{j.job_number}</p>
-                      <p className="font-semibold text-sm text-slate-900 truncate">{j.customer_name ?? j.name}{j.capacity_kwp ? ` · ${j.capacity_kwp} kW` : ''}</p>
+                      <p className="font-semibold text-sm text-slate-900 truncate">{j.customer_name ?? j.name}{j.capacity_kwp ? t(' · {capacity_kwp} kW', { capacity_kwp: String(j.capacity_kwp) }) : ''}</p>
                       <p className="text-xs mt-0.5 flex items-center gap-2 flex-wrap">
                         <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">{j.status.replace(/_/g, ' ')}</span>
-                        {j.start_date && <span className="text-slate-400">📅 {format(new Date(j.start_date), 'dd MMM yy')}</span>}
+                        {j.start_date && <span className="text-slate-400">📅 {format(new Date(j.start_date), 'dd MMM yy', { locale: dfLocale })}</span>}
                         {isManager && (team > 0
-                          ? <span className="text-slate-500">👥 {team} on the team</span>
-                          : <span className="text-amber-700 flex items-center gap-1"><AlertTriangle size={11} /> No team yet. Assign people in All Projects → Add Job Card.</span>)}
+                          ? <span className="text-slate-500">👥 {team} {t('on the team')}</span>
+                          : <span className="text-amber-700 flex items-center gap-1"><AlertTriangle size={11} /> {t('No team yet. Assign people in All Projects → Add Job Card.')}</span>)}
                       </p>
                     </div>
                     <Link href={`/staff/projects/${j.id}`}
                       className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 text-emerald-700 text-[11px] font-semibold rounded-lg hover:bg-emerald-100 transition">
-                      Open <ArrowRight size={11} />
+                      {t('Open')} <ArrowRight size={11} />
                     </Link>
                   </li>
                 )
@@ -137,13 +139,13 @@ export default function JobCardsPage() {
           </div>
         )}
 
-        {cards.length > 0 && <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 pt-2">{isManager ? 'Staff work cards' : 'My work cards'}</h3>}
+        {cards.length > 0 && <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 pt-2">{t(isManager ? 'Staff work cards' : 'My work cards')}</h3>}
 
         {cards.length === 0 ? (
           <div className="bg-white rounded-xl border border-slate-100 p-16 text-center">
             <FileText size={40} className="mx-auto mb-3 text-slate-300" />
-            <p className="text-slate-400 text-sm">No staff work cards yet.</p>
-            <p className="text-slate-300 text-xs mt-1">A work card is created for each person assigned to a job (All Projects → Add Job Card).</p>
+            <p className="text-slate-400 text-sm">{t('No staff work cards yet.')}</p>
+            <p className="text-slate-300 text-xs mt-1">{t('A work card is created for each person assigned to a job (All Projects → Add Job Card).')}</p>
           </div>
         ) : cards.map(card => (
           <div key={card.id} className={`bg-white rounded-xl border shadow-sm transition-all ${card.status === 'completed' ? 'border-blue-100' : 'border-slate-100'}`}>
@@ -158,7 +160,7 @@ export default function JobCardsPage() {
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <p className="font-bold text-slate-900 text-sm">{card.projects?.name ?? 'Unknown Project'}</p>
+                    <p className="font-bold text-slate-900 text-sm">{card.projects?.name ?? t('Unknown Project')}</p>
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${STATUS_COLORS[card.status] ?? 'bg-slate-100 text-slate-600'}`}>
                       {card.status}
                     </span>
@@ -166,9 +168,9 @@ export default function JobCardsPage() {
                   <p className="text-xs text-slate-400 mt-0.5 font-mono">{card.job_card_number}</p>
                   {isManager && card.employee && <p className="text-xs text-slate-500 mt-0.5">👤 {card.employee.full_name}</p>}
                   <div className="flex items-center gap-3 mt-2 text-xs text-slate-500">
-                    <span className="flex items-center gap-1"><Clock size={10} /> {card.total_manhours.toFixed(1)} hrs</span>
+                    <span className="flex items-center gap-1"><Clock size={10} /> {card.total_manhours.toFixed(1)} {t('hrs')}</span>
                     {card.role_in_project && <span>🔧 {card.role_in_project}</span>}
-                    {card.start_date && <span>📅 {format(new Date(card.start_date), 'dd MMM yy')}</span>}
+                    {card.start_date && <span>📅 {format(new Date(card.start_date), 'dd MMM yy', { locale: dfLocale })}</span>}
                   </div>
                 </div>
               </div>
@@ -178,7 +180,7 @@ export default function JobCardsPage() {
                   onClick={e => e.stopPropagation()}
                   className="flex items-center gap-1 px-2.5 py-1.5 bg-green-50 text-green-700 text-[11px] font-semibold rounded-lg hover:bg-green-100 transition"
                 >
-                  View Progress <ArrowRight size={11} />
+                  {t('View Progress')} <ArrowRight size={11} />
                 </Link>
                 <ChevronDown
                   size={16}
@@ -194,26 +196,26 @@ export default function JobCardsPage() {
                 <div className="grid grid-cols-3 gap-3">
                   {[
                     { label: 'Total Hours', value: `${card.total_manhours.toFixed(1)}h` },
-                    { label: 'Start Date',  value: card.start_date ? format(new Date(card.start_date), 'dd MMM yy') : '—' },
-                    { label: 'End Date',    value: card.end_date   ? format(new Date(card.end_date),   'dd MMM yy') : 'Ongoing' },
+                    { label: 'Start Date',  value: card.start_date ? format(new Date(card.start_date), 'dd MMM yy', { locale: dfLocale }) : '—' },
+                    { label: 'End Date',    value: card.end_date   ? format(new Date(card.end_date),   'dd MMM yy', { locale: dfLocale }) : 'Ongoing' },
                   ].map(item => (
                     <div key={item.label} className="bg-slate-50 rounded-lg p-3 text-center">
                       <p className="text-slate-900 font-bold text-sm">{item.value}</p>
-                      <p className="text-slate-400 text-[10px] mt-0.5">{item.label}</p>
+                      <p className="text-slate-400 text-[10px] mt-0.5">{t(item.label)}</p>
                     </div>
                   ))}
                 </div>
 
                 {card.status === 'active' && (
                   <div>
-                    <label className="text-xs font-medium text-slate-600 mb-1.5 block">Daily Work Notes</label>
+                    <label className="text-xs font-medium text-slate-600 mb-1.5 block">{t('Daily Work Notes')}</label>
                     <textarea rows={3} value={notes[card.id] ?? ''} onChange={e => setNotes(prev => ({ ...prev, [card.id]: e.target.value }))}
-                      placeholder="Add notes about today's work, materials, issues…"
+                      placeholder={t('Add notes about today\'s work, materials, issues…')}
                       className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 resize-none" />
                     <div className="flex justify-end mt-2">
                       <button onClick={() => handleSaveNotes(card.id)} disabled={saving === card.id}
                         className="px-4 py-1.5 bg-green-600 text-white text-xs rounded-lg hover:bg-green-700 disabled:opacity-50 transition">
-                        {saving === card.id ? 'Saving…' : 'Save Notes'}
+                        {t(saving === card.id ? 'Saving…' : 'Save Notes')}
                       </button>
                     </div>
                   </div>
@@ -221,7 +223,7 @@ export default function JobCardsPage() {
 
                 {card.status === 'completed' && card.daily_notes && (
                   <div className="bg-slate-50 rounded-lg p-4">
-                    <p className="text-xs font-medium text-slate-600 mb-1">Work Notes</p>
+                    <p className="text-xs font-medium text-slate-600 mb-1">{t('Work Notes')}</p>
                     <p className="text-sm text-slate-700">{card.daily_notes}</p>
                   </div>
                 )}
@@ -230,16 +232,16 @@ export default function JobCardsPage() {
                   <div className="border-t border-slate-100 pt-4">
                     <button onClick={() => handleSignOff(card.id)}
                       className="w-full py-2.5 bg-blue-600 text-white text-sm font-semibold rounded-xl hover:bg-blue-700 transition flex items-center justify-center gap-2">
-                      <CheckCircle size={16} /> Sign Off & Mark Complete
+                      <CheckCircle size={16} /> {t('Sign Off & Mark Complete')}
                     </button>
-                    <p className="text-xs text-slate-400 text-center mt-2">Records your sign-off with timestamp.</p>
+                    <p className="text-xs text-slate-400 text-center mt-2">{t('Records your sign-off with timestamp.')}</p>
                   </div>
                 )}
 
                 {card.status === 'completed' && card.signoff_at && (
                   <div className="bg-blue-50 border border-blue-100 rounded-lg p-3 flex items-center gap-2">
                     <CheckCircle size={14} className="text-blue-600 shrink-0" />
-                    <p className="text-xs text-blue-700">Signed off on {format(new Date(card.signoff_at), 'dd MMM yyyy, hh:mm a')}</p>
+                    <p className="text-xs text-blue-700">{t('Signed off on')} {format(new Date(card.signoff_at), 'dd MMM yyyy, hh:mm a', { locale: dfLocale })}</p>
                   </div>
                 )}
               </div>

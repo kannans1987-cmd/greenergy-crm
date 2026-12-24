@@ -9,6 +9,7 @@ import { isSalesStaff } from '@/lib/allocation'
 import { dprAuto } from '@/lib/dpr'
 import { UserCheck, UserX, Shield, Users, Clock, KeyRound, Trash2 } from 'lucide-react'
 import { useAutoRefresh } from '@/lib/auto-refresh'
+import { useI18n } from '@/lib/i18n'
 
 interface Registration {
   id: string; full_name: string; email: string; phone: string | null
@@ -65,6 +66,7 @@ const roleKey = (e: { role: string; allocation_level?: string | null; super_admi
     : e.role === 'employee' && /^office\s*assistant$/i.test((e as { designation?: string | null }).designation ?? '') ? 'office_assistant' : e.role
 
 export default function UserManagementPage() {
+  const { t: tr, dfLocale, loc } = useI18n()
   const supabase = createClient()
   const [tab,       setTab]      = useState<Tab>('pending')
   const [pending,   setPending]  = useState<Registration[]>([])
@@ -92,18 +94,18 @@ export default function UserManagementPage() {
       const url = await setStaffPhoto(supabase, emp.id, file)
       setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, avatar_url: url } : e))
       if (emp.id === meId) announceMyPhoto(url)
-      showToast(`✅ Photo saved for ${emp.full_name}`)
+      showToast(tr('✅ Photo saved for {full_name}', { full_name: String(emp.full_name) }))
     } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Could not save the photo'}`) }
     finally { setPhotoBusy(null) }
   }
   const handleRemovePhoto = async (emp: Employee) => {
-    if (!window.confirm(`Remove the photo of ${emp.full_name}?`)) return
+    if (!window.confirm(tr('Remove the photo of {full_name}?', { full_name: String(emp.full_name) }))) return
     setPhotoBusy(emp.id)
     try {
       await removeStaffPhoto(supabase, emp.id)
       setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, avatar_url: null } : e))
       if (emp.id === meId) announceMyPhoto(null)
-      showToast(`Photo removed for ${emp.full_name}`)
+      showToast(tr('Photo removed for {full_name}', { full_name: String(emp.full_name) }))
     } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
     finally { setPhotoBusy(null) }
   }
@@ -144,7 +146,7 @@ export default function UserManagementPage() {
       if (!res.ok) throw new Error(data.error ?? 'Approval failed')
       if (data.link) setAccess({ emp: { id: '', full_name: reg.full_name, email: reg.email, role: 'employee', designation: null, department: null, status: 'active', price_access: null },
         email: reg.email, busy: false, link: data.link, emailed: data.emailed, sentTo: reg.email })
-      else showToast(`✅ Invite sent to ${reg.email}`)
+      else showToast(tr('✅ Invite sent to {email}', { email: String(reg.email) }))
       setPending(prev => prev.filter(r => r.id !== reg.id))
     } catch (err: unknown) {
       showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`)
@@ -160,7 +162,7 @@ export default function UserManagementPage() {
         body: JSON.stringify({ registration_id: rejectId, reject: true, reason: rejectNote }),
       })
       if (!res.ok) throw new Error('Rejection failed')
-      showToast('Registration rejected.')
+      showToast(tr('Registration rejected.'))
       setPending(prev => prev.filter(r => r.id !== rejectId))
     } catch (err: unknown) {
       showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`)
@@ -173,7 +175,7 @@ export default function UserManagementPage() {
     const { error } = await supabase.from('profiles').update({ price_access }).eq('id', id)
     if (error) { showToast(error.message); return }
     setEmployees(prev => prev.map(e => e.id === id ? { ...e, price_access } : e))
-    showToast(price_access ? 'Price list access given' : 'Price list access removed')
+    showToast(tr(price_access ? 'Price list access given' : 'Price list access removed'))
   }
 
   // "Quotations: edit & delete" — see and edit every quotation, delete wrong ones
@@ -181,7 +183,7 @@ export default function UserManagementPage() {
     try {
       await manage({ user_id: emp.id, action: 'quotation_access', value: on })
       setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, quotation_access: on } : e))
-      showToast(on ? `✅ ${emp.full_name} can now edit and delete quotations` : `${emp.full_name} can no longer delete quotations`)
+      showToast(on ? tr('✅ {full_name} can now edit and delete quotations', { full_name: String(emp.full_name) }) : tr('{full_name} can no longer delete quotations', { full_name: String(emp.full_name) }))
     } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
   }
 
@@ -190,7 +192,7 @@ export default function UserManagementPage() {
     try {
       await manage({ user_id: emp.id, action: 'invoice_access', value: on })
       setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, invoice_access: on } : e))
-      showToast(on ? `✅ ${emp.full_name} can now raise and see invoices (they sign out and in once)` : `${emp.full_name} no longer has invoice access`)
+      showToast(on ? tr('✅ {full_name} can now raise and see invoices (they sign out and in once)', { full_name: String(emp.full_name) }) : tr('{full_name} no longer has invoice access', { full_name: String(emp.full_name) }))
     } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
   }
 
@@ -199,7 +201,7 @@ export default function UserManagementPage() {
     try {
       await manage({ user_id: emp.id, action: 'attendance_monitor', value: on })
       setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, attendance_monitor: on } : e))
-      showToast(on ? `✅ ${emp.full_name} can now see everyone's attendance (view only)` : `${emp.full_name} no longer sees everyone's attendance`)
+      showToast(on ? tr('✅ {full_name} can now see everyone\'s attendance (view only)', { full_name: String(emp.full_name) }) : tr('{full_name} no longer sees everyone\'s attendance', { full_name: String(emp.full_name) }))
     } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
   }
 
@@ -208,7 +210,7 @@ export default function UserManagementPage() {
     try {
       await manage({ user_id: emp.id, action: 'quotation_view', value: on })
       setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, quotation_view: on } : e))
-      showToast(on ? `✅ ${emp.full_name} can now see all quotations and log enquiries (changes need your approval)` : `${emp.full_name} now sees only their own quotations`)
+      showToast(on ? tr('✅ {full_name} can now see all quotations and log enquiries (changes need your approval)', { full_name: String(emp.full_name) }) : tr('{full_name} now sees only their own quotations', { full_name: String(emp.full_name) }))
     } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
   }
 
@@ -218,7 +220,7 @@ export default function UserManagementPage() {
     try {
       await manage({ user_id: emp.id, action: 'dpr_required', value })
       setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, dpr_required: value } : e))
-      showToast(value === true ? `✅ ${emp.full_name} must now send a daily report` : value === false ? `${emp.full_name} does not send daily reports` : `${emp.full_name}: daily report set to automatic`)
+      showToast(value === true ? tr('✅ {full_name} must now send a daily report', { full_name: String(emp.full_name) }) : value === false ? tr('{full_name} does not send daily reports', { full_name: String(emp.full_name) }) : tr('{full_name}: daily report set to automatic', { full_name: String(emp.full_name) }))
     } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
   }
 
@@ -226,7 +228,7 @@ export default function UserManagementPage() {
     try {
       await manage({ user_id: emp.id, action: 'bdm_team', value: on })
       setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, bdm_team: on } : e))
-      showToast(on ? `✅ The BDM can now give work to ${emp.full_name}` : `${emp.full_name} removed from the BDM's team`)
+      showToast(on ? tr('✅ The BDM can now give work to {full_name}', { full_name: String(emp.full_name) }) : tr('{full_name} removed from the BDM\'s team', { full_name: String(emp.full_name) }))
     } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
   }
 
@@ -239,7 +241,7 @@ export default function UserManagementPage() {
     const a = ageOf(value)
     if (a != null && a < 18 && emp.role === 'employee' && !emp.allocation_level && !emp.intern)
       setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, intern: true, price_access: null, quotation_access: false, quotation_view: false, invoice_access: false } : e))
-    showToast(value ? `🎂 Date of birth saved for ${emp.full_name}` : `Date of birth removed for ${emp.full_name}`)
+    showToast(value ? tr('🎂 Date of birth saved for {full_name}', { full_name: String(emp.full_name) }) : tr('Date of birth removed for {full_name}', { full_name: String(emp.full_name) }))
   }
 
   const meSuper = !!employees.find(e => e.id === meId)?.super_admin
@@ -247,7 +249,7 @@ export default function UserManagementPage() {
 
   // Designation: shown everywhere; "Solar Technician" / "Helper" make the person part of the Project Manager's crew
   const handleDesignation = async (emp: Employee) => {
-    const d = window.prompt(`Designation of ${emp.full_name}\n(e.g. Solar Technician, Helper, Sales Executive, Accountant)`, emp.designation ?? '')
+    const d = window.prompt(tr('Designation of {full_name}\n(e.g. Solar Technician, Helper, Sales Executive, Accountant)', { full_name: String(emp.full_name) }), emp.designation ?? '')
     if (d === null || d.trim() === (emp.designation ?? '')) return
     try {
       const data = await manage({ user_id: emp.id, action: 'designation', value: d })
@@ -259,7 +261,7 @@ export default function UserManagementPage() {
   const handleRoleChange = async (emp: Employee, role: string) => {
     const cur = roleKey(emp)
     if (role === cur) return
-    if (!window.confirm(`Change the role of ${emp.full_name} from "${ROLE_LABEL[cur] ?? cur}" to "${ROLE_LABEL[role]}"?\n\n${ROLE_MEANS[role] ?? ''}`)) {
+    if (!window.confirm(tr('Change the role of {full_name} from "{v2}" to "{v3}"?\n\n{v4}', { full_name: String(emp.full_name), v2: String(ROLE_LABEL[cur] ?? cur), v3: String(ROLE_LABEL[role]), v4: String(ROLE_MEANS[role] ?? '') }))) {
       setEmployees(prev => [...prev]) // put the dropdown back
       return
     }
@@ -272,17 +274,17 @@ export default function UserManagementPage() {
         ...(role === 'intern' ? { price_access: null, quotation_access: false, quotation_view: false, invoice_access: false } : {}),
         designation: role === 'office_assistant' ? 'Office Assistant' : title ?? (['Sr Admin Manager', 'Jr Admin Manager', 'Business Development Manager'].includes(e.designation ?? '') ? (role === 'task_manager' ? 'Admin Manager' : null) : e.designation),
       } : e))
-      showToast(`✅ ${emp.full_name} is now ${ROLE_LABEL[role]}`)
+      showToast(tr('✅ {full_name} is now {v2}', { full_name: String(emp.full_name), v2: String(ROLE_LABEL[role]) }))
     } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
   }
 
   const handleStatusToggle = async (emp: Employee) => {
     const newStatus = emp.status === 'active' ? 'inactive' : 'active'
-    if (newStatus === 'inactive' && !window.confirm(`Deactivate ${emp.full_name}? They will not be able to sign in until you activate them again.`)) return
+    if (newStatus === 'inactive' && !window.confirm(tr('Deactivate {full_name}? They will not be able to sign in until you activate them again.', { full_name: String(emp.full_name) }))) return
     try {
       await manage({ user_id: emp.id, action: 'status', status: newStatus })
       setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, status: newStatus } : e))
-      showToast(`${emp.full_name} is now ${newStatus}`)
+      showToast(tr('{full_name} is now {newStatus}', { full_name: String(emp.full_name), newStatus: String(newStatus) }))
     } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
   }
 
@@ -293,10 +295,10 @@ export default function UserManagementPage() {
       const data = await manage({ user_id: toDelete.id, action: 'delete' })
       if (data.deleted) {
         setEmployees(prev => prev.filter(e => e.id !== toDelete.id))
-        showToast(`🗑 ${toDelete.full_name} has been deleted`)
+        showToast(tr('🗑 {full_name} has been deleted', { full_name: String(toDelete.full_name) }))
       } else {
         setEmployees(prev => prev.map(e => e.id === toDelete.id ? { ...e, status: 'inactive', price_access: null } : e))
-        showToast(`${toDelete.full_name} has been removed: login blocked, their records kept`)
+        showToast(tr('{full_name} has been removed: login blocked, their records kept', { full_name: String(toDelete.full_name) }))
       }
       setToDelete(null)
     } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
@@ -338,34 +340,34 @@ ${a.link}`
       {access && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
-            <h3 className="font-bold text-slate-900 mb-1">Login link for {access.emp.full_name}</h3>
+            <h3 className="font-bold text-slate-900 mb-1">{tr('Login link for')} {access.emp.full_name}</h3>
             {!access.link ? (<>
-              <p className="text-sm text-slate-500 mb-4">Check the login email is spelt correctly (you can correct it here), then create a one-time link to set a password.</p>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">Login email</label>
+              <p className="text-sm text-slate-500 mb-4">{tr('Check the login email is spelt correctly (you can correct it here), then create a one-time link to set a password.')}</p>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">{tr('Login email')}</label>
               <input type="email" value={access.email} onChange={e => setAccess({ ...access, email: e.target.value })}
                 className="w-full border border-slate-200 rounded-lg p-2.5 text-sm mb-2 focus:outline-none focus:ring-2 focus:ring-green-500" />
               {access.email.trim().toLowerCase() !== access.emp.email.toLowerCase() && (
-                <p className="text-xs text-amber-700 mb-2">The login email will change from {access.emp.email} to {access.email.trim().toLowerCase()}.</p>)}
+                <p className="text-xs text-amber-700 mb-2">{tr('The login email will change from')} {access.emp.email} {tr('to')} {access.email.trim().toLowerCase()}.</p>)}
               {access.error && <p className="text-xs text-red-600 mb-2">⚠ {access.error}</p>}
               <div className="flex gap-2 justify-end mt-3">
-                <button onClick={() => setAccess(null)} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition">Cancel</button>
+                <button onClick={() => setAccess(null)} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition">{tr('Cancel')}</button>
                 <button onClick={handleLoginLink} disabled={access.busy}
                   className="px-4 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 transition">
-                  {access.busy ? 'Creating…' : 'Create login link'}</button>
+                  {tr(access.busy ? 'Creating…' : 'Create login link')}</button>
               </div>
             </>) : (<>
               <p className={`text-sm mb-3 ${access.emailed ? 'text-green-700' : 'text-amber-700'}`}>
-                {access.emailed ? `✅ Emailed to ${access.sentTo}. You can also send it on WhatsApp.` : `Email is not set up, so send this link to ${access.sentTo} on WhatsApp.`}
+                {access.emailed ? tr('✅ Emailed to {sentTo}. You can also send it on WhatsApp.', { sentTo: String(access.sentTo) }) : tr('Email is not set up, so send this link to {sentTo} on WhatsApp.', { sentTo: String(access.sentTo) })}
               </p>
               <textarea readOnly rows={3} value={access.link} onFocus={e => e.target.select()}
                 className="w-full border border-slate-200 rounded-lg p-2.5 text-xs text-slate-600 mb-2 resize-none" />
-              <p className="text-xs text-slate-500 mb-4">Works once, for 1 hour. They choose a password, then sign in with {access.sentTo}.</p>
+              <p className="text-xs text-slate-500 mb-4">{tr('Works once, for 1 hour. They choose a password, then sign in with')} {access.sentTo}.</p>
               <div className="flex flex-wrap gap-2 justify-end">
-                <button onClick={() => { navigator.clipboard.writeText(access.link!); showToast('Link copied') }}
-                  className="px-4 py-2 text-sm border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 transition">Copy link</button>
+                <button onClick={() => { navigator.clipboard.writeText(access.link!); showToast(tr('Link copied')) }}
+                  className="px-4 py-2 text-sm border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 transition">{tr('Copy link')}</button>
                 <a href={`https://wa.me/?text=${encodeURIComponent(waText(access))}`} target="_blank" rel="noreferrer"
-                  className="px-4 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 transition">WhatsApp</a>
-                <button onClick={() => setAccess(null)} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition">Close</button>
+                  className="px-4 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 transition">{tr('WhatsApp')}</a>
+                <button onClick={() => setAccess(null)} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition">{tr('Close')}</button>
               </div>
             </>)}
           </div>
@@ -376,18 +378,18 @@ ${a.link}`
       {toDelete && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-xl">
-            <h3 className="font-bold text-slate-900 mb-2">Delete {toDelete.full_name}?</h3>
-            <p className="text-sm text-slate-600 mb-2">{toDelete.email} · {ROLE_LABEL[toDelete.role] ?? toDelete.role}</p>
+            <h3 className="font-bold text-slate-900 mb-2">{tr('Delete')} {toDelete.full_name}?</h3>
+            <p className="text-sm text-slate-600 mb-2">{toDelete.email} · {tr(ROLE_LABEL[toDelete.role] ?? toDelete.role)}</p>
             <ul className="text-sm text-slate-500 list-disc pl-5 space-y-1 mb-5">
-              <li>They can no longer sign in, straight away.</li>
-              <li>If they have no work in the CRM yet, the account is deleted completely.</li>
-              <li>If quotations, tasks, attendance or projects carry their name, those records are <b>kept</b> and the login is blocked for good (shown as inactive).</li>
+              <li>{tr('They can no longer sign in, straight away.')}</li>
+              <li>{tr('If they have no work in the CRM yet, the account is deleted completely.')}</li>
+              <li>{tr('If quotations, tasks, attendance or projects carry their name, those records are')} <b>{tr('kept')}</b> {tr('and the login is blocked for good (shown as inactive).')}</li>
             </ul>
             <div className="flex gap-2 justify-end">
-              <button onClick={() => setToDelete(null)} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition">Cancel</button>
+              <button onClick={() => setToDelete(null)} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition">{tr('Cancel')}</button>
               <button onClick={handleDelete} disabled={deleting}
                 className="px-4 py-2 text-sm bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 transition">
-                {deleting ? 'Deleting…' : 'Delete user'}</button>
+                {tr(deleting ? 'Deleting…' : 'Delete user')}</button>
             </div>
           </div>
         </div>
@@ -397,16 +399,16 @@ ${a.link}`
       {rejectId && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-xl">
-            <h3 className="font-bold text-slate-900 mb-2">Reject Registration</h3>
-            <p className="text-sm text-slate-500 mb-4">Optional reason (logged internally):</p>
+            <h3 className="font-bold text-slate-900 mb-2">{tr('Reject Registration')}</h3>
+            <p className="text-sm text-slate-500 mb-4">{tr('Optional reason (logged internally):')}</p>
             <textarea rows={3} value={rejectNote} onChange={e => setRejectNote(e.target.value)}
-              placeholder="Reason for rejection…"
+              placeholder={tr('Reason for rejection…')}
               className="w-full border border-slate-200 rounded-lg p-3 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-red-400 resize-none" />
             <div className="flex gap-2 justify-end">
               <button onClick={() => { setRejectId(null); setRejectNote('') }}
-                className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition">Cancel</button>
+                className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition">{tr('Cancel')}</button>
               <button onClick={handleReject} disabled={!!actionId}
-                className="px-4 py-2 text-sm bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 transition">Reject</button>
+                className="px-4 py-2 text-sm bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 transition">{tr('Reject')}</button>
             </div>
           </div>
         </div>
@@ -419,7 +421,7 @@ ${a.link}`
             <button key={t} onClick={() => setTab(t)}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition ${tab === t ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-700'}`}>
               {t === 'pending' ? <Clock size={14} /> : <Users size={14} />}
-              {label}
+              {tr(label)}
               {t === 'pending' && pending.length > 0 && (
                 <span className="bg-red-500 text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">{pending.length}</span>
               )}
@@ -437,7 +439,7 @@ ${a.link}`
             {pending.length === 0 ? (
               <div className="text-center py-16 text-slate-400">
                 <UserCheck size={40} className="mx-auto mb-3 opacity-30" />
-                <p className="text-sm font-medium">No pending registrations</p>
+                <p className="text-sm font-medium">{tr('No pending registrations')}</p>
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -445,7 +447,7 @@ ${a.link}`
                   <thead className="bg-slate-50 border-b border-slate-100">
                     <tr>
                       {['Name','Email','Phone','Designation','Department','Requested','Actions'].map(h => (
-                        <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
+                        <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">{tr(h)}</th>
                       ))}
                     </tr>
                   </thead>
@@ -458,7 +460,7 @@ ${a.link}`
                         <td className="px-4 py-4 text-slate-600 whitespace-nowrap">{reg.designation ?? '—'}</td>
                         <td className="px-4 py-4 text-slate-600 whitespace-nowrap">{reg.department ?? '—'}</td>
                         <td className="px-4 py-4 text-slate-400 text-xs whitespace-nowrap">
-                          {new Date(reg.created_at).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}
+                          {new Date(reg.created_at).toLocaleDateString(loc,{day:'numeric',month:'short',year:'numeric'})}
                         </td>
                         <td className="px-4 py-4">
                           <div className="flex items-center gap-2">
@@ -467,11 +469,11 @@ ${a.link}`
                               {actionId === reg.id
                                 ? <div className="w-3 h-3 border border-white/30 border-t-white rounded-full animate-spin" />
                                 : <UserCheck size={13} />}
-                              Approve
+                              {tr('Approve')}
                             </button>
                             <button onClick={() => setRejectId(reg.id)} disabled={!!actionId}
                               className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 text-red-600 text-xs font-semibold rounded-lg hover:bg-red-100 border border-red-100 disabled:opacity-50 transition">
-                              <UserX size={13} /> Reject
+                              <UserX size={13} /> {tr('Reject')}
                             </button>
                           </div>
                         </td>
@@ -489,7 +491,7 @@ ${a.link}`
                 <thead className="bg-slate-50 border-b border-slate-100">
                   <tr>
                     {['Name','Email','Designation','Role','Allocates work','Price list access','Quotations','Status','Actions'].map(h => (
-                      <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">{h}</th>
+                      <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap">{tr(h)}</th>
                     ))}
                   </tr>
                 </thead>
@@ -498,116 +500,116 @@ ${a.link}`
                     <tr key={emp.id} className="hover:bg-slate-50 transition">
                       <td className="px-4 py-4">
                         <div className="flex items-center gap-3">
-                          <label className={`relative shrink-0 ${lockedRow(emp) ? 'pointer-events-none' : 'cursor-pointer'}`} title={emp.avatar_url ? `Change the photo of ${emp.full_name}` : `Add a photo of ${emp.full_name}`}>
+                          <label className={`relative shrink-0 ${lockedRow(emp) ? 'pointer-events-none' : 'cursor-pointer'}`} title={emp.avatar_url ? tr('Change the photo of {full_name}', { full_name: String(emp.full_name) }) : tr('Add a photo of {full_name}', { full_name: String(emp.full_name) })}>
                             <Avatar name={emp.full_name} url={emp.avatar_url} size={40} className={photoBusy === emp.id ? 'opacity-40' : ''} />
                             {!emp.avatar_url && <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-white border border-slate-200 text-[10px] leading-none flex items-center justify-center text-slate-600">+</span>}
                             <input type="file" accept="image/*" className="sr-only" disabled={photoBusy === emp.id}
-                              onChange={e => { handlePhoto(emp, e.target.files?.[0]); e.target.value = '' }} aria-label={`Photo of ${emp.full_name}`} />
+                              onChange={e => { handlePhoto(emp, e.target.files?.[0]); e.target.value = '' }} aria-label={tr('Photo of {full_name}', { full_name: String(emp.full_name) })} />
                           </label>
                           <div>
                             <p className="font-semibold text-slate-900 whitespace-nowrap">{emp.full_name}</p>
-                            {emp.role === 'admin' && <p className={`text-[10px] font-semibold ${emp.super_admin ? 'text-indigo-600' : 'text-purple-600'}`}>{emp.super_admin ? 'SUPER ADMIN' : 'CEO'}</p>}
-                            {emp.role === 'employee' && emp.intern && <p className="text-[10px] font-semibold text-sky-700">INTERN</p>}
+                            {emp.role === 'admin' && <p className={`text-[10px] font-semibold ${emp.super_admin ? 'text-indigo-600' : 'text-purple-600'}`}>{tr(emp.super_admin ? 'SUPER ADMIN' : 'CEO')}</p>}
+                            {emp.role === 'employee' && emp.intern && <p className="text-[10px] font-semibold text-sky-700">{tr('INTERN')}</p>}
                             {(() => { const a = ageOf(dobs.get(emp.id)); return a != null && a < 18 && !emp.intern
-                              ? <p className="text-[10px] font-semibold text-red-600" title="Under 18: set the Role to Intern">⚠ Under 18 ({a}): make Intern</p> : null })()}
-                            <label className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500" title="Date of birth: everyone is reminded on the day, you get an advance alert. Co-workers never see the year.">
+                              ? <p className="text-[10px] font-semibold text-red-600" title={tr('Under 18: set the Role to Intern')}>{tr('⚠ Under 18 (')}{a}{tr('): make Intern')}</p> : null })()}
+                            <label className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500" title={tr('Date of birth: everyone is reminded on the day, you get an advance alert. Co-workers never see the year.')}>
                               🎂
                               <input type="date" key={dobs.get(emp.id) ?? 'none'} defaultValue={dobs.get(emp.id) ?? ''} disabled={lockedRow(emp)}
-                                onBlur={e => { if (e.target.value !== (dobs.get(emp.id) ?? '')) handleDob(emp, e.target.value) }} aria-label={`Date of birth of ${emp.full_name}`}
+                                onBlur={e => { if (e.target.value !== (dobs.get(emp.id) ?? '')) handleDob(emp, e.target.value) }} aria-label={tr('Date of birth of {full_name}', { full_name: String(emp.full_name) })}
                                 className="text-[11px] bg-transparent border border-slate-200 rounded px-1 py-0.5 text-slate-700 disabled:border-transparent" />
                             </label>
-                            {emp.avatar_url && !lockedRow(emp) && <button onClick={() => handleRemovePhoto(emp)} className="text-[11px] text-slate-400 hover:text-red-600">Remove photo</button>}
+                            {emp.avatar_url && !lockedRow(emp) && <button onClick={() => handleRemovePhoto(emp)} className="text-[11px] text-slate-400 hover:text-red-600">{tr('Remove photo')}</button>}
                           </div>
                         </div>
                       </td>
                       <td className="px-4 py-4 text-slate-600">{emp.email}</td>
                       <td className="px-4 py-4 text-slate-600 whitespace-nowrap">
                         {lockedRow(emp) || emp.id === meId ? (emp.designation ?? "—") : (
-                          <button onClick={() => handleDesignation(emp)} title="Change the designation (e.g. Solar Technician, Helper)" className="hover:text-green-700 hover:underline text-left">
-                            {emp.designation ?? <span className="text-slate-400">Add…</span>}
+                          <button onClick={() => handleDesignation(emp)} title={tr('Change the designation (e.g. Solar Technician, Helper)')} className="hover:text-green-700 hover:underline text-left">
+                            {emp.designation ?? <span className="text-slate-400">{tr('Add…')}</span>}
                           </button>)}
                       </td>
                       <td className="px-4 py-4">
                         <div className="flex items-center gap-1">
                           <Shield size={12} className={emp.role === 'admin' ? 'text-purple-500' : emp.role === 'task_manager' ? 'text-blue-500' : emp.allocation_level ? 'text-green-600' : 'text-slate-400'} />
                           <select value={roleKey(emp)} onChange={e => handleRoleChange(emp, e.target.value)} disabled={emp.id === meId || lockedRow(emp)} title={ROLE_MEANS[roleKey(emp)]}
-                            aria-label={`Role of ${emp.full_name}`}
+                            aria-label={tr('Role of {full_name}', { full_name: String(emp.full_name) })}
                             className="text-xs bg-transparent text-slate-700 border border-slate-200 rounded px-1 py-0.5 focus:outline-none cursor-pointer disabled:cursor-default disabled:border-transparent">
-                            <option value="employee">Staff (sales / field)</option>
-                            <option value="office_assistant">Office Assistant</option>
-                            <option value="intern">Intern (under 18 / trainee)</option>
-                            <option value="bdm">Business Development Manager (BDM)</option>
-                            <option value="project_mgr">Project Manager</option>
-                            <option value="jr_admin">Jr Admin Manager</option>
-                            <option value="sr_admin">Sr Admin Manager</option>
-                            <option value="task_manager">Admin manager (full access)</option>
-                            <option value="super_admin" disabled={meSuper}>Super Admin (all CEO powers)</option>
-                            <option value="admin" disabled={meSuper}>CEO (admin)</option>
+                            <option value="employee">{tr('Staff (sales / field)')}</option>
+                            <option value="office_assistant">{tr('Office Assistant')}</option>
+                            <option value="intern">{tr('Intern (under 18 / trainee)')}</option>
+                            <option value="bdm">{tr('Business Development Manager (BDM)')}</option>
+                            <option value="project_mgr">{tr('Project Manager')}</option>
+                            <option value="jr_admin">{tr('Jr Admin Manager')}</option>
+                            <option value="sr_admin">{tr('Sr Admin Manager')}</option>
+                            <option value="task_manager">{tr('Admin manager (full access)')}</option>
+                            <option value="super_admin" disabled={meSuper}>{tr('Super Admin (all CEO powers)')}</option>
+                            <option value="admin" disabled={meSuper}>{tr('CEO (admin)')}</option>
                           </select>
                         </div>
                       </td>
                       <td className="px-4 py-4">
                         <span className="text-xs text-slate-600">{
-                          emp.role === 'admin' || emp.role === 'task_manager' || emp.allocation_level === 'senior' ? 'Anyone'
+                          tr(emp.role === 'admin' || emp.role === 'task_manager' || emp.allocation_level === 'senior' ? 'Anyone'
                           : emp.allocation_level === 'junior' ? 'Anyone except Sr Admin Manager'
                           : emp.allocation_level === 'project' ? 'Anyone except Sr Admin Manager'
-                          : emp.allocation_level === 'bdm' ? 'Sales team and self' : '—'}</span>
+                          : emp.allocation_level === 'bdm' ? 'Sales team and self' : '—')}</span>
                         {emp.role === 'employee' && !emp.allocation_level && isSalesStaff(emp.designation) && (
-                          <span className="block text-[10px] text-slate-400">Sales team · BDM can give work</span>)}
+                          <span className="block text-[10px] text-slate-400">{tr('Sales team · BDM can give work')}</span>)}
                         {emp.role === 'employee' && emp.allocation_level !== 'senior' && emp.allocation_level !== 'bdm' && !lockedRow(emp) && (
-                          <label className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer whitespace-nowrap" title="The Business Development Manager can give this person work">
+                          <label className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer whitespace-nowrap" title={tr('The Business Development Manager can give this person work')}>
                             <input type="checkbox" checked={!!emp.bdm_team} onChange={e => handleBdmTeam(emp, e.target.checked)}
-                              className="accent-green-600" aria-label={`BDM's team: ${emp.full_name}`} />
-                            BDM&apos;s team
+                              className="accent-green-600" aria-label={tr('BDM\'s team: {full_name}', { full_name: String(emp.full_name) })} />
+                            {tr('BDM\'s team')}
                           </label>)}
                         {emp.role !== 'admin' && !lockedRow(emp) && (
-                          <label className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-600 whitespace-nowrap" title="Daily progress report. Automatic: admin manager, Sr / Jr Admin Manager, Project Manager, office assistant">
-                            Daily report
+                          <label className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-600 whitespace-nowrap" title={tr('Daily progress report. Automatic: admin manager, Sr / Jr Admin Manager, Project Manager, office assistant')}>
+                            {tr('Daily report')}
                             <select value={emp.dpr_required === true ? 'yes' : emp.dpr_required === false ? 'no' : ''} onChange={e => handleDpr(emp, e.target.value)}
-                              className="text-[11px] bg-transparent border border-slate-200 rounded px-1 py-0.5" aria-label={`Daily report for ${emp.full_name}`}>
-                              <option value="">Auto ({dprAuto(emp.role, emp.allocation_level, emp.designation) ? 'yes' : 'no'})</option>
-                              <option value="yes">Required</option>
-                              <option value="no">Not required</option>
+                              className="text-[11px] bg-transparent border border-slate-200 rounded px-1 py-0.5" aria-label={tr('Daily report for {full_name}', { full_name: String(emp.full_name) })}>
+                              <option value="">{tr('Auto (')}{tr(dprAuto(emp.role, emp.allocation_level, emp.designation) ? 'yes' : 'no')})</option>
+                              <option value="yes">{tr('Required')}</option>
+                              <option value="no">{tr('Not required')}</option>
                             </select>
                           </label>)}
                       </td>
                       <td className="px-4 py-4">
-                        {emp.role === 'admin' ? <span className="text-xs text-slate-500">Full (CEO)</span> : emp.intern ? <span className="text-xs text-slate-400">None (intern)</span> : (
-                          <select value={emp.price_access ?? ''} onChange={e => handlePriceAccess(emp.id, e.target.value)} aria-label={`Price list access for ${emp.full_name}`}
+                        {emp.role === 'admin' ? <span className="text-xs text-slate-500">{tr('Full (CEO)')}</span> : emp.intern ? <span className="text-xs text-slate-400">{tr('None (intern)')}</span> : (
+                          <select value={emp.price_access ?? ''} onChange={e => handlePriceAccess(emp.id, e.target.value)} aria-label={tr('Price list access for {full_name}', { full_name: String(emp.full_name) })}
                             className="text-xs bg-transparent text-slate-700 border border-slate-200 rounded px-1 py-0.5 cursor-pointer">
-                            <option value="">None</option>
-                            <option value="prices">Supplier prices</option>
-                            <option value="prices_and_margin">Prices &amp; margin</option>
+                            <option value="">{tr('None')}</option>
+                            <option value="prices">{tr('Supplier prices')}</option>
+                            <option value="prices_and_margin">{tr('Prices & margin')}</option>
                           </select>
                         )}
                       </td>
                       <td className="px-4 py-4">
-                        {emp.role === 'admin' ? <span className="text-xs text-slate-500">Full (CEO)</span> : emp.intern ? <span className="text-xs text-slate-400">Own work only (intern)</span> : (
-                          <label className="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer whitespace-nowrap" title="See and edit every quotation, and delete wrong ones">
+                        {emp.role === 'admin' ? <span className="text-xs text-slate-500">{tr('Full (CEO)')}</span> : emp.intern ? <span className="text-xs text-slate-400">{tr('Own work only (intern)')}</span> : (
+                          <label className="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer whitespace-nowrap" title={tr('See and edit every quotation, and delete wrong ones')}>
                             <input type="checkbox" checked={!!emp.quotation_access} onChange={e => handleQuotationAccess(emp, e.target.checked)}
-                              className="accent-green-600" aria-label={`Quotations edit and delete for ${emp.full_name}`} />
-                            Edit &amp; delete
+                              className="accent-green-600" aria-label={tr('Quotations edit and delete for {full_name}', { full_name: String(emp.full_name) })} />
+                            {tr('Edit & delete')}
                           </label>
                         )}
                         {emp.role === 'employee' && !emp.intern && !emp.quotation_access && (
-                          <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer whitespace-nowrap" title="See every quotation and log phone enquiries. Changes are sent to you for approval.">
+                          <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer whitespace-nowrap" title={tr('See every quotation and log phone enquiries. Changes are sent to you for approval.')}>
                             <input type="checkbox" checked={!!emp.quotation_view} onChange={e => handleQuotationView(emp, e.target.checked)}
-                              className="accent-green-600" aria-label={`Quotations view all for ${emp.full_name}`} />
-                            View all · changes need you
+                              className="accent-green-600" aria-label={tr('Quotations view all for {full_name}', { full_name: String(emp.full_name) })} />
+                            {tr('View all · changes need you')}
                           </label>
                         )}
                         {emp.role === 'employee' && !emp.intern && !lockedRow(emp) && (
-                          <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer whitespace-nowrap" title="Raise, record and cancel project invoices and see the monthly GST register. The number series stays with you.">
+                          <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer whitespace-nowrap" title={tr('Raise, record and cancel project invoices and see the monthly GST register. The number series stays with you.')}>
                             <input type="checkbox" checked={!!emp.invoice_access} onChange={e => handleInvoiceAccess(emp, e.target.checked)}
-                              className="accent-green-600" aria-label={`Invoices for ${emp.full_name}`} />
-                            Invoices
+                              className="accent-green-600" aria-label={tr('Invoices for {full_name}', { full_name: String(emp.full_name) })} />
+                            {tr('Invoices')}
                           </label>
                         )}
                         {emp.role === 'employee' && !emp.intern && !emp.allocation_level && !lockedRow(emp) && (
-                          <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer whitespace-nowrap" title="See everyone's attendance, leave and late marks, and the monthly attendance report. View only: corrections stay with you.">
+                          <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer whitespace-nowrap" title={tr('See everyone\'s attendance, leave and late marks, and the monthly attendance report. View only: corrections stay with you.')}>
                             <input type="checkbox" checked={!!emp.attendance_monitor} onChange={e => handleAttendanceMonitor(emp, e.target.checked)}
-                              className="accent-green-600" aria-label={`Attendance view all for ${emp.full_name}`} />
-                            Attendance · view all
+                              className="accent-green-600" aria-label={tr('Attendance view all for {full_name}', { full_name: String(emp.full_name) })} />
+                            {tr('Attendance · view all')}
                           </label>
                         )}
                       </td>
@@ -617,17 +619,17 @@ ${a.link}`
                         </span>
                       </td>
                       <td className="px-4 py-4">
-                        {emp.id === meId ? <span className="text-xs text-slate-400">You</span> : lockedRow(emp) ? <span className="text-xs text-slate-400">Only the CEO can change</span> : (
+                        {emp.id === meId ? <span className="text-xs text-slate-400">{tr('You')}</span> : lockedRow(emp) ? <span className="text-xs text-slate-400">{tr('Only the CEO can change')}</span> : (
                         <div className="flex items-center gap-2">
-                        <button onClick={() => setAccess({ emp, email: emp.email, busy: false })} title="Correct the login email or send a set-password link"
+                        <button onClick={() => setAccess({ emp, email: emp.email, busy: false })} title={tr('Correct the login email or send a set-password link')}
                           className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 transition whitespace-nowrap">
-                          <KeyRound size={12} /> Login link
+                          <KeyRound size={12} /> {tr('Login link')}
                         </button>
                         <button onClick={() => handleStatusToggle(emp)}
                           className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${emp.status === 'active' ? 'bg-red-50 text-red-600 hover:bg-red-100 border border-red-100' : 'bg-green-50 text-green-600 hover:bg-green-100 border border-green-100'}`}>
-                          {emp.status === 'active' ? 'Deactivate' : 'Activate'}
+                          {tr(emp.status === 'active' ? 'Deactivate' : 'Activate')}
                         </button>
-                        <button onClick={() => setToDelete(emp)} title={`Delete ${emp.full_name}`} aria-label={`Delete ${emp.full_name}`}
+                        <button onClick={() => setToDelete(emp)} title={tr('Delete {full_name}', { full_name: String(emp.full_name) })} aria-label={tr('Delete {full_name}', { full_name: String(emp.full_name) })}
                           className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 border border-transparent hover:border-red-100 transition">
                           <Trash2 size={14} />
                         </button>

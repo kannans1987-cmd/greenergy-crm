@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { Plus, Briefcase, MapPin, Calendar, FileText, X, Loader2, ChevronRight } from 'lucide-react'
 import { format } from 'date-fns'
 import { useAutoRefresh } from '@/lib/auto-refresh'
+import { useI18n } from '@/lib/i18n'
 
 interface Project {
   id: string; project_number: string; name: string; customer_name: string | null
@@ -26,6 +27,7 @@ const STATUS_COLORS: Record<string, string> = {
 const PROJECT_TYPES = ['residential','commercial','industrial','street_light','solar_pump','hybrid']
 
 export default function ProjectsPage() {
+  const { t: tr, dfLocale, loc } = useI18n()
   const supabase = createClient()
   const [projects,  setProjects]  = useState<Project[]>([])
   const [employees, setEmployees] = useState<Employee[]>([])
@@ -78,7 +80,7 @@ export default function ProjectsPage() {
     setCreatingJobCard(false)
     if (error) { setJobCardError(assignError(error.message)); return }
     const who = employees.find(x => x.id === jobCardForm.employee_id)?.full_name ?? 'Staff'
-    showToast(`✅ Job card ${data ?? ''} created for ${who}`)
+    showToast(tr('✅ Job card {v1} created for {who}', { v1: String(data ?? ''), who: String(who) }))
     setJobCardModal(null)
   }
 
@@ -107,7 +109,7 @@ export default function ProjectsPage() {
       notes: form.notes || null, status: 'planning', created_by: user?.id,
     }).select().single()
 
-    if (error || !newProj) { showToast('❌ Failed to create project'); setCreating(false); return }
+    if (error || !newProj) { showToast(tr('❌ Failed to create project')); setCreating(false); return }
 
     let notAssigned = 0
     for (const eid of form.assignees) {
@@ -117,8 +119,8 @@ export default function ProjectsPage() {
     }
 
     showToast(notAssigned
-      ? `⚠ Project ${(newProj as Project).project_number} created, but ${notAssigned} of ${form.assignees.length} people could not be assigned. Use "Create Job Card" to add them.`
-      : `✅ Project ${(newProj as Project).project_number} created${form.assignees.length ? ` — ${form.assignees.length} job card${form.assignees.length > 1 ? 's' : ''} created` : ''}`)
+      ? tr('⚠ Project {project_number} created, but {notAssigned} of {length} people could not be assigned. Use "Create Job Card" to add them.', { project_number: String((newProj as Project).project_number), notAssigned: String(notAssigned), length: String(form.assignees.length) })
+      : tr('✅ Project {project_number} created{v2}', { project_number: String((newProj as Project).project_number), v2: String(form.assignees.length ? ` — ${form.assignees.length} job card${form.assignees.length > 1 ? 's' : ''} created` : '') }))
     setProjects(prev => [newProj as Project, ...prev])
     setForm({ name:'', customer_name:'', site_address:'', project_type:'residential', capacity_kwp:'', start_date:'', expected_completion:'', notes:'', assignees:[] })
     setShowForm(false); setCreating(false)
@@ -143,7 +145,7 @@ export default function ProjectsPage() {
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
             <div className="bg-gradient-to-br from-green-600 to-green-700 px-6 py-5 flex items-start justify-between gap-3">
               <div>
-                <p className="text-green-100 text-xs mb-0.5">Create Job Card for</p>
+                <p className="text-green-100 text-xs mb-0.5">{tr('Create Job Card for')}</p>
                 <h3 className="text-white font-bold text-base leading-tight">{jobCardModal.project.name}</h3>
                 <p className="text-green-100 text-xs font-mono mt-0.5">{jobCardModal.project.project_number}</p>
               </div>
@@ -155,11 +157,11 @@ export default function ProjectsPage() {
             <form onSubmit={handleCreateJobCard} className="p-6 space-y-4">
               <div>
                 <label className="text-xs font-medium text-slate-600 mb-1.5 block">
-                  Assign Employee <span className="text-red-400">*</span>
+                  {tr('Assign Employee')} <span className="text-red-400">*</span>
                 </label>
                 {loadingProjEmps ? (
                   <div className="flex items-center gap-2 text-sm text-slate-400 py-2">
-                    <Loader2 size={14} className="animate-spin" /> Loading employees…
+                    <Loader2 size={14} className="animate-spin" /> {tr('Loading employees…')}
                   </div>
                 ) : (() => {
                   const staffList = employees.filter(x => x.role !== 'admin')
@@ -172,30 +174,30 @@ export default function ProjectsPage() {
                       onChange={e => { setJobCardForm(p => ({ ...p, employee_id: e.target.value })); setJobCardError('') }}
                       className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500"
                     >
-                      <option value="">Select employee…</option>
-                      {onP.length > 0 && <optgroup label="Already on this project">
+                      <option value="">{tr('Select employee…')}</option>
+                      {onP.length > 0 && <optgroup label={tr('Already on this project')}>
                         {onP.map(x => <option key={x.id} value={x.id} disabled={!!openCards[x.id]}>{label(x)}</option>)}</optgroup>}
-                      <optgroup label={onP.length ? 'Other staff (added to the project)' : 'Staff (added to the project)'}>
+                      <optgroup label={tr(onP.length ? 'Other staff (added to the project)' : 'Staff (added to the project)')}>
                         {rest.map(x => <option key={x.id} value={x.id} disabled={!!openCards[x.id]}>{label(x)}</option>)}</optgroup>
                     </select>
-                    <p className="text-[11px] text-slate-400 mt-1">Choosing someone adds them to this project and creates their job card.</p>
+                    <p className="text-[11px] text-slate-400 mt-1">{tr('Choosing someone adds them to this project and creates their job card.')}</p>
                   </>)
                 })()}
               </div>
 
               <div>
-                <label className="text-xs font-medium text-slate-600 mb-1.5 block">Role in Project</label>
+                <label className="text-xs font-medium text-slate-600 mb-1.5 block">{tr('Role in Project')}</label>
                 <input
                   type="text"
                   value={jobCardForm.role_in_project}
                   onChange={e => setJobCardForm(p => ({ ...p, role_in_project: e.target.value }))}
-                  placeholder="e.g. Panel Installer, Electrician, Supervisor"
+                  placeholder={tr('e.g. Panel Installer, Electrician, Supervisor')}
                   className="w-full px-3 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-medium text-slate-600 mb-1.5 block">Start Date</label>
+                <label className="text-xs font-medium text-slate-600 mb-1.5 block">{tr('Start Date')}</label>
                 <input
                   type="date"
                   value={jobCardForm.start_date}
@@ -211,7 +213,7 @@ export default function ProjectsPage() {
                   onClick={() => setJobCardModal(null)}
                   className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg transition"
                 >
-                  Cancel
+                  {tr('Cancel')}
                 </button>
                 <button
                   type="submit"
@@ -219,7 +221,7 @@ export default function ProjectsPage() {
                   className="px-5 py-2 bg-green-600 text-white text-sm font-semibold rounded-lg hover:bg-green-700 disabled:opacity-50 transition flex items-center gap-2"
                 >
                   {creatingJobCard && <Loader2 size={14} className="animate-spin" />}
-                  {creatingJobCard ? 'Creating…' : 'Create Job Card'}
+                  {tr(creatingJobCard ? 'Creating…' : 'Create Job Card')}
                 </button>
               </div>
             </form>
@@ -229,41 +231,41 @@ export default function ProjectsPage() {
 
       <div className="flex-1 p-4 sm:p-6 max-w-7xl mx-auto w-full space-y-5">
         <div className="flex justify-between items-center">
-          <p className="text-sm text-slate-500">{projects.length} projects total</p>
+          <p className="text-sm text-slate-500">{projects.length} {tr('projects total')}</p>
           <button onClick={() => setShowForm(!showForm)}
             className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-xl text-sm font-semibold hover:bg-green-700 transition shadow-sm">
-            <Plus size={16} /> New Project
+            <Plus size={16} /> {tr('New Project')}
           </button>
         </div>
 
         {showForm && (
           <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-6">
-            <h3 className="font-bold text-slate-900 mb-5">Create New Project</h3>
+            <h3 className="font-bold text-slate-900 mb-5">{tr('Create New Project')}</h3>
             <form onSubmit={handleCreate} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <input required value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))}
-                  placeholder="Project name *" className="px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                  placeholder={tr('Project name *')} className="px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
                 <input value={form.customer_name} onChange={e => setForm(p => ({ ...p, customer_name: e.target.value }))}
-                  placeholder="Customer name" className="px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                  placeholder={tr('Customer name')} className="px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
                 <input value={form.site_address} onChange={e => setForm(p => ({ ...p, site_address: e.target.value }))}
-                  placeholder="Site address" className="sm:col-span-2 px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                  placeholder={tr('Site address')} className="sm:col-span-2 px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
                 <select value={form.project_type} onChange={e => setForm(p => ({ ...p, project_type: e.target.value }))}
                   className="px-4 py-2.5 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500">
                   {PROJECT_TYPES.map(t => <option key={t} value={t}>{t.replace('_',' ').replace(/\b\w/g,l=>l.toUpperCase())}</option>)}
                 </select>
                 <input type="number" step="0.1" value={form.capacity_kwp}
                   onChange={e => setForm(p => ({ ...p, capacity_kwp: e.target.value }))}
-                  placeholder="Capacity (kWp)" className="px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
-                <div><label className="text-xs text-slate-500 mb-1 block">Start Date</label>
+                  placeholder={tr('Capacity (kWp)')} className="px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                <div><label className="text-xs text-slate-500 mb-1 block">{tr('Start Date')}</label>
                   <input type="date" value={form.start_date} onChange={e => setForm(p => ({ ...p, start_date: e.target.value }))}
                     className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" /></div>
-                <div><label className="text-xs text-slate-500 mb-1 block">Expected Completion</label>
+                <div><label className="text-xs text-slate-500 mb-1 block">{tr('Expected Completion')}</label>
                   <input type="date" value={form.expected_completion} onChange={e => setForm(p => ({ ...p, expected_completion: e.target.value }))}
                     className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" /></div>
               </div>
               <div>
                 <label className="text-sm font-medium text-slate-700 mb-2 block">
-                  Assign Employees <span className="text-xs text-green-600 font-normal">(Job cards auto-created for each)</span>
+                  {tr('Assign Employees')} <span className="text-xs text-green-600 font-normal">{tr('(Job cards auto-created for each)')}</span>
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-40 overflow-y-auto border border-slate-100 rounded-lg p-2">
                   {employees.map(emp => (
@@ -275,9 +277,9 @@ export default function ProjectsPage() {
                 </div>
               </div>
               <div className="flex gap-2 justify-end">
-                <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">Cancel</button>
+                <button type="button" onClick={() => setShowForm(false)} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">{tr('Cancel')}</button>
                 <button type="submit" disabled={creating} className="px-5 py-2 bg-green-600 text-white text-sm rounded-lg hover:bg-green-700 disabled:opacity-50 transition">
-                  {creating ? 'Creating…' : 'Create Project'}
+                  {tr(creating ? 'Creating…' : 'Create Project')}
                 </button>
               </div>
             </form>
@@ -289,7 +291,7 @@ export default function ProjectsPage() {
         ) : projects.length === 0 ? (
           <div className="bg-white rounded-xl border border-slate-100 p-16 text-center">
             <Briefcase size={40} className="mx-auto mb-3 text-slate-300" />
-            <p className="text-slate-400 text-sm">No projects yet. Create your first project!</p>
+            <p className="text-slate-400 text-sm">{tr('No projects yet. Create your first project!')}</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -314,14 +316,14 @@ export default function ProjectsPage() {
                   </p>
                 )}
                 <div className="flex items-center gap-3 mt-3 text-xs text-slate-500">
-                  {proj.capacity_kwp && <span>⚡ {proj.capacity_kwp} kWp</span>}
+                  {proj.capacity_kwp && <span>⚡ {proj.capacity_kwp} {tr('kWp')}</span>}
                   {proj.project_type && <span className="capitalize">{proj.project_type.replace('_',' ')}</span>}
                 </div>
                 {(proj.start_date || proj.expected_completion) && (
                   <div className="flex items-center gap-1 mt-2 text-xs text-slate-400">
                     <Calendar size={10} />
-                    {proj.start_date && format(new Date(proj.start_date), 'dd MMM yy')}
-                    {proj.expected_completion && ` → ${format(new Date(proj.expected_completion), 'dd MMM yy')}`}
+                    {proj.start_date && format(new Date(proj.start_date), 'dd MMM yy', { locale: dfLocale })}
+                    {proj.expected_completion && ` → ${format(new Date(proj.expected_completion), 'dd MMM yy', { locale: dfLocale })}`}
                   </div>
                 )}
 
@@ -330,19 +332,19 @@ export default function ProjectsPage() {
                     href={`/staff/projects/${proj.id}`}
                     className="flex-1 flex items-center justify-center gap-1.5 py-2 bg-emerald-50 text-emerald-700 text-xs font-semibold rounded-lg hover:bg-emerald-100 transition"
                   >
-                    Milestones <ChevronRight size={11} />
+                    {tr('Milestones')} <ChevronRight size={11} />
                   </Link>
                   <Link
                     href={`/staff/job-cards?project=${proj.id}`}
                     className="flex-1 flex items-center justify-center gap-1.5 py-2 bg-slate-50 text-slate-600 text-xs font-semibold rounded-lg hover:bg-slate-100 transition"
                   >
-                    <FileText size={12} /> View Jobs <ChevronRight size={11} />
+                    <FileText size={12} /> {tr('View Jobs')} <ChevronRight size={11} />
                   </Link>
                   <button
                     onClick={() => openJobCardModal(proj)}
                     className="flex-1 flex items-center justify-center gap-1.5 py-2 bg-green-50 text-green-700 text-xs font-semibold rounded-lg hover:bg-green-100 transition"
                   >
-                    <Plus size={12} /> Add Job Card
+                    <Plus size={12} /> {tr('Add Job Card')}
                   </button>
                 </div>
               </div>

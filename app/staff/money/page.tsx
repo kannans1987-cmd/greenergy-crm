@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/client'
 import { inr, todayIso, isManager, whatsappLink } from '@/lib/workflow'
 import { daysBetween } from '@/lib/growth'
 import { useAutoRefresh } from '@/lib/auto-refresh'
+import { useI18n } from '@/lib/i18n'
 
 // Cash: what customers owe and when, reminders by WhatsApp, money received this month,
 // and where each net-meter and subsidy file is waiting (the slowest part of a solar job).
@@ -22,6 +23,7 @@ const TRACK: [string, string][] = [
 const fmt = (d: string | null) => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''
 
 export default function Money() {
+  const { t: tr } = useI18n()
   const supabase = createClient()
   const [role, setRole] = useState<string | null>(null)
   const [pays, setPays] = useState<Row[]>([])
@@ -53,7 +55,7 @@ export default function Money() {
   useAutoRefresh(load)
 
   if (loading) return <div className="flex items-center justify-center h-screen"><Loader2 className="animate-spin text-green-600" /></div>
-  if (!isManager(role)) return <div className="p-10 text-center text-slate-500">This page is for the CEO and the admin manager.</div>
+  if (!isManager(role)) return <div className="p-10 text-center text-slate-500">{tr('This page is for the CEO and the admin manager.')}</div>
 
   const open = pays.filter(p => !['paid', 'waived'].includes(p.status) && p.projects?.status !== 'cancelled')
   const due = (p: Row) => Number(p.amount) - Number(p.amount_received ?? 0)
@@ -81,16 +83,16 @@ export default function Money() {
     <tr className="hover:bg-slate-50">
       <td className="px-4 py-2"><Link href={`/staff/projects/${p.project_id}`} className="font-medium hover:underline">{p.projects?.job_number ?? '—'}</Link>
         <p className="text-xs text-slate-500">{p.projects?.customer_name}</p></td>
-      <td className="px-4 py-2 text-slate-600">{p.milestone_name}{p.status === 'partial' && <span className="block text-xs text-amber-700">part paid {inr(p.amount_received)}</span>}</td>
-      <td className={`px-4 py-2 tabular-nums ${p.due_date && p.due_date < today ? 'text-red-600 font-semibold' : 'text-slate-600'}`}>{p.due_date ? fmt(p.due_date) : 'milestone not dated'}
-        {p.due_date && p.due_date < today && <span className="block text-xs font-normal">{daysBetween(p.due_date)} days late</span>}</td>
+      <td className="px-4 py-2 text-slate-600">{p.milestone_name}{p.status === 'partial' && <span className="block text-xs text-amber-700">{tr('part paid')} {inr(p.amount_received)}</span>}</td>
+      <td className={`px-4 py-2 tabular-nums ${p.due_date && p.due_date < today ? 'text-red-600 font-semibold' : 'text-slate-600'}`}>{p.due_date ? fmt(p.due_date) : tr('milestone not dated')}
+        {p.due_date && p.due_date < today && <span className="block text-xs font-normal">{daysBetween(p.due_date)} {tr('days late')}</span>}</td>
       <td className="px-4 py-2 font-semibold tabular-nums text-right">{inr(due(p))}</td>
-      <td className="px-4 py-2 text-right">{p.projects?.customer_mobile && <a target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-green-700 hover:underline" href={whatsappLink(p.projects.customer_mobile, remind(p))}>WhatsApp reminder</a>}</td>
+      <td className="px-4 py-2 text-right">{p.projects?.customer_mobile && <a target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-green-700 hover:underline" href={whatsappLink(p.projects.customer_mobile, remind(p))}>{tr('WhatsApp reminder')}</a>}</td>
     </tr>
   )
   const PayTable = ({ rows, empty }: { rows: Row[]; empty: string }) => (
     <div className="overflow-x-auto"><table className="w-full text-sm">
-      <thead className="bg-slate-50 text-xs text-slate-500"><tr>{['Job', 'For', 'Due', 'Amount due', ''].map(h => <th key={h} className="text-left px-4 py-2">{h}</th>)}</tr></thead>
+      <thead className="bg-slate-50 text-xs text-slate-500"><tr>{['Job', 'For', 'Due', 'Amount due', ''].map(h => <th key={h} className="text-left px-4 py-2">{tr(h)}</th>)}</tr></thead>
       <tbody className="divide-y divide-slate-50">{rows.length ? rows.map(p => <PayRow key={p.id} p={p} />) : <tr><td colSpan={5} className="px-4 py-5 text-center text-slate-400">{empty}</td></tr>}</tbody>
     </table></div>
   )
@@ -102,32 +104,32 @@ export default function Money() {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {([['Still to collect', inr(sum(open)), `${open.length} payments`], ['Overdue', inr(sum(overdue)), `${overdue.length} payments`],
              ['Due in 30 days', inr(sum(next30)), `${next30.length} payments`], ['Received this month', inr(got), `${receipts.length} receipts`]] as [string, string, string][]).map(([l, v, s]) => (
-            <div key={l} className={`${CARD} p-4`}><p className="text-xs text-slate-500">{l}</p><p className="text-2xl font-bold text-slate-900">{v}</p><p className="text-xs text-slate-500">{s}</p></div>))}
+            <div key={l} className={`${CARD} p-4`}><p className="text-xs text-slate-500">{tr(l)}</p><p className="text-2xl font-bold text-slate-900">{v}</p><p className="text-xs text-slate-500">{s}</p></div>))}
         </div>
-        {!payNote && <p className="text-xs bg-amber-50 text-amber-800 rounded-lg px-3 py-2">Tip: add your UPI ID and bank details in Business rules → Company, and they are put into every payment reminder.</p>}
+        {!payNote && <p className="text-xs bg-amber-50 text-amber-800 rounded-lg px-3 py-2">{tr('Tip: add your UPI ID and bank details in Business rules → Company, and they are put into every payment reminder.')}</p>}
 
-        <div className={CARD}><div className="px-5 py-4 border-b border-slate-100"><h2 className="font-semibold text-sm text-red-700">Overdue</h2></div>
-          <PayTable rows={overdue} empty="Nothing overdue." /></div>
-        <div className={CARD}><div className="px-5 py-4 border-b border-slate-100"><h2 className="font-semibold text-sm">Due in the next 30 days</h2>
-          <p className="text-xs text-slate-500">Due dates follow the milestones (advance on order, 40% at material ordering, balance at commissioning). Move a milestone date and its payment moves too.</p></div>
-          <PayTable rows={next30} empty="Nothing due in the next 30 days." /></div>
-        {noDate.length > 0 && <div className={CARD}><div className="px-5 py-4 border-b border-slate-100"><h2 className="font-semibold text-sm">Pending, milestone not dated yet</h2></div>
+        <div className={CARD}><div className="px-5 py-4 border-b border-slate-100"><h2 className="font-semibold text-sm text-red-700">{tr('Overdue')}</h2></div>
+          <PayTable rows={overdue} empty={tr('Nothing overdue.')} /></div>
+        <div className={CARD}><div className="px-5 py-4 border-b border-slate-100"><h2 className="font-semibold text-sm">{tr('Due in the next 30 days')}</h2>
+          <p className="text-xs text-slate-500">{tr('Due dates follow the milestones (advance on order, 40% at material ordering, balance at commissioning). Move a milestone date and its payment moves too.')}</p></div>
+          <PayTable rows={next30} empty={tr('Nothing due in the next 30 days.')} /></div>
+        {noDate.length > 0 && <div className={CARD}><div className="px-5 py-4 border-b border-slate-100"><h2 className="font-semibold text-sm">{tr('Pending, milestone not dated yet')}</h2></div>
           <PayTable rows={noDate} empty="" /></div>}
 
         <div className={CARD}>
-          <div className="px-5 py-4 border-b border-slate-100"><h2 className="font-semibold text-sm">Net meter &amp; subsidy tracker</h2>
-            <p className="text-xs text-slate-500">Every job still waiting on the grid connection or the subsidy, longest wait first. “Waiting” counts days since the last step was done: chase the DISCOM / portal when it grows.</p></div>
+          <div className="px-5 py-4 border-b border-slate-100"><h2 className="font-semibold text-sm">{tr('Net meter & subsidy tracker')}</h2>
+            <p className="text-xs text-slate-500">{tr('Every job still waiting on the grid connection or the subsidy, longest wait first. “Waiting” counts days since the last step was done: chase the DISCOM / portal when it grows.')}</p></div>
           <div className="overflow-x-auto"><table className="w-full text-xs">
-            <thead className="bg-slate-50 text-slate-500"><tr><th className="text-left px-3 py-2">Job</th>{TRACK.map(([c, l]) => <th key={c} className="px-2 py-2 text-center font-medium">{l}</th>)}<th className="px-3 py-2 text-right">Waiting</th></tr></thead>
+            <thead className="bg-slate-50 text-slate-500"><tr><th className="text-left px-3 py-2">{tr('Job')}</th>{TRACK.map(([c, l]) => <th key={c} className="px-2 py-2 text-center font-medium">{tr(l)}</th>)}<th className="px-3 py-2 text-right">{tr('Waiting')}</th></tr></thead>
             <tbody className="divide-y divide-slate-50">
-              {tracked.length === 0 ? <tr><td colSpan={TRACK.length + 2} className="px-4 py-6 text-center text-slate-400 text-sm">Nothing waiting.</td></tr> : tracked.map(t => (
+              {tracked.length === 0 ? <tr><td colSpan={TRACK.length + 2} className="px-4 py-6 text-center text-slate-400 text-sm">{tr('Nothing waiting.')}</td></tr> : tracked.map(t => (
                 <tr key={t.p.id} className="hover:bg-slate-50">
                   <td className="px-3 py-2"><Link href={`/staff/projects/${t.p.id}`} className="font-medium hover:underline">{t.p.job_number}</Link><p className="text-slate-500">{t.p.customer_name}</p></td>
                   {t.cells.map((c, i) => (
-                    <td key={i} className="px-2 py-2 text-center" title={c ? `${TRACK[i][1]}: ${c.status}${c.actual_date ? ' on ' + fmt(c.actual_date) : c.planned_date ? ', planned ' + fmt(c.planned_date) : ''}` : 'not on this job'}>
+                    <td key={i} className="px-2 py-2 text-center" title={c ? `${TRACK[i][1]}: ${c.status}${c.actual_date ? ' on ' + fmt(c.actual_date) : c.planned_date ? ', planned ' + fmt(c.planned_date) : ''}` : tr('not on this job')}>
                       {!c || c.status === 'skipped' ? <span className="text-slate-300">—</span>
                         : c.status === 'completed' ? <span className="text-green-700 font-semibold">✓ {fmt(c.actual_date)}</span>
-                        : c === t.waiting ? <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">waiting</span>
+                        : c === t.waiting ? <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">{tr('waiting')}</span>
                         : <span className="text-slate-400">…</span>}
                     </td>))}
                   <td className={`px-3 py-2 text-right font-semibold tabular-nums ${(t.waitDays ?? 0) > 30 ? 'text-red-600' : 'text-slate-700'}`}>{t.waitDays != null ? `${t.waitDays} d` : '—'}</td>

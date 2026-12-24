@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client'
 import Header from '@/components/staff/Header'
 import { AlertTriangle, CheckCircle, GitMerge, Loader2, Search, Trash2, X } from 'lucide-react'
 import { STATUS_LABELS, STATUS_COLORS, inr } from '@/lib/workflow'
+import { useI18n } from '@/lib/i18n'
 
 // Duplicate enquiries / quotations (supabase/quotation_merge_v1.sql):
 // groups with the same mobile or EB number → keep one, merge the others into it, delete, or "not duplicates".
@@ -35,6 +36,7 @@ const suggestKeep = (qs: Q[]) => [...qs].sort((a, b) => rank(b) - rank(a) || (b.
 const NEEDS_SQL = /quotation_duplicates|merge_quotations|quotation_dup_dismiss|schema cache|does not exist/i
 
 export default function DuplicatesPage() {
+  const { t: tr } = useI18n()
   const supabase = useMemo(() => createClient(), [])
   const router = useRouter()
   const [allowed, setAllowed] = useState<boolean | null>(null)
@@ -125,21 +127,17 @@ export default function DuplicatesPage() {
       if (error) { say(`${done.length ? `Merged ${done.join(', ')}. ` : ''}${d.quotation_number}: ${errText(error)}`, false); return false }
       done.push(d.quotation_number)
     }
-    say(`Merged ${done.join(', ')} into ${keepQ.job_number ?? keepQ.quotation_number}. Their comments, follow-ups and history are now on it.`)
+    say(tr('Merged {v1} into {v2}. Their comments, follow-ups and history are now on it.', { v1: String(done.join(', ')), v2: String(keepQ.job_number ?? keepQ.quotation_number) }))
     return true
   }
 
   const mergeGroup = async (g: Group) => {
     const k = byId[keep[g.key]]
     const dups = g.ids.filter(id => id !== k?.id && !skip[g.key + id] && byId[id]).map(id => byId[id])
-    if (!k || !dups.length) { say('Tick at least one entry to merge.', false); return }
+    if (!k || !dups.length) { say(tr('Tick at least one entry to merge.'), false); return }
     const blocked = dups.find(d => d.job_number || d.status === 'project_created')
-    if (blocked) { say(`${blocked.quotation_number} has a job card. Keep that one instead (choose "Keep this" on it).`, false); return }
-    const reason = window.prompt(`Merge ${dups.map(d => d.quotation_number).join(', ')} into ${k.job_number ?? k.quotation_number} (${k.customer_name})?
-
-Their comments, follow-ups, stage history and documents move to ${k.quotation_number}. Its empty details (email, address, bill, roof, site visit…) are filled from them. Prices and stage of ${k.quotation_number} stay as they are. The merged entries are then removed (a copy is kept in the audit log).
-
-Reason (optional):`, 'Duplicate entry')
+    if (blocked) { say(tr('{quotation_number} has a job card. Keep that one instead (choose "Keep this" on it).', { quotation_number: String(blocked.quotation_number) }), false); return }
+    const reason = window.prompt(tr('Merge {v1} into {v2} ({customer_name})?\n\nTheir comments, follow-ups, stage history and documents move to {quotation_number}. Its empty details (email, address, bill, roof, site visit…) are filled from them. Prices and stage of {quotation_number2} stay as they are. The merged entries are then removed (a copy is kept in the audit log).\n\nReason (optional):', { v1: String(dups.map(d => d.quotation_number).join(', ')), v2: String(k.job_number ?? k.quotation_number), customer_name: String(k.customer_name), quotation_number: String(k.quotation_number), quotation_number2: String(k.quotation_number) }), 'Duplicate entry')
     if (reason === null) return
     setBusy(g.key)
     if (await mergeInto(k, dups, reason.trim())) await load()
@@ -147,38 +145,30 @@ Reason (optional):`, 'Duplicate entry')
   }
 
   const remove = async (q: Q, g?: Group) => {
-    const reason = window.prompt(`Delete ${q.quotation_number} for ${q.customer_name}?
-
-This cannot be undone. Its follow-ups, comments and uploaded files are deleted too. (To keep its history, use Merge instead.)
-
-Reason:`, 'Duplicate entry')
+    const reason = window.prompt(tr('Delete {quotation_number} for {customer_name}?\n\nThis cannot be undone. Its follow-ups, comments and uploaded files are deleted too. (To keep its history, use Merge instead.)\n\nReason:', { quotation_number: String(q.quotation_number), customer_name: String(q.customer_name) }), 'Duplicate entry')
     if (reason === null) return
-    if (!reason.trim()) { say('Please give a short reason for deleting.', false); return }
+    if (!reason.trim()) { say(tr('Please give a short reason for deleting.'), false); return }
     setBusy(g?.key ?? q.id)
     const r = await fetch(`/api/quotations/${q.id}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: reason.trim() }) })
     const data = await r.json().catch(() => ({}))
     if (!r.ok) say(data.error ?? 'Could not delete.', false)
-    else { say(`${q.quotation_number} deleted`); await load() }
+    else { say(tr('{quotation_number} deleted', { quotation_number: String(q.quotation_number) })); await load() }
     setBusy('')
   }
 
   const dismiss = async (g: Group) => {
-    if (!window.confirm(`These are different customers (${g.reasons.join(', ')})?\n\nThe group will be hidden. It shows again only if another entry with the same ${g.type === 'mobile' ? 'mobile' : 'EB number'} is added.`)) return
+    if (!window.confirm(tr('These are different customers ({v1})?\n\nThe group will be hidden. It shows again only if another entry with the same {v2} is added.', { v1: String(g.reasons.join(', ')), v2: String(g.type === 'mobile' ? 'mobile' : 'EB number') }))) return
     setBusy(g.key)
     const { error } = await supabase.rpc('quotation_dup_dismiss', { p_key: g.key })
     if (error) say(errText(error), false)
-    else { say('Marked as not duplicates'); setGroups(gs => gs.filter(x => x.key !== g.key)) }
+    else { say(tr('Marked as not duplicates')); setGroups(gs => gs.filter(x => x.key !== g.key)) }
     setBusy('')
   }
 
   const mergeManual = async (k: Q) => {
     if (!mergeQ) return
-    if (mergeQ.job_number || mergeQ.status === 'project_created') { say(`${mergeQ.quotation_number} has a job card, so it cannot be merged away. Open ${k.quotation_number} and merge that one into it instead.`, false); return }
-    const reason = window.prompt(`Merge ${mergeQ.quotation_number} (${mergeQ.customer_name}) into ${k.job_number ?? k.quotation_number} (${k.customer_name})?
-
-${mergeQ.quotation_number}'s comments, follow-ups and history move to ${k.quotation_number}, its empty details are filled in, and ${mergeQ.quotation_number} is then removed (a copy is kept in the audit log).
-
-Reason (optional):`, 'Duplicate entry')
+    if (mergeQ.job_number || mergeQ.status === 'project_created') { say(tr('{quotation_number} has a job card, so it cannot be merged away. Open {quotation_number2} and merge that one into it instead.', { quotation_number: String(mergeQ.quotation_number), quotation_number2: String(k.quotation_number) }), false); return }
+    const reason = window.prompt(tr('Merge {quotation_number} ({customer_name}) into {v3} ({customer_name2})?\n\n{quotation_number2}\'s comments, follow-ups and history move to {quotation_number22}, its empty details are filled in, and {quotation_number222} is then removed (a copy is kept in the audit log).\n\nReason (optional):', { quotation_number: String(mergeQ.quotation_number), customer_name: String(mergeQ.customer_name), v3: String(k.job_number ?? k.quotation_number), customer_name2: String(k.customer_name), quotation_number2: String(mergeQ.quotation_number), quotation_number22: String(k.quotation_number), quotation_number222: String(mergeQ.quotation_number) }), 'Duplicate entry')
     if (reason === null) return
     setBusy('manual')
     if (await mergeInto(k, [mergeQ], reason.trim())) { router.push(`/staff/quotations/${k.id}`); return }
@@ -193,28 +183,28 @@ Reason (optional):`, 'Duplicate entry')
           <p className="font-semibold text-slate-800 truncate">{q.customer_name}</p>
           <p className="text-xs text-slate-500">{q.mobile ?? '—'}{q.city ? ` · ${q.city}` : ''}{q.email ? ` · ${q.email}` : ''}</p>
         </div>
-        <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${STATUS_COLORS[q.status] ?? 'bg-slate-100'}`}>{STATUS_LABELS[q.status] ?? q.status}</span>
+        <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${STATUS_COLORS[q.status] ?? 'bg-slate-100'}`}>{tr(STATUS_LABELS[q.status] ?? q.status)}</span>
       </div>
       <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs text-slate-600">
-        <dt className="text-slate-400">Logged</dt><dd>{fmt(q.created_at)}{q.source ? ` · ${SOURCE[q.source] ?? q.source}` : ''}</dd>
-        <dt className="text-slate-400">Last change</dt><dd>{fmt(q.updated_at)}</dd>
-        <dt className="text-slate-400">Size · price</dt><dd>{q.admin_capacity_kw ?? q.recommended_capacity_kw ?? '—'} kW · {inr(q.admin_total_cost ?? q.total_cost_before_subsidy)}</dd>
-        <dt className="text-slate-400">Follow-ups</dt><dd>{q.follow_up_count ?? 0}{q.lead_temperature ? ` · ${q.lead_temperature}` : ''}</dd>
-        <dt className="text-slate-400">People</dt><dd className="truncate">{q.assigned_sales?.full_name ?? '—'} · {q.follow_up_manager?.full_name ?? '—'}</dd>
-        {q.eb_consumer_number && <><dt className="text-slate-400">EB no.</dt><dd>{q.eb_consumer_number}</dd></>}
+        <dt className="text-slate-400">{tr('Logged')}</dt><dd>{fmt(q.created_at)}{q.source ? ` · ${SOURCE[q.source] ?? q.source}` : ''}</dd>
+        <dt className="text-slate-400">{tr('Last change')}</dt><dd>{fmt(q.updated_at)}</dd>
+        <dt className="text-slate-400">{tr('Size · price')}</dt><dd>{q.admin_capacity_kw ?? q.recommended_capacity_kw ?? '—'} {tr('kW ·')} {inr(q.admin_total_cost ?? q.total_cost_before_subsidy)}</dd>
+        <dt className="text-slate-400">{tr('Follow-ups')}</dt><dd>{q.follow_up_count ?? 0}{q.lead_temperature ? ` · ${q.lead_temperature}` : ''}</dd>
+        <dt className="text-slate-400">{tr('People')}</dt><dd className="truncate">{q.assigned_sales?.full_name ?? '—'} · {q.follow_up_manager?.full_name ?? '—'}</dd>
+        {q.eb_consumer_number && <><dt className="text-slate-400">{tr('EB no.')}</dt><dd>{q.eb_consumer_number}</dd></>}
       </dl>
       {opts.group && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {opts.kept
-            ? <span className="text-xs font-semibold text-green-700 flex items-center gap-1"><CheckCircle size={13} /> Keeping this one</span>
+            ? <span className="text-xs font-semibold text-green-700 flex items-center gap-1"><CheckCircle size={13} /> {tr('Keeping this one')}</span>
             : <>
-                <button onClick={opts.pick} className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50">Keep this</button>
+                <button onClick={opts.pick} className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50">{tr('Keep this')}</button>
                 <label className="text-xs flex items-center gap-1 text-slate-600">
-                  <input type="checkbox" checked={!skip[opts.group.key + q.id]} onChange={e => setSkip(s => ({ ...s, [opts.group!.key + q.id]: !e.target.checked }))} /> merge into kept
+                  <input type="checkbox" checked={!skip[opts.group.key + q.id]} onChange={e => setSkip(s => ({ ...s, [opts.group!.key + q.id]: !e.target.checked }))} /> {tr('merge into kept')}
                 </label>
               </>}
           {!q.job_number && q.status !== 'project_created' && (
-            <button onClick={() => remove(q, opts.group)} disabled={!!busy} className="ml-auto text-xs text-red-600 flex items-center gap-1 hover:underline disabled:opacity-40"><Trash2 size={12} /> Delete</button>)}
+            <button onClick={() => remove(q, opts.group)} disabled={!!busy} className="ml-auto text-xs text-red-600 flex items-center gap-1 hover:underline disabled:opacity-40"><Trash2 size={12} /> {tr('Delete')}</button>)}
         </div>
       )}
       {opts.action}
@@ -225,36 +215,36 @@ Reason (optional):`, 'Duplicate entry')
     <div className="flex flex-col min-h-screen bg-slate-50">
       <Header title="Duplicate enquiries" subtitle="Same customer entered twice? Keep one and merge the others into it, or delete" />
       <div className="flex-1 p-4 sm:p-6 max-w-6xl mx-auto w-full space-y-4">
-        <Link href="/staff/quotations" className="text-sm text-green-700 hover:underline">← Quotations</Link>
+        <Link href="/staff/quotations" className="text-sm text-green-700 hover:underline">{tr('← Quotations')}</Link>
 
-        {allowed === false && <p className="bg-white border border-slate-100 rounded-xl p-6 text-sm text-slate-600">Only the CEO, or staff the CEO gave “Quotations: edit &amp; delete”, can merge or delete quotations.</p>}
-        {needsSql && <p className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800"><AlertTriangle size={15} className="inline mr-1" />The database update for duplicates (<b>quotation_merge_v1.sql</b>) has not been run yet. Run it in Supabase → SQL Editor, then reload this page.</p>}
+        {allowed === false && <p className="bg-white border border-slate-100 rounded-xl p-6 text-sm text-slate-600">{tr('Only the CEO, or staff the CEO gave “Quotations: edit & delete”, can merge or delete quotations.')}</p>}
+        {needsSql && <p className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800"><AlertTriangle size={15} className="inline mr-1" />{tr('The database update for duplicates (')}<b>{tr('quotation_merge_v1.sql')}</b>{tr(') has not been run yet. Run it in Supabase → SQL Editor, then reload this page.')}</p>}
         {msg && (
           <div role="status" className={`flex items-start gap-2 rounded-xl p-3 text-sm border ${msg.ok ? 'bg-green-50 border-green-100 text-green-800' : 'bg-red-50 border-red-100 text-red-700'}`}>
-            <span className="flex-1">{msg.text}</span><button onClick={() => setMsg(null)} aria-label="Close"><X size={14} /></button>
+            <span className="flex-1">{msg.text}</span><button onClick={() => setMsg(null)} aria-label={tr('Close')}><X size={14} /></button>
           </div>)}
 
         {allowed && mergeId && mergeQ && (
           <section className="bg-white rounded-xl border border-slate-100 shadow-sm p-4 space-y-3">
-            <h2 className="font-semibold text-slate-900 flex items-center gap-2"><GitMerge size={16} /> Merge this one into another quotation</h2>
+            <h2 className="font-semibold text-slate-900 flex items-center gap-2"><GitMerge size={16} /> {tr('Merge this one into another quotation')}</h2>
             <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
               <div>
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Will be merged away</p>
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">{tr('Will be merged away')}</p>
                 {card(mergeQ, {})}
               </div>
               <div>
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Into (the one to keep)</p>
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">{tr('Into (the one to keep)')}</p>
                 <div className="relative mb-2">
                   <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input value={term} onChange={e => setTerm(e.target.value)} placeholder="Quotation no., job no., name or mobile" aria-label="Find the quotation to keep"
+                  <input value={term} onChange={e => setTerm(e.target.value)} placeholder={tr('Quotation no., job no., name or mobile')} aria-label={tr('Find the quotation to keep')}
                     className="w-full pl-8 pr-3 py-2 border border-slate-200 rounded-lg text-sm" />
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2 max-h-[420px] overflow-y-auto">
-                  {found.length === 0 ? <p className="text-xs text-slate-400 p-2">{term.trim().length < 3 ? 'Type at least 3 letters or digits.' : 'No other quotation found.'}</p>
+                  {found.length === 0 ? <p className="text-xs text-slate-400 p-2">{tr(term.trim().length < 3 ? 'Type at least 3 letters or digits.' : 'No other quotation found.')}</p>
                     : found.map(k => card(k, { action: (
                       <button onClick={() => mergeManual(k)} disabled={!!busy}
                         className="mt-2 w-full text-xs font-semibold px-3 py-1.5 rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-50 flex items-center justify-center gap-1">
-                        {busy === 'manual' ? <Loader2 size={12} className="animate-spin" /> : <GitMerge size={12} />} Merge {mergeQ.quotation_number} into this</button>) }))}
+                        {busy === 'manual' ? <Loader2 size={12} className="animate-spin" /> : <GitMerge size={12} />} {tr('Merge')} {mergeQ.quotation_number} {tr('into this')}</button>) }))}
                 </div>
               </div>
             </div>
@@ -264,11 +254,11 @@ Reason (optional):`, 'Duplicate entry')
         {allowed && (
           <section className="space-y-3">
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="font-semibold text-slate-900">Possible duplicates {loading ? '' : `(${groups.length})`}</h2>
-              <p className="text-xs text-slate-500">Found by the same mobile number (any format) or the same EB consumer number.</p>
+              <h2 className="font-semibold text-slate-900">{tr('Possible duplicates')} {loading ? '' : `(${groups.length})`}</h2>
+              <p className="text-xs text-slate-500">{tr('Found by the same mobile number (any format) or the same EB consumer number.')}</p>
             </div>
             {loading ? <div className="flex justify-center py-12"><Loader2 className="animate-spin text-green-600" /></div>
-              : groups.length === 0 ? <p className="bg-white border border-slate-100 rounded-xl p-10 text-center text-sm text-slate-400">{needsSql ? '' : 'No duplicates found. 👍'}</p>
+              : groups.length === 0 ? <p className="bg-white border border-slate-100 rounded-xl p-10 text-center text-sm text-slate-400">{tr(needsSql ? '' : 'No duplicates found. 👍')}</p>
               : groups.map(g => {
                 const qs = g.ids.map(id => byId[id]).filter(Boolean)
                 const k = byId[keep[g.key]]
@@ -276,11 +266,11 @@ Reason (optional):`, 'Duplicate entry')
                 return (
                   <div key={g.key} className="bg-white rounded-xl border border-slate-100 shadow-sm p-4 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm text-slate-700"><b>{qs.length} entries</b> · {g.reasons.join(' · ')}</p>
+                      <p className="text-sm text-slate-700"><b>{qs.length} {tr('entries')}</b> · {g.reasons.join(' · ')}</p>
                       <div className="flex gap-2">
-                        <button onClick={() => dismiss(g)} disabled={!!busy} className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-40">Not duplicates</button>
+                        <button onClick={() => dismiss(g)} disabled={!!busy} className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-40">{tr('Not duplicates')}</button>
                         <button onClick={() => mergeGroup(g)} disabled={!!busy || !n} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-40 flex items-center gap-1">
-                          {busy === g.key ? <Loader2 size={12} className="animate-spin" /> : <GitMerge size={12} />} Merge {n} into {k?.job_number ?? k?.quotation_number}</button>
+                          {busy === g.key ? <Loader2 size={12} className="animate-spin" /> : <GitMerge size={12} />} {tr('Merge')} {n} {tr('into')} {k?.job_number ?? k?.quotation_number}</button>
                       </div>
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

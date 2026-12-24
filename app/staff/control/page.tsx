@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/client'
 import { inr, todayIso, isManager, STATUS_LABELS, whatsappLink } from '@/lib/workflow'
 import { hoursAgo, daysBetween } from '@/lib/growth'
 import { useAutoRefresh } from '@/lib/auto-refresh'
+import { useI18n } from '@/lib/i18n'
 
 // Andon board: everything that is stuck today, for the CEO and the admin manager. Each line links to where it is fixed.
 
@@ -18,12 +19,13 @@ const OPEN_FILTER = '(project_created,cancelled,rejected)'
 function Section({ title, icon: Icon, tone, count, empty, children, more }: {
   title: string; icon: React.ElementType; tone: 'red' | 'amber' | 'blue' | 'green'; count: number; empty: string; children: React.ReactNode; more?: React.ReactNode
 }) {
+  const { t } = useI18n()
   const c = { red: 'text-red-600 bg-red-50', amber: 'text-amber-700 bg-amber-50', blue: 'text-blue-700 bg-blue-50', green: 'text-green-700 bg-green-50' }[tone]
   return (
     <div className={CARD}>
       <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2">
         <Icon size={16} className={c.split(' ')[0]} />
-        <h2 className="font-semibold text-sm text-slate-900">{title}</h2>
+        <h2 className="font-semibold text-sm text-slate-900">{t(title)}</h2>
         <span className={`ml-auto text-xs font-bold px-2 py-0.5 rounded-full ${count ? c : 'bg-slate-100 text-slate-400'}`}>{count}</span>
       </div>
       {count === 0 ? <p className="px-4 py-4 text-sm text-slate-400 flex items-center gap-2"><CheckCircle size={14} className="text-green-500" /> {empty}</p>
@@ -40,6 +42,7 @@ const Item = ({ href, main, sub, right }: { href: string; main: React.ReactNode;
 )
 
 export default function ControlRoom() {
+  const { t: tr, dfLocale, loc } = useI18n()
   const supabase = createClient()
   const [role, setRole] = useState<string | null>(null)
   const [d, setD] = useState<Record<string, Row[]>>({})
@@ -75,7 +78,7 @@ export default function ControlRoom() {
   useAutoRefresh(load)
 
   if (loading) return <div className="flex items-center justify-center h-screen"><Loader2 className="animate-spin text-green-600" /></div>
-  if (!isManager(role)) return <div className="p-10 text-center text-slate-500">The Control room is for the CEO and the admin manager.</div>
+  if (!isManager(role)) return <div className="p-10 text-center text-slate-500">{tr('The Control room is for the CEO and the admin manager.')}</div>
 
   const q = d.quotes ?? []
   const hasContact = q.some(x => 'first_contact_at' in x)
@@ -110,10 +113,10 @@ export default function ControlRoom() {
   const weekLeads = q.filter(x => daysBetween(x.created_at) < 7).length
 
   const kpis: [string, string | number, string][] = [
-    ['Open leads & quotations', q.length, `${weekLeads} new this week`],
+    ['Open leads & quotations', q.length, tr('{n} new this week', { n: weekLeads })],
     ['Not called within 1 hour', notCalled.length, notCalled.length ? 'call them first' : 'all contacted'],
-    ['Waiting for CEO approval', waitingCeo.length, waitingCeo.length ? `oldest ${hoursAgo(waitingCeo[waitingCeo.length - 1].updated_at ?? waitingCeo[waitingCeo.length - 1].created_at)}` : '—'],
-    ['Money to collect', inr(outstanding), `${inr(overdue.reduce((t, p) => t + due(p), 0))} overdue`],
+    ['Waiting for CEO approval', waitingCeo.length, waitingCeo.length ? tr('oldest {age}', { age: hoursAgo(waitingCeo[waitingCeo.length - 1].updated_at ?? waitingCeo[waitingCeo.length - 1].created_at) }) : '—'],
+    ['Money to collect', inr(outstanding), tr('{amount} overdue', { amount: inr(overdue.reduce((t, p) => t + due(p), 0)) })],
   ]
 
   return (
@@ -122,77 +125,77 @@ export default function ControlRoom() {
       <div className="flex-1 p-4 sm:p-6 max-w-7xl mx-auto w-full space-y-5">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {kpis.map(([l, v, s]) => (
-            <div key={l} className={`${CARD} p-4`}><p className="text-xs text-slate-500">{l}</p><p className="text-2xl font-bold text-slate-900">{v}</p><p className="text-xs text-slate-400">{s}</p></div>
+            <div key={l} className={`${CARD} p-4`}><p className="text-xs text-slate-500">{tr(l)}</p><p className="text-2xl font-bold text-slate-900">{v}</p><p className="text-xs text-slate-400">{tr(s)}</p></div>
           ))}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <Section title="Leads not called within the hour" icon={PhoneCall} tone="red" count={notCalled.length}
-            empty={hasContact ? 'Every lead has been contacted.' : 'Shows once the growth database update is run.'}>
+          <Section title={tr('Leads not called within the hour')} icon={PhoneCall} tone="red" count={notCalled.length}
+            empty={tr(hasContact ? 'Every lead has been contacted.' : 'Shows once the growth database update is run.')}>
             {notCalled.slice(0, 8).map(x => <Item key={x.id} href={`/staff/quotations/${x.id}`} main={`${x.customer_name} · ${x.mobile}`}
               sub={`${x.city ?? ''} · ${x.source ?? ''} · ${x.quotation_number}`} right={<span className="text-red-600">{hoursAgo(x.created_at)}</span>} />)}
           </Section>
-          <Section title="Waiting for the CEO's approval" icon={Hourglass} tone="amber" count={waitingCeo.length} empty="Nothing waiting.">
+          <Section title={tr('Waiting for the CEO\'s approval')} icon={Hourglass} tone="amber" count={waitingCeo.length} empty={tr('Nothing waiting.')}>
             {waitingCeo.slice(0, 8).map(x => <Item key={x.id} href={`/staff/quotations/${x.id}`} main={x.customer_name}
-              sub={`${x.quotation_number} · ${x.admin_capacity_kw ?? '?'} kW`} right={inr(x.admin_total_cost)} />)}
+              sub={tr('{quotation_number} · {v2} kW', { quotation_number: String(x.quotation_number), v2: String(x.admin_capacity_kw ?? '?') })} right={inr(x.admin_total_cost)} />)}
           </Section>
           {changeReqs.length > 0 && (
-          <Section title="Quotation change requests" icon={Hourglass} tone="amber" count={changeReqs.length} empty="">
+          <Section title={tr('Quotation change requests')} icon={Hourglass} tone="amber" count={changeReqs.length} empty="">
             {changeReqs.slice(0, 8).map(x => <Item key={x.id} href={`/staff/quotations/${x.quotation_id}`} main={`${x.quotation_requests?.customer_name ?? 'Quotation'} · ${x.requester?.full_name ?? 'Staff'}`}
               sub={`${x.quotation_requests?.quotation_number ?? ''} · ${x.reason}`} right={<span className="text-amber-600">{hoursAgo(x.created_at)}</span>} />)}
           </Section>)}
-          <Section title="Follow-ups overdue / due today" icon={Clock} tone="red" count={fuLate.length + fuToday.length} empty="No follow-up is late.">
+          <Section title={tr('Follow-ups overdue / due today')} icon={Clock} tone="red" count={fuLate.length + fuToday.length} empty={tr('No follow-up is late.')}>
             {[...fuLate, ...fuToday].sort((a, b) => Number(b.lead_temperature === 'hot') - Number(a.lead_temperature === 'hot')).slice(0, 10).map(x => (
-              <Item key={x.id} href={`/staff/quotations/${x.id}`} main={<>{x.lead_temperature === 'hot' && '🔥 '}{x.customer_name} · {STATUS_LABELS[x.status] ?? x.status}</>}
-                sub={`${x.mobile} · ${x.follow_up_count ?? 0} follow-ups so far`} right={<span className={x.next_follow_up_date < today ? 'text-red-600' : 'text-amber-600'}>{x.next_follow_up_date < today ? `${daysBetween(x.next_follow_up_date)} d late` : 'today'}</span>} />))}
+              <Item key={x.id} href={`/staff/quotations/${x.id}`} main={<>{x.lead_temperature === 'hot' && '🔥 '}{x.customer_name} · {tr(STATUS_LABELS[x.status] ?? x.status)}</>}
+                sub={tr('{mobile} · {v2} follow-ups so far', { mobile: String(x.mobile), v2: String(x.follow_up_count ?? 0) })} right={<span className={x.next_follow_up_date < today ? 'text-red-600' : 'text-amber-600'}>{x.next_follow_up_date < today ? tr('{v1} d late', { v1: String(daysBetween(x.next_follow_up_date)) }) : tr('today')}</span>} />))}
           </Section>
-          <Section title="Quotes sent but never followed up" icon={Flame} tone="amber" count={sentQuiet.length + hotNoDate.length} empty="Every shared quote has a follow-up.">
+          <Section title={tr('Quotes sent but never followed up')} icon={Flame} tone="amber" count={sentQuiet.length + hotNoDate.length} empty={tr('Every shared quote has a follow-up.')}>
             {[...sentQuiet, ...hotNoDate.filter(h => !sentQuiet.includes(h))].slice(0, 8).map(x => <Item key={x.id} href={`/staff/quotations/${x.id}`} main={x.customer_name}
-              sub={x.sent_to_customer_at ? `Sent ${daysBetween(x.sent_to_customer_at)} days ago, no follow-up logged` : 'Hot, but no next follow-up date'} right={inr(x.admin_total_cost)} />)}
+              sub={x.sent_to_customer_at ? tr('Sent {v1} days ago, no follow-up logged', { v1: String(daysBetween(x.sent_to_customer_at)) }) : tr('Hot, but no next follow-up date')} right={inr(x.admin_total_cost)} />)}
           </Section>
-          <Section title="Not given to anyone" icon={Users} tone="amber" count={unallocated.length} empty="Every new enquiry has someone on it.">
-            {unallocated.slice(0, 8).map(x => <Item key={x.id} href={`/staff/quotations/${x.id}`} main={x.customer_name} sub={`${x.city ?? ''} · ${hoursAgo(x.created_at)} ago`} right="allocate" />)}
+          <Section title={tr('Not given to anyone')} icon={Users} tone="amber" count={unallocated.length} empty={tr('Every new enquiry has someone on it.')}>
+            {unallocated.slice(0, 8).map(x => <Item key={x.id} href={`/staff/quotations/${x.id}`} main={x.customer_name} sub={tr('{v1} · {v2} ago', { v1: String(x.city ?? ''), v2: String(hoursAgo(x.created_at)) })} right="allocate" />)}
           </Section>
-          <Section title="Accepted: create the job card" icon={CheckCircle} tone="green" count={acceptedNoJob.length} empty="No accepted quote is waiting.">
-            {acceptedNoJob.slice(0, 8).map(x => <Item key={x.id} href={`/staff/quotations/${x.id}`} main={x.customer_name} sub={x.lead_temperature === 'hot' ? 'Hot: ready for the job card' : 'Mark HOT, then create the job card'} right={inr(x.admin_total_cost)} />)}
+          <Section title={tr('Accepted: create the job card')} icon={CheckCircle} tone="green" count={acceptedNoJob.length} empty={tr('No accepted quote is waiting.')}>
+            {acceptedNoJob.slice(0, 8).map(x => <Item key={x.id} href={`/staff/quotations/${x.id}`} main={x.customer_name} sub={tr(x.lead_temperature === 'hot' ? 'Hot: ready for the job card' : 'Mark HOT, then create the job card')} right={inr(x.admin_total_cost)} />)}
           </Section>
 
-          <Section title="Projects with overdue milestones" icon={AlertTriangle} tone="red" count={stuck.length} empty="Every project is on schedule.">
+          <Section title={tr('Projects with overdue milestones')} icon={AlertTriangle} tone="red" count={stuck.length} empty={tr('Every project is on schedule.')}>
             {stuck.slice(0, 8).map(rs => { const p = rs[0].projects; return (
               <Item key={rs[0].project_id} href={`/staff/projects/${rs[0].project_id}`} main={`${p?.job_number ?? ''} · ${p?.customer_name ?? ''}`}
-                sub={`${rs.length} overdue: ${rs.slice(0, 2).map(s => s.stage_name).join('; ')}${rs.length > 2 ? '…' : ''}`} right={<span className="text-red-600">{daysBetween(rs[0].planned_date)} d late</span>} />) })}
+                sub={tr('{length} overdue: {v2}{v3}', { length: String(rs.length), v2: String(rs.slice(0, 2).map(s => s.stage_name).join('; ')), v3: String(rs.length > 2 ? '…' : '') })} right={<span className="text-red-600">{daysBetween(rs[0].planned_date)} {tr('d late')}</span>} />) })}
           </Section>
-          <Section title="Customer payments overdue / due this week" icon={IndianRupee} tone="red" count={overdue.length + soon.length} empty="No payment is due."
-            more={<Link href="/staff/money" className="block px-4 py-2 text-xs text-green-700 hover:underline border-t border-slate-100">Money &amp; subsidy →</Link>}>
+          <Section title={tr('Customer payments overdue / due this week')} icon={IndianRupee} tone="red" count={overdue.length + soon.length} empty={tr('No payment is due.')}
+            more={<Link href="/staff/money" className="block px-4 py-2 text-xs text-green-700 hover:underline border-t border-slate-100">{tr('Money & subsidy →')}</Link>}>
             {[...overdue, ...soon].slice(0, 8).map(p => <li key={p.id} className="px-4 py-2.5 flex items-center gap-3">
               <Link href={`/staff/projects/${p.project_id}`} className="min-w-0 flex-1 hover:underline"><p className="truncate">{p.projects?.job_number} · {p.projects?.customer_name}</p>
-                <p className="text-xs text-slate-500 truncate">{p.milestone_name} · due {p.due_date}</p></Link>
+                <p className="text-xs text-slate-500 truncate">{p.milestone_name} {tr('· due')} {p.due_date}</p></Link>
               <span className={`text-xs font-semibold ${p.due_date < today ? 'text-red-600' : 'text-amber-600'}`}>{inr(due(p))}</span>
               {p.projects?.customer_mobile && <a target="_blank" rel="noopener noreferrer" className="text-xs text-green-700 hover:underline"
-                href={whatsappLink(p.projects.customer_mobile, `Dear ${p.projects.customer_name}, a gentle reminder from Greenergy Solar Solutions: ${inr(due(p))} for "${p.milestone_name}" on your solar project ${p.projects.job_number ?? ''} is due ${p.due_date < today ? 'since' : 'on'} ${new Date(p.due_date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}. Thank you!`)}>Remind</a>}
+                href={whatsappLink(p.projects.customer_mobile, `Dear ${p.projects.customer_name}, a gentle reminder from Greenergy Solar Solutions: ${inr(due(p))} for "${p.milestone_name}" on your solar project ${p.projects.job_number ?? ''} is due ${p.due_date < today ? 'since' : 'on'} ${new Date(p.due_date + 'T00:00:00').toLocaleDateString(loc, { day: 'numeric', month: 'short' })}. Thank you!`)}>{tr('Remind')}</a>}
             </li>)}
           </Section>
 
-          <Section title="Service jobs late or not assigned" icon={Wrench} tone="red" count={tkLate.length + tkUnassigned.filter(t => !tkLate.includes(t)).length} empty="Every service job is on time."
-            more={<Link href="/staff/service" className="block px-4 py-2 text-xs text-green-700 hover:underline border-t border-slate-100">Service →</Link>}>
+          <Section title={tr('Service jobs late or not assigned')} icon={Wrench} tone="red" count={tkLate.length + tkUnassigned.filter(t => !tkLate.includes(t)).length} empty={tr('Every service job is on time.')}
+            more={<Link href="/staff/service" className="block px-4 py-2 text-xs text-green-700 hover:underline border-t border-slate-100">{tr('Service →')}</Link>}>
             {[...tkLate, ...tkUnassigned.filter(t => !tkLate.includes(t))].slice(0, 8).map(t => <Item key={t.id} href={`/staff/service/${t.id}`} main={`${t.ticket_number} · ${t.customer_name}`}
-              sub={`${t.kind.replace('_', ' ')} · ${t.assigned_to ? 'assigned' : 'NOT assigned'}`} right={<span className={t.due_date < today ? 'text-red-600' : 'text-amber-600'}>due {t.due_date}</span>} />)}
+              sub={`${t.kind.replace('_', ' ')} · ${t.assigned_to ? 'assigned' : 'NOT assigned'}`} right={<span className={t.due_date < today ? 'text-red-600' : 'text-amber-600'}>{tr('due')} {t.due_date}</span>} />)}
           </Section>
-          <Section title="Repeat income: AMC to sell or renew" icon={IndianRupee} tone="blue" count={renewals.length + noAmc.length} empty="Every commissioned customer has an AMC."
-            more={<Link href="/staff/service?tab=amc" className="block px-4 py-2 text-xs text-green-700 hover:underline border-t border-slate-100">AMC contracts →</Link>}>
-            {renewals.slice(0, 4).map(c => <Item key={c.id} href="/staff/service?tab=amc" main={`Renew: ${c.customer_name}`} sub={`${c.contract_number} ends ${c.end_date}`} right="renew" />)}
+          <Section title={tr('Repeat income: AMC to sell or renew')} icon={IndianRupee} tone="blue" count={renewals.length + noAmc.length} empty={tr('Every commissioned customer has an AMC.')}
+            more={<Link href="/staff/service?tab=amc" className="block px-4 py-2 text-xs text-green-700 hover:underline border-t border-slate-100">{tr('AMC contracts →')}</Link>}>
+            {renewals.slice(0, 4).map(c => <Item key={c.id} href="/staff/service?tab=amc" main={`Renew: ${c.customer_name}`} sub={tr('{contract_number} ends {end_date}', { contract_number: String(c.contract_number), end_date: String(c.end_date) })} right="renew" />)}
             {noAmc.slice(0, 6).map(s => <Item key={s.project_id} href={`/staff/projects/${s.project_id}`} main={`Offer AMC: ${s.projects?.customer_name}`}
-              sub={`${s.projects?.job_number ?? ''} · ${s.projects?.capacity_kwp ?? '?'} kW · commissioned ${s.actual_date ?? ''}`} right="no AMC" />)}
+              sub={tr('{v1} · {v2} kW · commissioned {v3}', { v1: String(s.projects?.job_number ?? ''), v2: String(s.projects?.capacity_kwp ?? '?'), v3: String(s.actual_date ?? '') })} right="no AMC" />)}
           </Section>
 
-          <Section title="People: forgotten clock-outs, leave to approve, rewards to pay" icon={Users} tone="amber"
-            count={(d.att ?? []).length + (d.leaves ?? []).length + (d.rewards ?? []).length} empty="Nothing waiting.">
-            {(d.att ?? []).map(a => <Item key={a.id} href="/staff/attendance" main={`${a.profiles?.full_name ?? 'Someone'} did not clock out`} sub={`Clocked in ${new Date(a.clock_in_time).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`} right="correct" />)}
+          <Section title={tr('People: forgotten clock-outs, leave to approve, rewards to pay')} icon={Users} tone="amber"
+            count={(d.att ?? []).length + (d.leaves ?? []).length + (d.rewards ?? []).length} empty={tr('Nothing waiting.')}>
+            {(d.att ?? []).map(a => <Item key={a.id} href="/staff/attendance" main={`${a.profiles?.full_name ?? 'Someone'} did not clock out`} sub={tr('Clocked in {v1}', { v1: String(new Date(a.clock_in_time).toLocaleString(loc, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) })} right="correct" />)}
             {(d.leaves ?? []).map(l => <Item key={l.id} href="/staff/leave" main={`Leave: ${l.profiles?.full_name ?? ''}`} sub={`${l.type ?? ''} · ${l.from_date} → ${l.to_date}`} right="decide" />)}
-            {(d.rewards ?? []).length > 0 && <Item href="/staff/growth" main={`${d.rewards.length} referral reward${d.rewards.length > 1 ? 's' : ''} to pay`} sub="Thank the customers who sent you work" right={inr(d.rewards.reduce((t, r) => t + Number(r.amount), 0))} />}
+            {(d.rewards ?? []).length > 0 && <Item href="/staff/growth" main={`${d.rewards.length} referral reward${d.rewards.length > 1 ? 's' : ''} to pay`} sub={tr('Thank the customers who sent you work')} right={inr(d.rewards.reduce((t, r) => t + Number(r.amount), 0))} />}
           </Section>
         </div>
-        <p className="text-xs text-slate-400">Opening this page also sends the due alerts (leads not called, follow-ups, overdue payments, service jobs). With the background job set up, they are sent every 15 minutes anyway.</p>
+        <p className="text-xs text-slate-400">{tr('Opening this page also sends the due alerts (leads not called, follow-ups, overdue payments, service jobs). With the background job set up, they are sent every 15 minutes anyway.')}</p>
       </div>
     </div>
   )

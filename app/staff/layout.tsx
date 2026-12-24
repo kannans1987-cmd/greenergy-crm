@@ -2,6 +2,7 @@ import { cookies } from 'next/headers'
 import Sidebar from '@/components/staff/Sidebar'
 import TargetBanner from '@/components/staff/TargetBanner'
 import AutoRefresh from '@/components/staff/AutoRefresh'
+import GuideWidget from '@/components/staff/GuideWidget'
 import { LangProvider } from '@/lib/i18n'
 import { LANG_COOKIE, isLang, type Lang } from '@/lib/i18n/lang'
 import { createClient } from '@/lib/supabase/server'
@@ -33,6 +34,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
           {children}
         </main>
         <AutoRefresh />
+        <GuideWidget />
       </div>
     </LangProvider>
   )

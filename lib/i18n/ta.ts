@@ -18,10 +18,11 @@ import { MANAGE_1 } from './ta/manage-1'
 import { MANAGE_2 } from './ta/manage-2'
 import { MANAGE_3 } from './ta/manage-3'
 import { ERRORS, ERROR_PATTERNS } from './ta/errors'
+import { GUIDE } from './ta/guide'
 
 export const TA: Record<string, string> = {
   ...COMMON, ...DASHBOARD, ...TASKS, ...ATTENDANCE, ...LEAVE, ...DPR, ...PROFILE,
-  ...WORK_1, ...WORK_2, ...WORK_3, ...WORK_4, ...MILESTONES, ...MANAGE_1, ...MANAGE_2, ...MANAGE_3, ...ERRORS,
+  ...WORK_1, ...WORK_2, ...WORK_3, ...WORK_4, ...MILESTONES, ...MANAGE_1, ...MANAGE_2, ...MANAGE_3, ...ERRORS, ...GUIDE,
 }
 
 // [English pattern, Tamil replacement with $1, $2…] for text that has names or numbers inside

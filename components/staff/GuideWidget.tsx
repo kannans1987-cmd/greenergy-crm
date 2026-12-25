@@ -16,7 +16,7 @@ interface Who { enabled: boolean; name?: string; role?: string }
 const MAX = 2000
 const TOOL_LABEL: Record<string, string> = {
   my_tasks: 'Looking at your tasks…', find_task: 'Finding the task…',
-  my_job_cards: 'Looking at your job cards…', project_summary: 'Looking at the project…',
+  my_job_cards: 'Looking at your job cards…', project_summary: 'Looking at the project…', person_work: 'Looking at their work…',
 }
 const CHIPS = ['What is my role and daily routine?', 'What are my open tasks today?', 'How do I update a job card?', 'How do I close a finished task?', 'How do I use this page?']
 const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : null)

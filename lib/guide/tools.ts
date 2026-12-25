@@ -16,6 +16,11 @@ export const GUIDE_TOOLS: Anthropic.Tool[] = [
     input_schema: { type: 'object', properties: { words: { type: 'string', description: 'Words from the task title' } }, required: ['words'], additionalProperties: false },
   },
   {
+    name: 'person_work',
+    description: "Another staff member's work, found by part of their name: their open tasks (with what is overdue or blocked), finished tasks waiting for confirmation, and their field job cards. Shows only what the user may see in the portal (managers see everyone's; others mostly only tasks they gave). If several people match, it lists them so you can ask which one.",
+    input_schema: { type: 'object', properties: { name: { type: 'string', description: 'Part of the person\'s name, e.g. "Selvam"' } }, required: ['name'], additionalProperties: false },
+  },
+  {
     name: 'my_job_cards',
     description: "The user's own field job cards (one per person per project): stage 1–9, status, project and when it was last updated.",
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
@@ -71,7 +76,18 @@ function taskLine(t: TaskRow, who: Map<string, string>, proj: Map<string, string
   return bits.join(' · ')
 }
 
-const TASK_COLS = 'id, title, status, priority, due_date, due_time, start_time, end_time, site, blocked, blocked_reason, assigned_to, assigned_by, project_id, returned_reason, confirmed_at'
+async function jobCards(supabase: SupabaseClient, person: string, none: string) {
+  const { data, error } = await supabase.from('job_cards')
+    .select('id, job_card_number, project_id, role_in_project, current_stage, status, start_date, end_date, updated_at')
+    .eq('employee_id', person).order('updated_at', { ascending: false }).limit(20)
+  if (error) return 'Could not read job cards right now.'
+  const rows = (data ?? []) as { id: string; job_card_number: string | null; project_id: string | null; role_in_project: string | null; current_stage: number | null; status: string | null; start_date: string | null; end_date: string | null; updated_at: string }[]
+  if (!rows.length) return none
+  const proj = await projects(supabase, rows.map(r => r.project_id))
+  return rows.map(r => `- ${val(r.job_card_number)} · project: ${proj.get(r.project_id ?? '') ?? '-'} · stage ${val(r.current_stage)} ${JOB_STAGES[r.current_stage ?? 0] ?? ''} · status: ${val(r.status)} · role: ${rec(r.role_in_project)} · last updated: ${r.updated_at.slice(0, 10)}`).join('\n')
+}
+
+const TASK_COLS ='id, title, status, priority, due_date, due_time, start_time, end_time, site, blocked, blocked_reason, assigned_to, assigned_by, project_id, returned_reason, confirmed_at'
 
 export async function runGuideTool(supabase: SupabaseClient, me: string, name: string, input: Record<string, unknown>, today: string): Promise<string> {
   if (name === 'my_tasks') {
@@ -112,15 +128,43 @@ export async function runGuideTool(supabase: SupabaseClient, me: string, name: s
       .filter(Boolean).join('\n')).join('\n')
   }
 
-  if (name === 'my_job_cards') {
-    const { data, error } = await supabase.from('job_cards')
-      .select('id, job_card_number, project_id, role_in_project, current_stage, status, start_date, end_date, updated_at')
-      .eq('employee_id', me).order('updated_at', { ascending: false }).limit(20)
-    if (error) return 'Could not read job cards right now.'
-    const rows = (data ?? []) as { id: string; job_card_number: string | null; project_id: string | null; role_in_project: string | null; current_stage: number | null; status: string | null; start_date: string | null; end_date: string | null; updated_at: string }[]
-    if (!rows.length) return 'You have no field job cards.'
-    const proj = await projects(supabase, rows.map(r => r.project_id))
-    return rows.map(r => `- ${val(r.job_card_number)} · project: ${proj.get(r.project_id ?? '') ?? '-'} · stage ${val(r.current_stage)} ${JOB_STAGES[r.current_stage ?? 0] ?? ''} · status: ${val(r.status)} · role: ${rec(r.role_in_project)} · last updated: ${r.updated_at.slice(0, 10)}`).join('\n')
+  if (name === 'my_job_cards') return jobCards(supabase, me, 'You have no field job cards.')
+
+  if (name === 'person_work') {
+    const q = String(input.name ?? '').replace(/[%_,()*\\]/g, ' ').trim().slice(0, 60)
+    if (q.length < 2) return 'Say part of the person\'s name.'
+    const { data: people, error } = await supabase.from('profiles').select('id, full_name, designation')
+      .eq('status', 'active').ilike('full_name', `%${q}%`).order('full_name').limit(6)
+    if (error) return 'Could not read staff right now.'
+    const matches = (people ?? []) as { id: string; full_name: string; designation: string | null }[]
+    // Asking about someone else: leave the user out when another person also matches ("Selvam" → not Kannan Selvam)
+    const others = matches.filter(p => p.id !== me)
+    const found = others.length ? others : matches
+    if (!found.length) return `No active staff member found whose name contains ${rec(q)}.`
+    if (found.length > 1) return `Several people match ${rec(q)}. Ask the user which one they mean:\n${found.map(p => `- ${rec(p.full_name)}${p.designation ? ` (${rec(p.designation)})` : ''}`).join('\n')}`
+    const p = found[0]
+    if (p.id === me) return 'That is the user themselves: use my_tasks and my_job_cards instead.'
+    const [open, waiting] = await Promise.all([
+      supabase.from('tasks').select(TASK_COLS).eq('assigned_to', p.id).in('status', ['pending', 'in_progress', 'review'])
+        .order('due_date', { ascending: true, nullsFirst: false }).limit(40),
+      supabase.from('tasks').select(TASK_COLS).eq('assigned_to', p.id).eq('status', 'completed').is('confirmed_at', null)
+        .order('updated_at', { ascending: false }).limit(20),
+    ])
+    if (open.error || waiting.error) return 'Could not read tasks right now.'
+    const tasks = [...(open.data ?? []), ...(waiting.data ?? [])] as TaskRow[]
+    const [who, proj] = await Promise.all([names(supabase, tasks.flatMap(t => [t.assigned_by, t.assigned_to])), projects(supabase, tasks.map(t => t.project_id))])
+    const mine = (open.data ?? []) as TaskRow[]
+    const overdue = mine.filter(t => t.due_date && t.due_date < today).length
+    const blocked = mine.filter(t => t.blocked).length
+    return [
+      `${rec(p.full_name)}${p.designation ? ` (${rec(p.designation)})` : ''}. Today is ${today}. Only tasks the user is allowed to see are counted.`,
+      `Open tasks: ${mine.length} (${overdue} past their due date, ${blocked} blocked).`,
+      ...mine.map(t => taskLine(t, who, proj, me)),
+      `\nFinished, waiting for the giver to confirm: ${(waiting.data ?? []).length}`,
+      ...((waiting.data ?? []) as TaskRow[]).map(t => taskLine(t, who, proj, me)),
+      `\nField job cards:`,
+      await jobCards(supabase, p.id, 'None that the user can see.'),
+    ].join('\n')
   }
 
   if (name === 'project_summary') {

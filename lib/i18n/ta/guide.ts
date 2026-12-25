@@ -19,6 +19,7 @@ export const GUIDE: Record<string, string> = {
   'Finding the task…': 'Task-ஐத் தேடுகிறது…',
   'Looking at your job cards…': 'உங்கள் Job Cards-ஐப் பார்க்கிறது…',
   'Looking at the project…': 'Project-ஐப் பார்க்கிறது…',
+  'Looking at their work…': 'அவருடைய வேலையைப் பார்க்கிறது…',
   'Site crew': 'களப் பணியாளர்',
   'Sales staff': 'விற்பனைக் குழு',
   // /api/chat messages

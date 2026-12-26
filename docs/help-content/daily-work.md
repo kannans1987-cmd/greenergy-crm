@@ -83,6 +83,42 @@ Clocking out without a location is allowed, but it is marked for the CEO to chec
 <TO FILL: office hours, the late rule and the lunch time, as the CEO has set them.>
 
 <!-- article
+slug: vehicle-km
+category: task_howto
+title: How to enter vehicle km at clock-out
+pages: /staff/attendance
+keywords: vehicle, km, kilometre, odometer, reading, petrol, electric, EV, travel allowance, வாகனம், கிலோமீட்டர்
+sort: 34
+-->
+# How to enter vehicle km at clock-out
+
+For staff the CEO has ticked **Vehicle km** in **User Management**. The km for the whole day are paid at the CEO's rate per km (one rate for petrol, one for electric), after the CEO approves the day. That trip is office → site → office.
+
+**Every morning:** before you leave, note your vehicle's odometer reading.
+
+**At the last clock-out of the day:**
+1. Press **Clock Out**.
+2. Field and Anywhere staff are asked **Is this your last clock-out today?**
+   - Going on to another site? Press **No, going to the next site**. Nothing more is asked.
+   - Office staff going for lunch: press **No, going for lunch**.
+3. If it is your last clock-out, press **Yes, done for the day**.
+4. Choose the vehicle you used today: **Petrol**, **Electric**, or **No own vehicle**. Choose **No own vehicle** if you went in the company vehicle or with a colleague.
+5. Enter **Odometer at start (morning)** and **Odometer now**. The screen shows the km for today.
+6. Press **Clock Out**. The readings must be entered: you cannot clock out without them.
+
+**Forgot to mark your last clock-out?**
+- **Attendance** shows **Vehicle km missing**.
+- Press **Enter km** to add the readings, for up to 7 days back. The day is marked "entered later".
+- For older days, ask the CEO.
+
+**Rules the CRM checks:**
+- The reading now must be more than the starting reading.
+- A day can have at most the CEO's limit (400 km to start with).
+- A starting reading below your last reading is flagged for the CEO.
+
+The CEO sees each day with a GPS estimate next to it, and approves it, approves fewer km, or rejects it with a reason. If a day is rejected, you are told why.
+
+<!-- article
 slug: leave
 category: screen_guide
 title: Applying for leave or permission

@@ -129,6 +129,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, attendance_monitor: on })
     }
 
+    if (action === 'vehicle_km') {
+      const on = value === true
+      const { error } = await admin.from('profiles').update({ vehicle_km: on }).eq('id', user_id)
+      if (error) throw new Error(/vehicle_km/.test(error.message)
+        ? 'The database needs the vehicle km update first (supabase/vehicle_km_v1.sql).' : error.message)
+      await audit('staff_vehicle_km', `${target.full_name} ${on ? 'must now enter vehicle km at the last clock-out' : 'no longer enters vehicle km'}.`)
+      return NextResponse.json({ ok: true, vehicle_km: on })
+    }
+
     if (action === 'invoice_access') {
       const on = value === true
       const { error } = await admin.from('profiles').update({ invoice_access: on }).eq('id', user_id)

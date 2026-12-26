@@ -8,6 +8,7 @@ import { getBestFix, coarseHelp, COARSE_M, type Fix } from '@/lib/geo'
 import Avatar from '@/components/staff/Avatar'
 import AttendanceReport from '@/components/staff/AttendanceReport'
 import AddAttendance from '@/components/staff/AddAttendance'
+import { VehicleKmClockOut, VehicleKmMissing, type KmEntry } from '@/components/staff/VehicleKm'
 import { MapPin, Clock, CheckCircle, AlertTriangle, LogIn, LogOut, Building2, HardHat, Users, Settings, Trash2, Smartphone, Wrench, Car } from 'lucide-react'
 import { useAutoRefresh } from '@/lib/auto-refresh'
 import { useI18n } from '@/lib/i18n'
@@ -173,6 +174,9 @@ export default function AttendancePage() {
   const [role,            setRole]            = useState<string>('employee')
   const [allocLevel,      setAllocLevel]      = useState<string | null>(null)
   const [monitor,         setMonitor]         = useState(false)   // attendance_monitor_v1.sql
+  const [vehicleKm,       setVehicleKm]       = useState(false)   // vehicle_km_v1.sql: readings at the last clock-out
+  const [kmAsk,           setKmAsk]           = useState(false)
+  const [kmKey,           setKmKey]           = useState(0)
   const [projects,        setProjects]        = useState<Project[]>([])
   const [offices,         setOffices]         = useState<Office[]>([])
   const [workType,        setWorkType]        = useState<'office' | 'site' | 'service' | 'outside' | 'anywhere'>('office')
@@ -327,6 +331,7 @@ export default function AttendancePage() {
     if (me?.role) setRole(me.role)
     setAllocLevel(me?.allocation_level ?? null)
     setMonitor(!!me?.attendance_monitor)
+    setVehicleKm(me?.vehicle_km === true)
     const m: Mode = me?.attendance_mode === 'field' ? 'field' : me?.attendance_mode === 'anywhere' ? 'anywhere' : 'office'
     setMode(m)
     if (m === 'field') setWorkType(w => w === 'office' ? 'site' : w)
@@ -508,10 +513,12 @@ export default function AttendancePage() {
     }
   }
 
-  const handleClockOut = async () => {
+  const handleClockOut = async (km?: KmEntry) => {
     if (!openRec) return
     const breakLeft = !multi && todayRecs.length <= breaksPerDay
-    if (!window.confirm(multi
+    // Vehicle km: the form below asks first (last clock-out of the day → vehicle and readings)
+    if (vehicleKm && !km) { setKmAsk(true); return }
+    if (!km && !window.confirm(multi
       ? t('Clock out of this session? You can clock in again when you reach the next site.')
       : breakLeft ? t('Clock out now?\n\nGoing for lunch: you have {lunch}, counted from now (back by {back}). Clock in again at the office when you are back.\nLeaving for the day: that is fine too.', { lunch: lunchText, back: hmLabel(nowIst + lunchMin) })
       : t('Clock out now? You cannot clock in again today.'))) return
@@ -531,8 +538,11 @@ export default function AttendancePage() {
         p_lng:      fix?.longitude ?? null,
         p_accuracy: fix?.accuracy ?? null,
         p_address:  address,
+        ...(vehicleKm && km ? { p_last: km.last, p_vehicle: km.vehicle ?? null, p_odo_start: km.start ?? null, p_odo_end: km.end ?? null } : {}),
       })
       if (error) throw new Error(friendly(error.message))
+      setKmAsk(false)
+      if (km?.last) setKmKey(k => k + 1)
       const { data } = await supabase.from('attendance').select(SELECT).eq('id', recId as string).single()
       const rec = data as AttendanceRecord
       setTodayRecs(rs => rs.map(r => r.id === rec.id ? rec : r))
@@ -977,14 +987,21 @@ export default function AttendancePage() {
                   </button>
                 )}
 
-                <button
-                  onClick={isClockedIn ? handleClockOut : handleClockIn}
+                {isClockedIn && kmAsk && (
+                  <VehicleKmClockOut userId={userId} busy={loading}
+                    askLast={multi || todayRecs.length <= breaksPerDay}
+                    nextLabel={multi ? 'No, going to the next site' : 'No, going for lunch'}
+                    onDone={km => handleClockOut(km)} onCancel={() => setKmAsk(false)} />
+                )}
+                {!(isClockedIn && kmAsk) && <button
+                  onClick={isClockedIn ? () => handleClockOut() : handleClockIn}
                   disabled={loading || !canClock || (!isClockedIn && workType === 'site' && !selectedProject) || (!isClockedIn && workType === 'service' && !selectedTicket) || (!isClockedIn && workType === 'outside' && (!purpose || (outsideNeedsNote && purposeNote.trim().length < 3))) || (!isClockedIn && workType === 'office' && activeOffices.length === 0)}
                   className={`w-full py-4 rounded-xl font-bold text-white text-lg transition-all disabled:opacity-50 flex items-center justify-center gap-3 shadow-lg ${
                     isClockedIn ? 'bg-red-500 hover:bg-red-600 shadow-red-200' : 'bg-green-600 hover:bg-green-700 shadow-green-200'}`}>
                   {loading ? <div className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                     : isClockedIn ? <><LogOut size={22} /> {t('Clock Out')}</> : <><LogIn size={22} /> {t('Clock In')}</>}
-                </button>
+                </button>}
+                {vehicleKm && <VehicleKmMissing userId={userId} refreshKey={kmKey} />}
 
                 <p className="text-xs text-slate-400 text-center">📍 {t('Your GPS location is recorded when you clock in and out. Allow “Location” when the phone asks.')}</p>
                 <p className="text-xs text-slate-500 text-center">🕘 {t('Office hours')} {hmLabel(hm(hours.start))} – {hmLabel(hm(hours.end))} · {t('on time until')} {hmLabel(hm(hours.start) + hours.grace)}</p>

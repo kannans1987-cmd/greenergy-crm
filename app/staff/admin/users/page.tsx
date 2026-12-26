@@ -24,6 +24,7 @@ interface Employee {
   quotation_view?: boolean
   invoice_access?: boolean
   attendance_monitor?: boolean   // attendance_monitor_v1.sql
+  vehicle_km?: boolean           // vehicle_km_v1.sql
   bdm_team?: boolean
   pm_team?: boolean
   dpr_required?: boolean | null
@@ -202,6 +203,15 @@ export default function UserManagementPage() {
       await manage({ user_id: emp.id, action: 'attendance_monitor', value: on })
       setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, attendance_monitor: on } : e))
       showToast(on ? tr('✅ {full_name} can now see everyone\'s attendance (view only)', { full_name: String(emp.full_name) }) : tr('{full_name} no longer sees everyone\'s attendance', { full_name: String(emp.full_name) }))
+    } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
+  }
+
+  // "Vehicle km": odometer readings at the last clock-out of the day (vehicle_km_v1.sql)
+  const handleVehicleKm = async (emp: Employee, on: boolean) => {
+    try {
+      await manage({ user_id: emp.id, action: 'vehicle_km', value: on })
+      setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, vehicle_km: on } : e))
+      showToast(on ? tr('✅ {full_name} will enter vehicle km at the last clock-out each day', { full_name: String(emp.full_name) }) : tr('{full_name} no longer enters vehicle km', { full_name: String(emp.full_name) }))
     } catch (err: unknown) { showToast(`❌ ${err instanceof Error ? err.message : 'Failed'}`) }
   }
 
@@ -610,6 +620,13 @@ ${a.link}`
                             <input type="checkbox" checked={!!emp.attendance_monitor} onChange={e => handleAttendanceMonitor(emp, e.target.checked)}
                               className="accent-green-600" aria-label={tr('Attendance view all for {full_name}', { full_name: String(emp.full_name) })} />
                             {tr('Attendance · view all')}
+                          </label>
+                        )}
+                        {(emp.role === 'employee' || emp.role === 'task_manager') && !lockedRow(emp) && (
+                          <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer whitespace-nowrap" title={tr('Enter the vehicle used (petrol / electric) and the odometer readings at the last clock-out of the day. Paid per km at the rates on the Attendance report.')}>
+                            <input type="checkbox" checked={!!emp.vehicle_km} onChange={e => handleVehicleKm(emp, e.target.checked)}
+                              className="accent-green-600" aria-label={tr('Vehicle km for {full_name}', { full_name: String(emp.full_name) })} />
+                            {tr('Vehicle km')}
                           </label>
                         )}
                       </td>

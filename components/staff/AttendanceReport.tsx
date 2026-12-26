@@ -5,6 +5,7 @@
 // Only the CEO sanctions amounts and edits the welfare rules.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import AddAttendance from '@/components/staff/AddAttendance'
+import VehicleKmReport from '@/components/staff/VehicleKmReport'
 import { createClient } from '@/lib/supabase/client'
 import { attendanceWorkbook } from '@/lib/attendance-xlsx'
 import { downloadBlob } from '@/lib/xlsx-write'
@@ -416,6 +417,7 @@ export default function AttendanceReport({ isCeo, seesTeam }: { isCeo: boolean; 
             })}
           </ul>
         </div>)}
+      <VehicleKmReport from={from} to={to} view={view} isCeo={isCeo} seesTeam={seesTeam} />
       {isCeo && addFor && (
         <AddAttendance person={{ id: addFor.employee_id, full_name: addFor.full_name }} day={addFor.day} hasAbsence={addFor.leave_type === 'absence'}
           onClose={() => setAddFor(null)} onSaved={m => { setAddFor(null); flash(m); load() }} />)}

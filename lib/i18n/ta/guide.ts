@@ -24,6 +24,7 @@ export const GUIDE: Record<string, string> = {
   'Sales staff': 'விற்பனைக் குழு',
   // /api/chat messages
   "Couldn't reach the assistant. Please try again.": 'உதவியாளரை அடைய முடியவில்லை. மீண்டும் முயற்சிக்கவும்.',
+  'The answer stopped before it finished. Please try again, or ask a shorter question.': 'பதில் முடிவதற்குள் நின்றுவிட்டது. மீண்டும் முயற்சிக்கவும், அல்லது கேள்வியைச் சுருக்கமாகக் கேளுங்கள்.',
   'The assistant is busy. Please try again in a minute.': 'உதவியாளர் இப்போது பிஸியாக உள்ளது. ஒரு நிமிடம் கழித்து முயற்சிக்கவும்.',
   'Too many questions in a minute. Please wait a little.': 'ஒரு நிமிடத்தில் நிறையக் கேள்விகள். சற்று பொறுங்கள்.',
   "You have reached today's limit of questions. Please try again tomorrow.": 'இன்றைய கேள்வி வரம்பு முடிந்தது. நாளை மீண்டும் முயற்சிக்கவும்.',

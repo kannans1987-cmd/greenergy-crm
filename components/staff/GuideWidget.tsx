@@ -69,7 +69,7 @@ export default function GuideWidget() {
       }
       const reader = res.body.getReader()
       const dec = new TextDecoder()
-      let buf = ''
+      let buf = '', finished = false
       for (;;) {
         const { value, done } = await reader.read()
         if (done) break
@@ -81,10 +81,12 @@ export default function GuideWidget() {
           try { ev = JSON.parse(line) } catch { continue }
           if (ev.t === 'text') { setTool(null); patch(m => ({ ...m, text: m.text + (ev.d ?? '') })) }
           else if (ev.t === 'tool') setTool(ev.name ?? null)
-          else if (ev.t === 'done') patch(m => ({ ...m, id: ev.id ?? null, status: ev.status }))
-          else if (ev.t === 'error') patch(m => ({ ...m, text: (m.text ? m.text + '\n\n' : '') + t(ev.msg ?? "Couldn't reach the assistant. Please try again."), error: !m.text }))
+          else if (ev.t === 'done') { finished = true; patch(m => ({ ...m, id: ev.id ?? null, status: ev.status })) }
+          else if (ev.t === 'error') { finished = true; patch(m => ({ ...m, text: (m.text ? m.text + '\n\n' : '') + t(ev.msg ?? "Couldn't reach the assistant. Please try again."), error: !m.text })) }
         }
       }
+      // The connection closed before the answer finished (e.g. the server ran out of time)
+      if (!finished) patch(m => ({ ...m, text: (m.text ? m.text + '\n\n' : '') + t('The answer stopped before it finished. Please try again, or ask a shorter question.'), error: !m.text }))
     } catch {
       patch(m => ({ ...m, text: t("Couldn't reach the assistant. Please try again."), error: true }))
     } finally {

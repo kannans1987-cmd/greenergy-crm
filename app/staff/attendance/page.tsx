@@ -8,7 +8,7 @@ import { getBestFix, coarseHelp, COARSE_M, type Fix } from '@/lib/geo'
 import Avatar from '@/components/staff/Avatar'
 import AttendanceReport from '@/components/staff/AttendanceReport'
 import AddAttendance from '@/components/staff/AddAttendance'
-import { VehicleKmClockOut, VehicleKmMissing, type KmEntry } from '@/components/staff/VehicleKm'
+import { VehicleKmMorning, VehicleKmClockOut, VehicleKmMissing, type KmEntry } from '@/components/staff/VehicleKm'
 import { MapPin, Clock, CheckCircle, AlertTriangle, LogIn, LogOut, Building2, HardHat, Users, Settings, Trash2, Smartphone, Wrench, Car } from 'lucide-react'
 import { useAutoRefresh } from '@/lib/auto-refresh'
 import { useI18n } from '@/lib/i18n'
@@ -538,7 +538,8 @@ export default function AttendancePage() {
         p_lng:      fix?.longitude ?? null,
         p_accuracy: fix?.accuracy ?? null,
         p_address:  address,
-        ...(vehicleKm && km ? { p_last: km.last, p_vehicle: km.vehicle ?? null, p_odo_start: km.start ?? null, p_odo_end: km.end ?? null } : {}),
+        ...(vehicleKm && km ? { p_last: km.last, p_vehicle: km.vehicle ?? null, p_odo_start: km.start ?? null, p_odo_end: km.end ?? null,
+          p_start_photo: km.startPhoto ?? null, p_end_photo: km.endPhoto ?? null } : {}),
       })
       if (error) throw new Error(friendly(error.message))
       setKmAsk(false)
@@ -987,6 +988,9 @@ export default function AttendancePage() {
                   </button>
                 )}
 
+                {vehicleKm && !kmAsk && (
+                  <VehicleKmMorning userId={userId} clockedInToday={todayRecs.some(r => !!r.clock_in_time)} refreshKey={kmKey} />
+                )}
                 {isClockedIn && kmAsk && (
                   <VehicleKmClockOut userId={userId} busy={loading}
                     askLast={multi || todayRecs.length <= breaksPerDay}

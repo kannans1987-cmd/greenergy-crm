@@ -85,16 +85,21 @@ Clocking out without a location is allowed, but it is marked for the CEO to chec
 <!-- article
 slug: vehicle-km
 category: task_howto
-title: How to enter vehicle km at clock-out
+title: How to enter vehicle km with odometer photos
 pages: /staff/attendance
-keywords: vehicle, km, kilometre, odometer, reading, petrol, electric, EV, travel allowance, வாகனம், கிலோமீட்டர்
+keywords: vehicle, km, kilometre, odometer, reading, photo, camera, petrol, electric, EV, travel allowance, வாகனம், கிலோமீட்டர், மீட்டர், புகைப்படம்
 sort: 34
 -->
-# How to enter vehicle km at clock-out
+# How to enter vehicle km with odometer photos
 
 For staff the CEO has ticked **Vehicle km** in **User Management**. The km for the whole day are paid at the CEO's rate per km (one rate for petrol, one for electric), after the CEO approves the day. That trip is office → site → office.
 
-**Every morning:** before you leave, note your vehicle's odometer reading.
+**Every morning, after your first clock-in:**
+1. **Attendance** shows **Vehicle km: morning reading (required)**.
+2. Choose the vehicle you are using today: **Petrol**, **Electric**, or **No own vehicle**. Choose **No own vehicle** if you go in the company vehicle or with a colleague; nothing more is asked.
+3. Press **Take odometer photo**. The phone camera opens: photograph the odometer so the total (ODO) number is clear, not the trip meter.
+4. The CRM reads the number from the photo and fills it in. Check it matches the odometer, and correct it if it does not.
+5. Press **Save**.
 
 **At the last clock-out of the day:**
 1. Press **Clock Out**.
@@ -102,21 +107,25 @@ For staff the CEO has ticked **Vehicle km** in **User Management**. The km for t
    - Going on to another site? Press **No, going to the next site**. Nothing more is asked.
    - Office staff going for lunch: press **No, going for lunch**.
 3. If it is your last clock-out, press **Yes, done for the day**.
-4. Choose the vehicle you used today: **Petrol**, **Electric**, or **No own vehicle**. Choose **No own vehicle** if you went in the company vehicle or with a colleague.
-5. Enter **Odometer at start (morning)** and **Odometer now**. The screen shows the km for today.
-6. Press **Clock Out**. The readings must be entered: you cannot clock out without them.
+4. Your morning reading is shown. Press **Take odometer photo** for the odometer now, and check the number it reads. The screen shows the km for today.
+5. Press **Clock Out**. The photo and reading are required: you cannot clock out without them.
+- Used a different vehicle in the afternoon? Press **I used a different vehicle** and enter both readings with photos.
+- Missed the morning photo? You are asked for both photos at clock-out, and the CEO sees that the morning photo was taken late.
+
+**Tips for a good photo:** hold the phone steady, avoid glare on the display, and make sure the whole ODO number is in the photo.
 
 **Forgot to mark your last clock-out?**
-- **Attendance** shows **Vehicle km missing**.
-- Press **Enter km** to add the readings, for up to 7 days back. The day is marked "entered later".
+- **Attendance** shows **Vehicle km missing** for that day.
+- Press **Enter km** to type the readings, for up to 7 days back. No photo is needed, but the day is marked "entered later".
 - For older days, ask the CEO.
 
 **Rules the CRM checks:**
 - The reading now must be more than the starting reading.
 - A day can have at most the CEO's limit (400 km to start with).
 - A starting reading below your last reading is flagged for the CEO.
+- A typed reading that differs from what the photo shows is flagged for the CEO.
 
-The CEO sees each day with a GPS estimate next to it, and approves it, approves fewer km, or rejects it with a reason. If a day is rejected, you are told why.
+The CEO sees each day with both photos and a GPS estimate next to it, and approves it, approves fewer km, or rejects it with a reason. If a day is rejected, you are told why.
 
 <!-- article
 slug: leave

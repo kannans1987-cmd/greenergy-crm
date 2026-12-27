@@ -1,7 +1,7 @@
 'use client'
 
 // Vehicle km on the Attendance report (supabase/vehicle_km_v1.sql): each day's vehicle, odometer readings, km,
-// a GPS estimate, and the amount at the CEO's per-km rate (petrol / electric). The CEO sets the rates, approves
+// the odometer photos and what the AI read from them (vehicle_km_photo_v1.sql), a GPS estimate, and the amount at the CEO's per-km rate (petrol / electric). The CEO sets the rates, approves
 // (or approves fewer km), rejects with a reason, and enters missing days. Team viewers see everyone; others see themselves.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
@@ -11,6 +11,7 @@ import { Car, Download, Settings2 } from 'lucide-react'
 import { downloadBlob } from '@/lib/xlsx-write'
 import { vehicleKmWorkbook, type KmDay } from '@/lib/vehicle-km-xlsx'
 import { VEHICLE_LABEL, type Vehicle } from './VehicleKm'
+import { odoPhotoUrls } from '@/lib/odo-photo'
 
 interface Rates { petrol_rate: number | null; ev_rate: number | null; max_day_km: number }
 const DEFAULT_RATES: Rates = { petrol_rate: null, ev_rate: null, max_day_km: 400 }
@@ -35,6 +36,7 @@ export default function VehicleKmReport({ from, to, view, isCeo, seesTeam }: { f
   const [msg, setMsg] = useState('')
   const [edit, setEdit] = useState<Record<string, { km?: string; note?: string; vehicle?: Vehicle; start?: string; end?: string; set?: boolean }>>({})
   const [needsDb, setNeedsDb] = useState(false)
+  const [photos, setPhotos] = useState<Record<string, string>>({})   // path → short-lived link (private bucket)
 
   const load = useCallback(async () => {
     const [{ data, error }, { data: cfg }] = await Promise.all([
@@ -43,7 +45,9 @@ export default function VehicleKmReport({ from, to, view, isCeo, seesTeam }: { f
     ])
     if (error) { setNeedsDb(/vehicle_km_days|schema cache|does not exist/i.test(error.message)); setRows([]); return }
     setNeedsDb(false)
-    setRows((data ?? []) as KmDay[])
+    const list = (data ?? []) as KmDay[]
+    setRows(list)
+    odoPhotoUrls(supabase, list.flatMap(d => [d.start_photo ?? '', d.end_photo ?? ''])).then(setPhotos)
     const r = { ...DEFAULT_RATES, ...((cfg?.data as Partial<Rates> | null) ?? {}) }
     setRates(r); setDraft({ petrol: r.petrol_rate == null ? '' : String(r.petrol_rate), ev: r.ev_rate == null ? '' : String(r.ev_rate), max: String(r.max_day_km ?? 400) })
   }, [from, to])   // eslint-disable-line react-hooks/exhaustive-deps
@@ -177,6 +181,16 @@ export default function VehicleKmReport({ from, to, view, isCeo, seesTeam }: { f
                     {d.vehicle !== 'none' && <> · {km(d.start_km)} → {km(d.end_km)} = <strong>{km(d.km)} km</strong></>}
                     {d.approved_km != null && d.status === 'approved' && Number(d.approved_km) !== Number(d.km) && <span className="text-green-700"> ({t('approved {n} km', { n: km(d.approved_km) })})</span>}
                   </span> : <span className="text-slate-400">{d.sessions ? t('{n} sessions', { n: d.sessions }) : ''}</span>}
+                  {(d.start_photo || d.end_photo) && <span className="flex items-center gap-1">
+                    {([['start', d.start_photo, d.start_read, d.start_km], ['end', d.end_photo, d.end_read, d.end_km]] as const).map(([k, path, read, typed]) => path && photos[path] ? (
+                      <a key={k} href={photos[path]} target="_blank" rel="noreferrer"
+                        title={`${t(k === 'start' ? 'Morning photo' : 'Evening photo')}: ${read == null ? t('the AI could not read it') : t('the AI read {n}', { n: km(read) })}`}
+                        className={`relative block h-9 w-12 overflow-hidden rounded border ${read != null && typed != null && Math.abs(Number(read) - Number(typed)) >= 1 ? 'border-red-400' : 'border-slate-200'}`}>
+                        <img src={photos[path]} alt="" className="h-full w-full object-cover" />
+                        <span className="absolute bottom-0 left-0 bg-black/60 px-0.5 text-[8px] leading-tight text-white">{k === 'start' ? 'AM' : 'PM'}</span>
+                      </a>) : null)}
+                  </span>}
+                  {d.vehicle && d.vehicle !== 'none' && !d.start_photo && !d.end_photo && d.end_km != null && <span className="text-[11px] px-1.5 rounded bg-slate-100 text-slate-500">{t('no photo')}</span>}
                   {d.gps_km != null && d.vehicle !== 'none' && <span className={`text-[11px] px-1.5 rounded ${gpsGap(d) ? 'bg-red-50 text-red-700' : 'bg-slate-50 text-slate-500'}`} title={t('Straight line from the office through each clock-in and clock-out and back. Roads are longer.')}>GPS ≈ {km(d.gps_km)} km</span>}
                   {d.flags && <span className="text-[11px] px-1.5 rounded bg-red-50 text-red-700">⚠ {d.flags}</span>}
                   {d.entered_late && <span className="text-[11px] px-1.5 rounded bg-blue-50 text-blue-700">{t('entered later')}</span>}

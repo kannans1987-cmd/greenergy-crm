@@ -8,6 +8,7 @@ export interface KmDay {
   vehicle: 'petrol' | 'ev' | 'none' | null; start_km: number | null; end_km: number | null; km: number | null; gps_km: number | null
   status: 'pending' | 'approved' | 'rejected' | 'missing' | 'not_yet'; approved_km: number | null; rate: number | null; amount: number | null
   entered_late: boolean; flags: string | null; note: string | null
+  start_photo?: string | null; end_photo?: string | null; start_read?: number | null; end_read?: number | null   // vehicle_km_photo_v1.sql
 }
 
 const MONEY = '"₹"#,##0.00;-"₹"#,##0.00;"–"'
@@ -66,7 +67,7 @@ export function vehicleKmWorkbook(opts: { rows: KmDay[]; from: string; to: strin
 
   // ---------- Every day ----------
   const dHead = ['Name', 'Date', 'Day', 'Clock-ins', 'First in', 'Last out', 'Vehicle', 'Start reading', 'End reading', 'km', 'GPS estimate km',
-    'Status', 'Approved km', 'Rate ₹/km', 'Amount', 'Entered later', 'Warning', 'Note']
+    'Start photo reads', 'End photo reads', 'Status', 'Approved km', 'Rate ₹/km', 'Amount', 'Entered later', 'Warning', 'Note']
   const dRows: XCell[][] = [
     [cell(`${company} — Vehicle km, day by day`, { bold: true, size: 14, border: false })],
     [cell(subtitle, { italic: true, color: '64748B', border: false })], [],
@@ -77,6 +78,8 @@ export function vehicleKmWorkbook(opts: { rows: KmDay[]; from: string; to: strin
     dRows.push([cell(d.full_name), cell(excelDate(d.day), { fmt: 'dd-mmm-yyyy' }), cell(dLabel(d.day, { weekday: 'short' })), cell(d.sessions, { align: 'center' }),
       cell(tm(d.first_in)), cell(d.open_session && !d.last_out ? 'not clocked out' : tm(d.last_out)), cell(d.vehicle ? VEH[d.vehicle] : ''),
       cell(d.start_km, { fmt: KM }), cell(d.end_km, { fmt: KM }), cell(d.km, { fmt: KM, bold: true }), cell(d.gps_km, { fmt: KM, color: '64748B' }),
+      cell(d.start_photo ? d.start_read ?? 'not readable' : d.vehicle && d.vehicle !== 'none' ? 'no photo' : '', { fmt: KM, color: '64748B' }),
+      cell(d.end_photo ? d.end_read ?? 'not readable' : d.vehicle && d.vehicle !== 'none' ? 'no photo' : '', { fmt: KM, color: '64748B' }),
       cell(STATUS[d.status] ?? d.status, { color: red ? 'B91C1C' : d.status === 'approved' ? '166534' : undefined }),
       cell(d.approved_km, { fmt: KM }), cell(d.rate, { fmt: MONEY }), cell(d.amount, { fmt: MONEY }),
       cell(d.entered_late ? 'Yes' : ''), cell(d.flags ?? '', { color: 'B91C1C' }), cell(d.note ?? '')])
@@ -84,7 +87,7 @@ export function vehicleKmWorkbook(opts: { rows: KmDay[]; from: string; to: strin
 
   return buildXlsx([
     { name: 'Summary', rows: sRows, cols: [5, 26, 22, 11, 11, 11, 12, 13, 10, 16, 10, 12, 12], freeze: { rows: 4 }, heights: { 3: 32 }, merges: ['A1:M1', 'A2:M2'], tab: '1F6F43', landscape: true },
-    { name: 'Day by day', rows: dRows, cols: [24, 12, 6, 9, 9, 12, 14, 12, 12, 9, 11, 18, 11, 10, 12, 10, 34, 30], freeze: { rows: 4, cols: 1 }, heights: { 3: 32 },
-      merges: ['A1:R1', 'A2:R2'], filter: `A4:R${dRows.length}`, landscape: true },
+    { name: 'Day by day', rows: dRows, cols: [24, 12, 6, 9, 9, 12, 14, 12, 12, 9, 11, 13, 13, 18, 11, 10, 12, 10, 34, 30], freeze: { rows: 4, cols: 1 }, heights: { 3: 32 },
+      merges: ['A1:T1', 'A2:T2'], filter: `A4:T${dRows.length}`, landscape: true },
   ])
 }

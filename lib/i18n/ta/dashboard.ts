@@ -4,6 +4,8 @@ export const DASHBOARD: Record<string, string> = {
   'Good afternoon': 'மதிய வணக்கம்',
   'Good evening': 'மாலை வணக்கம்',
   'Getting your day ready…': 'உங்கள் நாளைத் தயார் செய்கிறது…',
+  "Some of your dashboard didn't load.": 'உங்கள் முகப்பின் சில பகுதிகள் வரவில்லை.',
+  'Try again': 'மீண்டும் முயற்சி',
   'Add your photo': 'உங்கள் புகைப்படத்தைச் சேர்க்கவும்',
   'Clocked in': 'வருகை பதிவானது',
   'Day done': 'நாள் முடிந்தது',

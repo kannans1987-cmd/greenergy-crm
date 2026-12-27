@@ -128,6 +128,7 @@ export default function EmployeeDashboard() {
   const [leaveRole,   setLeaveRole]   = useState<'ceo' | 'sr' | null>(null)
   const [leaveRows,   setLeaveRows]   = useState<LeaveRow[]>([])
   const [loading,     setLoading]     = useState(true)
+  const [loadFailed,  setLoadFailed]  = useState(false)
   const [birthdays,   setBirthdays]   = useState<Birthday[]>([])
   const [noDob,       setNoDob]       = useState(false)   // ask me to add my date of birth
   const [dprDue,      setDprDue]      = useState<'today' | 'yesterday' | null>(null)   // my daily report not sent (dpr_v1.sql)
@@ -140,7 +141,13 @@ export default function EmployeeDashboard() {
   useAutoRefresh(() => setRefreshTick(t => t + 1))
 
   useEffect(() => {
+    // Always ends the spinner, even when a request fails
     const load = async () => {
+      try { await fill(); setLoadFailed(false) }
+      catch (e) { console.error('dashboard load failed', e); setLoadFailed(true) }
+      finally { setLoading(false) }
+    }
+    const fill = async () => {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
       setUserId(user.id)
@@ -254,8 +261,6 @@ export default function EmployeeDashboard() {
           .reduce((s, r) => s + (r.total_hours ?? 0), 0)
         setMonthHours(Math.round(total * 10) / 10)
       }
-
-      setLoading(false)
     }
     load()
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -284,6 +289,13 @@ export default function EmployeeDashboard() {
       />
 
       <div className="flex-1 p-4 sm:p-6 space-y-6 max-w-6xl mx-auto w-full">
+
+        {loadFailed && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <span>{t("Some of your dashboard didn't load.")}</span>
+            <button type="button" onClick={() => setRefreshTick(n => n + 1)} className="shrink-0 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700">{t('Try again')}</button>
+          </div>
+        )}
 
         {/* Welcome, with my photo, under a live sky (sun / clouds / moon / weather) */}
         <SkyHero>{sky => (

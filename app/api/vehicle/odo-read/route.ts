@@ -16,10 +16,10 @@ const BUCKET = 'vehicle-odometer'
 const DEFAULT_MODEL = 'claude-sonnet-5-5'
 const PER_10_MIN = 20
 
-const TOOL: Anthropic.Tool = {
-  name: 'report_odometer',
-  description: 'Report the total odometer (ODO) reading shown in the photo.',
-  input_schema: {
+// The answer's JSON shape (structured output: Sonnet 5.5 and later reject a forced tool call)
+const FORMAT: Anthropic.JSONOutputFormat = {
+  type: 'json_schema',
+  schema: {
     type: 'object',
     properties: {
       odometer_km: { type: ['number', 'null'], description: 'The total distance (ODO) exactly as shown, in km, including a decimal digit if the display shows one. null if no ODO reading can be read with confidence.' },
@@ -27,6 +27,7 @@ const TOOL: Anthropic.Tool = {
       note: { type: 'string', description: 'A few words if something is wrong, e.g. "blurred", "glare on the display", "last digit half-turned". Empty if the reading is clear.' },
     },
     required: ['odometer_km', 'shows', 'note'],
+    additionalProperties: false,
   },
 }
 
@@ -35,8 +36,7 @@ Read the TOTAL distance (ODO), not the trip meter (TRIP A/B), speed, fuel, range
 - Digital displays: ODO is usually labelled "ODO" and is the larger number of the two.
 - Mechanical (rolling drum) odometers: if the last drum is between two digits, take the lower digit. A last drum of a
   different colour is the tenths digit: include it as the decimal.
-- Never guess a digit you cannot see. If you cannot read the whole ODO number with confidence, give null and say why.
-Report with the report_odometer tool.`
+- Never guess a digit you cannot see. If you cannot read the whole ODO number with confidence, give null and say why.`
 
 const NOTE_LABEL: Record<string, string> = { trip_only: 'shows the trip meter, not ODO', no_odometer: 'no odometer in the photo', unclear: 'not clear' }
 
@@ -72,15 +72,16 @@ export async function POST(req: NextRequest) {
   let reading: number | null = null, note: string | null = null
   try {
     const res = await new Anthropic({ apiKey }).messages.create({
-      model, max_tokens: 300,
-      tools: [TOOL], tool_choice: { type: 'tool', name: TOOL.name },
+      model, max_tokens: 2000,   // includes the model's thinking
+      output_config: { effort: 'low', format: FORMAT },
       messages: [{ role: 'user', content: [
         { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: image } },
         { type: 'text', text: PROMPT },
       ] }],
     })
-    const call = res.content.find((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use')
-    const out = (call?.input ?? {}) as { odometer_km?: unknown; shows?: string; note?: string }
+    if (res.stop_reason !== 'end_turn') throw new Error(`stopped early: ${res.stop_reason}`)
+    const text = res.content.find((b): b is Anthropic.TextBlock => b.type === 'text')?.text ?? ''
+    const out = JSON.parse(text) as { odometer_km?: unknown; shows?: string; note?: string }
     const n = typeof out.odometer_km === 'number' && Number.isFinite(out.odometer_km) && out.odometer_km >= 0 && out.odometer_km <= 9999999 ? out.odometer_km : null
     reading = out.shows === 'odo' && n !== null ? Math.round(n * 10) / 10 : null
     note = [reading === null ? NOTE_LABEL[out.shows ?? ''] : null, out.note?.trim() || null].filter(Boolean).join('; ').slice(0, 200) || null

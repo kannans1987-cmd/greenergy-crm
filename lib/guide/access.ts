@@ -4,11 +4,11 @@ import { guideRole, GUIDE_ROLE_TITLE, type GuideRole } from './role'
 
 export interface GuideUser { id: string; name: string; role: GuideRole; roleTitle: string; seesDrafts: boolean }
 
-// Pilot (plan Phase 4): GUIDE_PILOT_EMAILS in Vercel = "all", or a comma-separated list of staff emails.
-// Not set: the CEO and Super Admin only.
+// Who sees the Guide: every active staff member by default. To limit it again, set GUIDE_PILOT_EMAILS in Vercel
+// to a comma-separated list of staff emails (the CEO and Super Admin always see it).
 function inPilot(email: string | null, isAdmin: boolean) {
   const list = (process.env.GUIDE_PILOT_EMAILS ?? '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
-  if (!list.length) return isAdmin
+  if (!list.length) return true
   return list.includes('all') || isAdmin || (!!email && list.includes(email.toLowerCase()))
 }
 

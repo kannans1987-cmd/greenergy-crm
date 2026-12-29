@@ -118,6 +118,18 @@ export default function VehicleKmReport({ from, to, view, isCeo, seesTeam }: { f
     if (error) { flash('❌ ' + error.message); return }
     setEdit({ ...edit, [key]: {} }); flash('✅ Readings saved'); load()
   }
+  // Typed numbers that differ from the photos (e.g. TRIP instead of ODO): save what the AI read from both photos
+  const photoFix = (d: KmDay) => d.status !== 'approved' && (d.vehicle === 'petrol' || d.vehicle === 'ev') && d.start_read != null && d.end_read != null
+    && Number(d.end_read) >= Number(d.start_read)
+    && (Math.abs(Number(d.start_read) - Number(d.start_km)) >= 1 || Math.abs(Number(d.end_read) - Number(d.end_km)) >= 1)
+  const applyPhotos = async (d: KmDay) => {
+    setBusy(true)
+    const { error } = await supabase.rpc('vehicle_day_submit', { p_day: d.day, p_employee: d.employee_id, p_vehicle: d.vehicle,
+      p_start: Number(d.start_read), p_end: Number(d.end_read), p_note: `ODO from the photos (typed ${km(d.start_km)} → ${km(d.end_km)})` })
+    setBusy(false)
+    if (error) { flash('❌ ' + error.message); return }
+    flash('✅ Readings saved'); load()
+  }
   const exportXlsx = () => downloadBlob(vehicleKmWorkbook({ rows: who ? rows.filter(r => r.employee_id === who) : rows, from, to, view, rates }), `vehicle-km-${from}-to-${to}.xlsx`)
   const set = (key: string, v: Partial<NonNullable<typeof edit[string]>>) => setEdit({ ...edit, [key]: { ...edit[key], ...v } })
   const rateText = (v: number | null) => v == null ? t('not set') : `${rupee(v)}/km`
@@ -205,6 +217,7 @@ export default function VehicleKmReport({ from, to, view, isCeo, seesTeam }: { f
                       <button onClick={() => decide(d, 'rejected')} disabled={busy} className="text-xs border border-red-200 text-red-700 px-2.5 py-1 rounded hover:bg-red-50 disabled:opacity-50">Reject</button>
                     </>}
                     {isCeo && (d.status === 'approved' || d.status === 'rejected') && <button onClick={() => decide(d, 'pending')} disabled={busy} className="text-xs text-green-700 hover:underline">Undo</button>}
+                    {isCeo && photoFix(d) && <button onClick={() => applyPhotos(d)} disabled={busy} className="text-xs border border-amber-300 bg-amber-50 text-amber-800 px-2.5 py-1 rounded hover:bg-amber-100 disabled:opacity-50">Use ODO from photos: {km(d.start_read)} → {km(d.end_read)}</button>}
                     {isCeo && d.status !== 'not_yet' && <button onClick={() => set(key, { set: !e.set })} className="text-xs text-slate-500 hover:underline">{d.status === 'missing' ? 'Enter km' : 'Change'}</button>}
                   </span>
                   {isCeo && e.set && (

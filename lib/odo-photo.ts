@@ -37,12 +37,16 @@ export async function uploadOdoPhoto(supabase: SupabaseClient, userId: string, d
 
 /** What the server's AI read from the photo (null when it could not read it) */
 export async function readOdoPhoto(path: string): Promise<{ reading: number | null; note: string | null }> {
+  const stop = new AbortController()
+  const timer = setTimeout(() => stop.abort(), 35000)   // saving waits for this: never hang on a bad connection
   try {
-    const res = await fetch('/api/vehicle/odo-read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) })
+    const res = await fetch('/api/vehicle/odo-read', { signal: stop.signal, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) })
     const j = await res.json().catch(() => ({})) as { reading?: number | null; note?: string | null; error?: string }
     return { reading: typeof j.reading === 'number' ? j.reading : null, note: j.note ?? j.error ?? null }
   } catch {
     return { reading: null, note: 'Could not read the photo just now. Type the reading.' }
+  } finally {
+    clearTimeout(timer)
   }
 }
 

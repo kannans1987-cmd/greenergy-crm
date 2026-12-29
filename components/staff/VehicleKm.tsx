@@ -6,7 +6,8 @@
 //                         photos, if the morning step was missed).
 //   · VehicleKmMissing  — past days with attendance but no end reading (forgot to mark the last clock-out), up to
 //                         7 days back: numbers only, marked "entered later" for the CEO.
-// The server reads each photo with AI and fills in the number; staff confirm or correct it.
+// The server reads each photo with AI and fills in the number; staff confirm or correct it. Saving waits until the
+// photo is read, and a number that differs from the photo must be confirmed first.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { Car, Zap, Footprints, Camera, Loader2, CheckCircle2 } from 'lucide-react'
@@ -57,10 +58,18 @@ function VehicleChoice({ value, onChange }: { value: Vehicle | null; onChange: (
   return <div className="flex flex-wrap gap-2">{opt('petrol', Car)}{opt('ev', Zap)}{opt('none', Footprints)}</div>
 }
 
+/** What the AI read from the photo, and the typed number the person kept although it differs */
+interface PhotoCheck { busy: boolean; read: number | null; kept: string | null }
+const NO_CHECK: PhotoCheck = { busy: false, read: null, kept: null }
+/** The typed number differs from the photo by 1 km or more (as the database flags it) and was not confirmed */
+const differs = (c: PhotoCheck, value: string) => c.read !== null && Number.isFinite(num(value)) && Math.abs(num(value) - c.read) >= 1 && c.kept !== value
+
 /** Photo of the odometer + the reading (filled in from the photo, can be corrected) */
-function OdoReading({ userId, kind, label, hint, value, onValue, photo, onPhoto }: {
+function OdoReading({ userId, kind, label, hint, value, onValue, photo, onPhoto, check, onCheck, late }: {
   userId: string | null; kind: 'start' | 'end'; label: string; hint?: string
   value: string; onValue: (v: string) => void; photo: string | null; onPhoto: (path: string | null) => void
+  check: PhotoCheck; onCheck: (c: PhotoCheck) => void
+  late?: boolean   // morning reading entered at clock-out: the photo shows the evening number, so they are not compared
 }) {
   const { t } = useI18n()
   const input = useRef<HTMLInputElement>(null)
@@ -71,19 +80,21 @@ function OdoReading({ userId, kind, label, hint, value, onValue, photo, onPhoto 
 
   const take = async (file: File | undefined) => {
     if (!file || !userId) return
-    setMsg(''); onPhoto(null); setStep('upload')
+    let read: number | null = null
+    setMsg(''); onPhoto(null); setStep('upload'); onCheck({ busy: true, read: null, kept: null })
     setPreview(URL.createObjectURL(file))
     try {
       const path = await uploadOdoPhoto(createClient(), userId, istToday(), kind, file)
       onPhoto(path); setStep('read')
       const r = await readOdoPhoto(path)
+      read = r.reading
       if (r.reading !== null) { onValue(String(r.reading)); setMsg(t('Read from the photo: {n}. Check it matches the odometer.', { n: km(r.reading) })) }
       else setMsg(t('Could not read the number from the photo ({why}). Type the reading.', { why: t(r.note ?? 'not clear') }))
     } catch (e) {
       setPreview(null)
       setMsg('❌ ' + t(e instanceof Error ? e.message : 'Could not save the photo.'))
     } finally {
-      setStep('idle')
+      setStep('idle'); onCheck({ busy: false, read, kept: null })
       if (input.current) input.current.value = ''
     }
   }
@@ -107,16 +118,25 @@ function OdoReading({ userId, kind, label, hint, value, onValue, photo, onPhoto 
         </div>
       </div>
       {msg && <p className="text-[11px] text-slate-500">{msg}</p>}
+      {!late && !check.busy && check.read !== null && differs(check, value) && (
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-2 space-y-2">
+          <p className="text-xs font-semibold text-red-700">{t('The photo shows {read}, but you typed {typed}. Use the total (ODO) number, not TRIP.', { read: km(check.read), typed: km(num(value)) })}</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => onValue(String(check.read))} className="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-700">{t('Use {n}', { n: km(check.read) })}</button>
+            <button type="button" onClick={() => onCheck({ ...check, kept: value })} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50">{t('Keep {n}, I checked it', { n: km(num(value)) })}</button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
 
-function Buttons({ busy, submitLabel, onSubmit, onCancel }: { busy: boolean; submitLabel: string; onSubmit: () => void; onCancel?: () => void }) {
+function Buttons({ busy, reading, submitLabel, onSubmit, onCancel }: { busy: boolean; reading?: boolean; submitLabel: string; onSubmit: () => void; onCancel?: () => void }) {
   const { t } = useI18n()
   return (
     <div className="flex gap-2">
       {onCancel && <button type="button" onClick={onCancel} disabled={busy} className="flex-1 rounded-lg border border-slate-200 bg-white py-2.5 text-sm text-slate-600 hover:bg-slate-50">{t('Cancel')}</button>}
-      <button type="button" onClick={onSubmit} disabled={busy} className="flex-[2] rounded-lg bg-red-500 py-2.5 text-sm font-bold text-white hover:bg-red-600 disabled:opacity-50">{submitLabel}</button>
+      <button type="button" onClick={onSubmit} disabled={busy || reading} className="flex-[2] rounded-lg bg-red-500 py-2.5 text-sm font-bold text-white hover:bg-red-600 disabled:opacity-50">{reading ? t('Reading photo…') : submitLabel}</button>
     </div>
   )
 }
@@ -131,6 +151,7 @@ export function VehicleKmMorning({ userId, clockedInToday, refreshKey, onSaved }
   const [vehicle, setVehicle] = useState<Vehicle | null>(null)
   const [start, setStart] = useState('')
   const [photo, setPhoto] = useState<string | null>(null)
+  const [check, setCheck] = useState<PhotoCheck>(NO_CHECK)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [saved, setSaved] = useState<DayRow | null>(null)
@@ -151,6 +172,7 @@ export function VehicleKmMorning({ userId, clockedInToday, refreshKey, onSaved }
     if (vehicle !== 'none') {
       if (!photo) return setErr(t('Take a photo of the odometer.'))
       if (!Number.isFinite(s) || s < 0) return setErr(t('Enter the odometer reading.'))
+      if (differs(check, start)) return setErr(t('Your number does not match the photo. Choose which one is right.'))
     }
     setBusy(true)
     const { error } = await createClient().rpc('vehicle_day_start', { p_vehicle: vehicle, p_start: vehicle === 'none' ? null : s, p_photo: vehicle === 'none' ? null : photo })
@@ -165,12 +187,12 @@ export function VehicleKmMorning({ userId, clockedInToday, refreshKey, onSaved }
       <p className="text-sm font-semibold text-slate-800">🚗 {t('Vehicle km: morning reading (required)')}</p>
       <VehicleChoice value={vehicle} onChange={setVehicle} />
       {vehicle && vehicle !== 'none' && (
-        <OdoReading userId={userId} kind="start" label={t('Odometer now, before you set off')} value={start} onValue={setStart} photo={photo} onPhoto={setPhoto}
+        <OdoReading userId={userId} kind="start" label={t('Odometer now, before you set off')} value={start} onValue={setStart} photo={photo} onPhoto={setPhoto} check={check} onCheck={setCheck}
           hint={last && last.vehicle === vehicle ? t('last: {n}', { n: km(last.end_km) }) : undefined} />
       )}
       {vehicle === 'none' && <p className="text-xs text-slate-500">{t('No km is claimed today (e.g. you went in the company vehicle or with a colleague).')}</p>}
       {err && <p className="text-sm text-red-600">{err}</p>}
-      <Buttons busy={busy} submitLabel={t('Save')} onSubmit={save} />
+      <Buttons busy={busy} reading={vehicle !== 'none' && check.busy} submitLabel={t('Save')} onSubmit={save} />
     </div>
   )
 }
@@ -208,17 +230,30 @@ function Evening({ userId, busy, onSubmit, onCancel }: {
   const [changing, setChanging] = useState(false)
   const [start, setStart] = useState(''), [end, setEnd] = useState('')
   const [startPhoto, setStartPhoto] = useState<string | null>(null), [endPhoto, setEndPhoto] = useState<string | null>(null)
+  const [startCheck, setStartCheck] = useState<PhotoCheck>(NO_CHECK), [endCheck, setEndCheck] = useState<PhotoCheck>(NO_CHECK)
   const [err, setErr] = useState('')
   useEffect(() => {
     if (today === undefined || vehicle) return
     if (today) setVehicle(today.vehicle)
     else if (last && last.vehicle !== 'none') setVehicle(last.vehicle)
   }, [today, last, vehicle])
+  // What the AI read from the morning photo (undefined = loading, null = nothing to compare)
+  const [morningRead, setMorningRead] = useState<number | null | undefined>(undefined)
+  const [keepStart, setKeepStart] = useState(false)
+  useEffect(() => {
+    if (today === undefined) return
+    if (!today?.start_photo) { setMorningRead(null); return }
+    createClient().from('vehicle_odo_reads').select('reading').eq('path', today.start_photo).maybeSingle()
+      .then(({ data }) => { const r = (data as { reading: number | null } | null)?.reading; setMorningRead(r == null ? null : Number(r)) })
+  }, [today])
   if (today === undefined) return <p className="text-xs text-slate-500"><Loader2 size={12} className="inline animate-spin" /> {t('Loading…')}</p>
 
   // The morning step was done with this vehicle and a photo: only the reading now is needed
   const morning = !changing && today && today.vehicle === vehicle && today.vehicle !== 'none' && today.start_km != null && today.start_photo ? today : null
-  const s = morning ? Number(morning.start_km) : num(start), e = num(end)
+  // The saved morning number differs from its photo (e.g. TRIP typed, or a missed decimal point): the ODO in the photo is used
+  const morningOdo = morning && morningRead != null && Math.abs(morningRead - Number(morning.start_km)) >= 1 ? morningRead : null
+  const fixStart = morningOdo !== null && !keepStart
+  const s = morning ? (fixStart ? morningOdo : Number(morning.start_km)) : num(start), e = num(end)
   const dist = Number.isFinite(s) && Number.isFinite(e) && e >= s ? e - s : null
 
   const submit = () => {
@@ -230,15 +265,20 @@ function Evening({ userId, busy, onSubmit, onCancel }: {
     if (!Number.isFinite(s) || !Number.isFinite(e)) return setErr(t('Enter both odometer readings.'))
     if (s < 0 || e < 0) return setErr(t('Check the odometer readings.'))
     if (e < s) return setErr(t('The reading now must be more than the starting reading.'))
-    onSubmit({ vehicle, start: morning ? undefined : s, end: e, startPhoto: morning ? undefined : startPhoto ?? undefined, endPhoto })
+    if (differs(endCheck, end)) return setErr(t('Your number does not match the photo. Choose which one is right.'))
+    onSubmit({ vehicle, start: morning && !fixStart ? undefined : s, end: e, startPhoto: morning ? undefined : startPhoto ?? undefined, endPhoto })
   }
 
   return (
     <div className="space-y-3">
       {morning ? (
         <p className="rounded-lg bg-white/80 px-3 py-2 text-xs text-slate-700">
-          {t('Morning')}: <b>{t(VEHICLE_LABEL[morning.vehicle])}</b> · {km(Number(morning.start_km))} km 📷{' '}
+          {t('Morning')}: <b>{t(VEHICLE_LABEL[morning.vehicle])}</b> · {km(s)} km 📷{' '}
           <button type="button" onClick={() => setChanging(true)} className="ml-1 text-slate-500 underline">{t('I used a different vehicle')}</button>
+          {morningOdo !== null && <span className="mt-1 block font-medium text-amber-800">
+            {t(fixStart ? 'You entered {typed} this morning, but the ODO in the photo is {read}. {read} is used.' : 'Your number {typed} is used. The ODO in the photo is {read}.', { typed: km(Number(morning.start_km)), read: km(morningOdo) })}{' '}
+            <button type="button" onClick={() => setKeepStart(!keepStart)} className="font-normal underline">{t(fixStart ? 'The photo was read wrongly' : 'Use {n}', { n: km(morningOdo) })}</button>
+          </span>}
         </p>
       ) : (
         <div>
@@ -248,16 +288,16 @@ function Evening({ userId, busy, onSubmit, onCancel }: {
       )}
       {vehicle && vehicle !== 'none' && <>
         {!morning && (
-          <OdoReading userId={userId} kind="start" label={t('Odometer at start (morning)')} value={start} onValue={setStart} photo={startPhoto} onPhoto={setStartPhoto}
+          <OdoReading userId={userId} kind="start" label={t('Odometer at start (morning)')} value={start} onValue={setStart} photo={startPhoto} onPhoto={setStartPhoto} check={startCheck} onCheck={setStartCheck} late
             hint={last && last.vehicle === vehicle ? t('last: {n}', { n: km(last.end_km) }) : undefined} />
         )}
         {!morning && <p className="text-[11px] text-amber-700">{t('The morning photo was not taken. Photograph the odometer now and type the morning reading; the CEO will see it was taken at clock-out.')}</p>}
-        <OdoReading userId={userId} kind="end" label={t('Odometer now')} value={end} onValue={setEnd} photo={endPhoto} onPhoto={setEndPhoto} />
+        <OdoReading userId={userId} kind="end" label={t('Odometer now')} value={end} onValue={setEnd} photo={endPhoto} onPhoto={setEndPhoto} check={endCheck} onCheck={setEndCheck} />
         <p className="text-sm text-slate-700">{dist !== null ? <>🚗 <strong>{km(dist)} km</strong> {t('today')}</> : <span className="text-slate-400">{t('Office → site → office, the whole day')}</span>}</p>
       </>}
       {vehicle === 'none' && <p className="text-xs text-slate-500">{t('No km is claimed today (e.g. you went in the company vehicle or with a colleague).')}</p>}
       {err && <p className="text-sm text-red-600">{err}</p>}
-      <Buttons busy={busy} submitLabel={t('Clock Out')} onSubmit={submit} onCancel={onCancel} />
+      <Buttons busy={busy} reading={vehicle !== 'none' && ((morning ? morningRead === undefined : startCheck.busy) || endCheck.busy)} submitLabel={t('Clock Out')} onSubmit={submit} onCancel={onCancel} />
     </div>
   )
 }

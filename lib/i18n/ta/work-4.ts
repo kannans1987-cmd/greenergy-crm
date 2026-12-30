@@ -305,6 +305,7 @@ export const WORK_4: Record<string, string> = {
   'Numbered job cards from accepted, hot quotations — tracked from order to end of life': 'ஏற்கப்பட்ட, hot quotations-லிருந்து எண்ணிட்ட job cards — order முதல் ஆயுள் முடிவு வரை கண்காணிப்பு',
   'Office & accounts': 'அலுவலகம் & கணக்குகள்',
   'Office Assistant': 'Office Assistant',
+  'Accounts Manager': 'Accounts Manager',
   'On hold': 'நிறுத்தி வைக்கப்பட்டது',
   'On track': 'சரியான பாதையில்',
   'On-Grid': 'On-Grid',

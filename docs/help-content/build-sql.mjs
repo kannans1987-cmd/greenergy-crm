@@ -11,7 +11,7 @@ const root = join(here, '..', '..')
 const out = join(root, 'supabase', 'chatbot', '010_help_seed.sql')
 
 const CATEGORIES = ['workflow', 'job_card', 'task_howto', 'screen_guide', 'faq', 'glossary', 'policy']
-const ROLE_KEYS = ['ceo', 'super_admin', 'admin_manager', 'sr_admin', 'jr_admin', 'project_manager', 'bdm', 'office_assistant', 'field_crew', 'sales_staff', 'intern', 'staff']
+const ROLE_KEYS = ['ceo', 'super_admin', 'admin_manager', 'sr_admin', 'jr_admin', 'project_manager', 'accounts_manager', 'bdm', 'office_assistant', 'field_crew', 'sales_staff', 'intern', 'staff']
 
 const files = (dir) => readdirSync(dir).flatMap(f => {
   const p = join(dir, f)

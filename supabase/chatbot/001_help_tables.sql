@@ -16,7 +16,7 @@
 
 create table if not exists role_guides (
   id             bigint generated always as identity primary key,
-  role_key       text not null check (role_key in ('ceo', 'super_admin', 'admin_manager', 'sr_admin', 'jr_admin', 'project_manager',
+  role_key       text not null check (role_key in ('ceo', 'super_admin', 'admin_manager', 'sr_admin', 'jr_admin', 'project_manager', 'accounts_manager',
                                                    'bdm', 'office_assistant', 'field_crew', 'sales_staff', 'intern', 'staff')),
   language       text not null default 'en' check (language in ('en', 'ta')),
   title          text not null,                 -- as the CRM shows it, e.g. 'Sr Admin Manager'

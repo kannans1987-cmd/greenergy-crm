@@ -1,5 +1,5 @@
 // Daily progress reports (supabase/dpr_v1.sql). Same rules as dpr_auto / dpr_needed / dpr_reviewer in the database.
-const DESIG = /(office\s*(assistant|admin|executive)|project\s*manager|(^|[^a-z])(sr|senior|jr|junior)\.?\s*(admin\s*)?manager)/i
+const DESIG = /(office\s*(assistant|admin|executive)|project\s*manager|(^|[^a-z])accounts\s*manager|(^|[^a-z])(sr|senior|jr|junior)\.?\s*(admin\s*)?manager)/i
 
 export const dprAuto = (role?: string | null, level?: string | null, designation?: string | null) =>
   role === 'task_manager' || role === 'employee' && (['senior', 'junior', 'project'].includes(level ?? '') || DESIG.test(designation ?? ''))

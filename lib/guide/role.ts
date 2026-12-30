@@ -4,14 +4,14 @@ import { isFieldCrew, isSalesStaff } from '@/lib/allocation'
 import { workRoleAuto, type WorkRole } from '@/lib/role-work'
 
 export type GuideRole = 'ceo' | 'super_admin' | 'admin_manager' | 'sr_admin' | 'jr_admin' | 'project_manager'
-  | 'bdm' | 'office_assistant' | 'field_crew' | 'sales_staff' | 'intern' | 'staff'
+  | 'accounts_manager' | 'bdm' | 'office_assistant' | 'field_crew' | 'sales_staff' | 'intern' | 'staff'
 
-export const KEY_ROLES: GuideRole[] = ['sr_admin', 'jr_admin', 'project_manager', 'office_assistant']
+export const KEY_ROLES: GuideRole[] = ['sr_admin', 'jr_admin', 'project_manager', 'office_assistant', 'accounts_manager']
 
 export const GUIDE_ROLE_TITLE: Record<GuideRole, string> = {
   ceo: 'CEO', super_admin: 'Super Admin', admin_manager: 'Admin manager', sr_admin: 'Sr Admin Manager',
   jr_admin: 'Jr Admin Manager', project_manager: 'Project Manager', bdm: 'Business Development Manager',
-  office_assistant: 'Office Assistant', field_crew: 'Site crew', sales_staff: 'Sales staff', intern: 'Intern', staff: 'Staff',
+  office_assistant: 'Office Assistant', accounts_manager: 'Accounts Manager', field_crew: 'Site crew', sales_staff: 'Sales staff', intern: 'Intern', staff: 'Staff',
 }
 
 export interface GuideProfile {

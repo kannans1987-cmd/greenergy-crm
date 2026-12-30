@@ -16,7 +16,7 @@ What the CRM expects every working day. What applies to you depends on your role
 4. Field work: fill in your **field job card** (**Add Daily Log** and the other tabs) on **Job Cards**.
 5. Project officers and the Project Manager: keep the project's **milestones** up to date.
 6. **Daily Report**: admin managers, Sr / Jr Admin Managers, Project Managers and office staff write one every day.
-7. **Role Checklist**: the Sr Admin, Jr Admin, Project Manager and Office Assistant tick their daily checks with proof.
+7. **Role Checklist**: the Sr Admin, Jr Admin, Project Manager, Accounts Manager and Office Assistant tick their daily checks with proof.
 
 <TO FILL: start and end times for each role, and anything else expected every day.>
 
@@ -24,7 +24,7 @@ What the CRM expects every working day. What applies to you depends on your role
 slug: daily-report
 category: screen_guide
 title: Daily Report (DPR)
-roles: ceo, super_admin, admin_manager, sr_admin, jr_admin, project_manager, office_assistant
+roles: ceo, super_admin, admin_manager, sr_admin, jr_admin, project_manager, accounts_manager, office_assistant
 pages: /staff/daily-report
 keywords: daily report, DPR, report, work done, plan for tomorrow, late, review, send back
 sort: 31
@@ -49,14 +49,14 @@ Reviewers: the CEO always, plus anyone the CEO ticks. Otherwise the admin manage
 slug: role-checklist
 category: screen_guide
 title: Role Checklist
-roles: ceo, super_admin, sr_admin, jr_admin, project_manager, office_assistant
+roles: ceo, super_admin, sr_admin, jr_admin, project_manager, accounts_manager, office_assistant
 pages: /staff/role-work
 keywords: role checklist, duties, my role, checks, proof, daily, weekly, monthly
 sort: 32
 -->
 # Role Checklist
 
-For the four key roles: **Sr Admin cum Accounts Manager**, **Jr Admin Manager**, **Project Manager** and **Office Assistant**.
+For the five key roles: **Sr Admin cum Accounts Manager**, **Jr Admin Manager**, **Project Manager**, **Accounts Manager** and **Office Assistant**.
 
 - **My role** lists your duties.
 - The checklist lists what to do daily, weekly (on a set weekday) or monthly (by a set date), and the proof to show for each item.

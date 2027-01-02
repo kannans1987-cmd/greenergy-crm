@@ -531,6 +531,13 @@ ${a.link}`
                                 onBlur={e => { if (e.target.value !== (dobs.get(emp.id) ?? '')) handleDob(emp, e.target.value) }} aria-label={tr('Date of birth of {full_name}', { full_name: String(emp.full_name) })}
                                 className="text-[11px] bg-transparent border border-slate-200 rounded px-1 py-0.5 text-slate-700 disabled:border-transparent" />
                             </label>
+                            {(emp.role === 'employee' || emp.role === 'task_manager') && !lockedRow(emp) && (
+                              <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer whitespace-nowrap" title={tr('Enter the vehicle used (petrol / electric) and the odometer readings at the last clock-out of the day. Paid per km at the rates on the Attendance report.')}>
+                                <input type="checkbox" checked={!!emp.vehicle_km} onChange={e => handleVehicleKm(emp, e.target.checked)}
+                                  className="accent-green-600" aria-label={tr('Vehicle km for {full_name}', { full_name: String(emp.full_name) })} />
+                                {tr('Vehicle km')}
+                              </label>
+                            )}
                             {emp.avatar_url && !lockedRow(emp) && <button onClick={() => handleRemovePhoto(emp)} className="text-[11px] text-slate-400 hover:text-red-600">{tr('Remove photo')}</button>}
                           </div>
                         </div>
@@ -624,13 +631,6 @@ ${a.link}`
                             <input type="checkbox" checked={!!emp.attendance_monitor} onChange={e => handleAttendanceMonitor(emp, e.target.checked)}
                               className="accent-green-600" aria-label={tr('Attendance view all for {full_name}', { full_name: String(emp.full_name) })} />
                             {tr('Attendance · view all')}
-                          </label>
-                        )}
-                        {(emp.role === 'employee' || emp.role === 'task_manager') && !lockedRow(emp) && (
-                          <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer whitespace-nowrap" title={tr('Enter the vehicle used (petrol / electric) and the odometer readings at the last clock-out of the day. Paid per km at the rates on the Attendance report.')}>
-                            <input type="checkbox" checked={!!emp.vehicle_km} onChange={e => handleVehicleKm(emp, e.target.checked)}
-                              className="accent-green-600" aria-label={tr('Vehicle km for {full_name}', { full_name: String(emp.full_name) })} />
-                            {tr('Vehicle km')}
                           </label>
                         )}
                       </td>
